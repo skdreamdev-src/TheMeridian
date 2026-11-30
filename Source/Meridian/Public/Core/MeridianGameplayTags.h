@@ -22,6 +22,7 @@ namespace MeridianTags
 	// Arrival points (only those needed by the active milestone)
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_Hub_Main);
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_W01_CanopyApproach);
+	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_W02_Entry);
 
 	// Signature abilities (one per world)
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_MemoryVision);

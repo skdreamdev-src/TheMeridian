@@ -1,0 +1,74 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "Core/MeridianResult.h"
+#include "Dialogue/MeridianDialogueDefinition.h"
+#include "MeridianGameplayActions.generated.h"
+
+class UMeridianQuestDefinition;
+
+UENUM(BlueprintType)
+enum class EMeridianActionType : uint8
+{
+	StartQuest,
+	CompleteObjective,
+	StartDialogue,
+	/** Portal travel; a locked world shows its LockedExplanation instead. */
+	Travel,
+	RestoreAbilityCharges,
+	SaveGame,
+	ShowMessage
+};
+
+/** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
+USTRUCT(BlueprintType)
+struct MERIDIAN_API FMeridianGameplayAction
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action")
+	EMeridianActionType Type = EMeridianActionType::CompleteObjective;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::StartQuest || Type == EMeridianActionType::CompleteObjective", EditConditionHides))
+	TObjectPtr<UMeridianQuestDefinition> Quest = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::CompleteObjective", EditConditionHides))
+	FName ObjectiveId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::StartDialogue", EditConditionHides))
+	TObjectPtr<UMeridianDialogueDefinition> Dialogue = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (Categories = "World", EditCondition = "Type == EMeridianActionType::Travel", EditConditionHides))
+	FGameplayTag WorldId;
+
+	/** Empty = the world's default arrival point. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (Categories = "Arrival", EditCondition = "Type == EMeridianActionType::Travel", EditConditionHides))
+	FGameplayTag ArrivalPointId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::ShowMessage", EditConditionHides))
+	FText Message;
+
+	/**
+	 * If a required action fails, the remaining actions are skipped and the failure is reported to the player.
+	 * Optional actions (e.g. re-completing an objective on a replayed gate) only log.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action")
+	bool bRequired = true;
+};
+
+namespace MeridianActions
+{
+	/** Runs one action in WorldContext's game instance. */
+	MERIDIAN_API FMeridianResult Execute(const FMeridianGameplayAction& Action, const UObject* WorldContext);
+
+	/**
+	 * Runs actions in order; stops at the first failing required action and returns its result.
+	 * Conditions (all must pass) are checked first; if one fails, ConditionFailedMessage is shown and
+	 * InteractionRejected is returned.
+	 */
+	MERIDIAN_API FMeridianResult ExecuteAll(const TArray<FMeridianGameplayAction>& Actions, const TArray<FMeridianDialogueCondition>& Conditions,
+		const FText& ConditionFailedMessage, const UObject* WorldContext);
+
+	MERIDIAN_API bool ConditionsPass(const TArray<FMeridianDialogueCondition>& Conditions, const UObject* WorldContext);
+}

@@ -91,6 +91,13 @@ namespace MeridianDialogue
 		case EMeridianDialogueConditionType::AbilityUnlocked:
 			bPass = Profile.Player.UnlockedAbilities.HasTagExact(Condition.Ability);
 			break;
+		case EMeridianDialogueConditionType::ObjectiveCompleted:
+		{
+			const EMeridianObjectiveState State = Profile.WorldProgress.QuestLog.GetObjectiveState(Condition.Key, Condition.FlagValue);
+			bPass = State == EMeridianObjectiveState::Completed || State == EMeridianObjectiveState::Skipped
+				|| Profile.WorldProgress.QuestLog.GetQuestState(Condition.Key) == EMeridianQuestState::Completed;
+			break;
+		}
 		}
 		return Condition.bNegate ? !bPass : bPass;
 	}

@@ -118,8 +118,19 @@ bool FMeridianEchoesSlicePlaythroughTest::RunTest(const FString& Parameters)
 		ExpectResult(*this, TEXT("new profile"), Save->StartNewProfile(ProfileId), EMeridianReason::None);
 		FMeridianSaveData* Profile = Save->GetActiveProfile();
 		TestTrue(TEXT("starts in The Meridian"), Profile->Player.CurrentWorldId == MeridianTags::World_W00_Meridian);
-		ExpectResult(*this, TEXT("register hub"), Travel->RegisterWorldDefinition(Slice.Hub), EMeridianReason::None);
-		ExpectResult(*this, TEXT("register echoes"), Travel->RegisterWorldDefinition(Slice.Echoes), EMeridianReason::None);
+		// World definitions come from the generated assets via the Asset Manager; the in-memory spec is
+		// only a fallback for a checkout without generated content.
+		for (UMeridianWorldDefinition* World : { Slice.Hub, Slice.Echoes, Slice.LastSignal })
+		{
+			if (Travel->FindWorldDefinition(World->WorldId))
+			{
+				AddInfo(FString::Printf(TEXT("%s discovered through the Asset Manager"), *World->WorldId.ToString()));
+			}
+			else
+			{
+				ExpectResult(*this, TEXT("register fallback world"), Travel->RegisterWorldDefinition(World), EMeridianReason::None);
+			}
+		}
 
 		// Prologue; the optional journal objective is skipped, not lost.
 		ExpectResult(*this, TEXT("chapter 1 locked behind the prologue"), Quests->StartQuest(Slice.RootsThroughStone), EMeridianReason::QuestPrerequisitesNotMet);
@@ -136,7 +147,7 @@ bool FMeridianEchoesSlicePlaythroughTest::RunTest(const FString& Parameters)
 
 		// Portal: request, refuse saving and duplicates mid-travel, then a load failure restores a safe state (Test Plan #4).
 		ExpectResult(*this, TEXT("echoes gate usable"), Travel->CanTravel(MeridianTags::World_W01_Echoes), EMeridianReason::None);
-		ExpectResult(*this, TEXT("last signal gate has no definition yet"), Travel->CanTravel(MeridianTags::World_W02_LastSignal), EMeridianReason::UnknownWorld);
+		ExpectResult(*this, TEXT("last signal gate visibly locked"), Travel->CanTravel(MeridianTags::World_W02_LastSignal), EMeridianReason::WorldLocked);
 		ExpectResult(*this, TEXT("request travel"), Travel->RequestTravel(MeridianTags::World_W01_Echoes, FGameplayTag()), EMeridianReason::None);
 		TestTrue(TEXT("travel in progress"), Travel->IsTravelInProgress());
 		ExpectResult(*this, TEXT("no saving mid-travel"), Save->SaveActiveProfile(), EMeridianReason::SaveBlockedDuringTravel);

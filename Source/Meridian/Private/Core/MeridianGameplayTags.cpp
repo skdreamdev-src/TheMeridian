@@ -14,6 +14,7 @@ namespace MeridianTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_Hub_Main, "Arrival.Hub.Main", "Meridian Arrival Concourse: new game spawn and default return point.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W01_CanopyApproach, "Arrival.W01.CanopyApproach", "Echoes of the Forgotten: Canopy Approach entry.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W02_Entry, "Arrival.W02.Entry", "Last Signal: entry point (gate locked in the vertical slice; map built with chapter 2).");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_MemoryVision, "Ability.MemoryVision", "World 1 signature ability.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SignalHijack, "Ability.SignalHijack", "World 2 signature ability.");

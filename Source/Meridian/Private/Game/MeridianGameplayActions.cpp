@@ -1,0 +1,183 @@
+#include "Game/MeridianGameplayActions.h"
+#include "Ability/MeridianAbilityComponent.h"
+#include "Core/MeridianProfileAccess.h"
+#include "Game/MeridianDialogueSubsystem.h"
+#include "Game/MeridianFeedbackSubsystem.h"
+#include "Meridian.h"
+#include "Quest/MeridianQuestDefinition.h"
+#include "Quest/MeridianQuestSubsystem.h"
+#include "Save/MeridianSaveSubsystem.h"
+#include "World/MeridianTravelSubsystem.h"
+#include "World/MeridianWorldDefinition.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+
+namespace
+{
+	UGameInstance* ActionGameInstance(const UObject* WorldContext)
+	{
+		const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+		return World ? World->GetGameInstance() : nullptr;
+	}
+
+	void ActionFeedback(const UObject* WorldContext, const FText& Message)
+	{
+		if (UGameInstance* GameInstance = ActionGameInstance(WorldContext))
+		{
+			if (UMeridianFeedbackSubsystem* Feedback = GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>())
+			{
+				Feedback->PushMessage(Message);
+			}
+		}
+	}
+
+	/** Player-facing sentence for a refused action (UI never shows developer Detail). */
+	FText ActionRefusalText(EMeridianReason Reason)
+	{
+		switch (Reason)
+		{
+		case EMeridianReason::ObjectiveNotInCurrentStage:
+		case EMeridianReason::QuestNotActive:
+		case EMeridianReason::QuestPrerequisitesNotMet:
+			return NSLOCTEXT("Meridian", "NotYet", "Not yet. Something else needs doing first.");
+		case EMeridianReason::SaveBlockedDuringTravel:
+			return NSLOCTEXT("Meridian", "NoSaveTravel", "Cannot save while the gate is active.");
+		case EMeridianReason::TravelAlreadyInProgress:
+			return NSLOCTEXT("Meridian", "Travelling", "The gate is already opening.");
+		default:
+			return NSLOCTEXT("Meridian", "Nothing", "Nothing happens.");
+		}
+	}
+}
+
+namespace MeridianActions
+{
+	bool ConditionsPass(const TArray<FMeridianDialogueCondition>& Conditions, const UObject* WorldContext)
+	{
+		const FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+		if (!Profile)
+		{
+			return Conditions.Num() == 0;
+		}
+		for (const FMeridianDialogueCondition& Condition : Conditions)
+		{
+			if (!MeridianDialogue::EvaluateCondition(Condition, *Profile, FMeridianWorldStateRegistry::Project()))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	FMeridianResult Execute(const FMeridianGameplayAction& Action, const UObject* WorldContext)
+	{
+		UGameInstance* GameInstance = ActionGameInstance(WorldContext);
+		if (!GameInstance)
+		{
+			return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("no game instance"));
+		}
+
+		switch (Action.Type)
+		{
+		case EMeridianActionType::StartQuest:
+		{
+			UMeridianQuestSubsystem* Quests = GameInstance->GetSubsystem<UMeridianQuestSubsystem>();
+			if (!Action.Quest)
+			{
+				return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("StartQuest without quest"));
+			}
+			const EMeridianQuestState State = Quests->GetQuestState(Action.Quest->QuestId);
+			if (State == EMeridianQuestState::Active || State == EMeridianQuestState::Completed)
+			{
+				return FMeridianResult::Ok(); // already running or done: starting again is a no-op, not an error
+			}
+			const FMeridianResult Result = Quests->StartQuest(Action.Quest);
+			if (Result.IsOk())
+			{
+				ActionFeedback(WorldContext, FText::Format(NSLOCTEXT("Meridian", "QuestStarted", "New objective: {0}"), Action.Quest->Title));
+			}
+			return Result;
+		}
+		case EMeridianActionType::CompleteObjective:
+		{
+			if (!Action.Quest)
+			{
+				return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("CompleteObjective without quest"));
+			}
+			return GameInstance->GetSubsystem<UMeridianQuestSubsystem>()->CompleteObjective(Action.Quest, Action.ObjectiveId);
+		}
+		case EMeridianActionType::StartDialogue:
+			return GameInstance->GetSubsystem<UMeridianDialogueSubsystem>()->StartDialogue(Action.Dialogue);
+		case EMeridianActionType::Travel:
+		{
+			UMeridianTravelSubsystem* Travel = GameInstance->GetSubsystem<UMeridianTravelSubsystem>();
+			const FMeridianResult Check = Travel->CanTravel(Action.WorldId);
+			if (Check.Reason == EMeridianReason::WorldLocked)
+			{
+				if (const UMeridianWorldDefinition* Definition = Travel->FindWorldDefinition(Action.WorldId))
+				{
+					ActionFeedback(WorldContext, Definition->LockedExplanation);
+				}
+				return Check;
+			}
+			return Travel->RequestTravel(Action.WorldId, Action.ArrivalPointId);
+		}
+		case EMeridianActionType::RestoreAbilityCharges:
+		{
+			const UWorld* World = WorldContext->GetWorld();
+			const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+			const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+			if (UMeridianAbilityComponent* Abilities = Pawn ? Pawn->FindComponentByClass<UMeridianAbilityComponent>() : nullptr)
+			{
+				Abilities->RestoreAllCharges();
+			}
+			return FMeridianResult::Ok();
+		}
+		case EMeridianActionType::SaveGame:
+		{
+			const FMeridianResult Result = GameInstance->GetSubsystem<UMeridianSaveSubsystem>()->SaveActiveProfile();
+			if (Result.IsOk())
+			{
+				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "Saved", "Progress saved."));
+			}
+			return Result;
+		}
+		case EMeridianActionType::ShowMessage:
+			ActionFeedback(WorldContext, Action.Message);
+			return FMeridianResult::Ok();
+		}
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));
+	}
+
+	FMeridianResult ExecuteAll(const TArray<FMeridianGameplayAction>& Actions, const TArray<FMeridianDialogueCondition>& Conditions,
+		const FText& ConditionFailedMessage, const UObject* WorldContext)
+	{
+		if (!ConditionsPass(Conditions, WorldContext))
+		{
+			ActionFeedback(WorldContext, ConditionFailedMessage.IsEmpty() ? ActionRefusalText(EMeridianReason::None) : ConditionFailedMessage);
+			return FMeridianResult::Fail(EMeridianReason::InteractionRejected, TEXT("conditions not met"));
+		}
+
+		for (const FMeridianGameplayAction& Action : Actions)
+		{
+			const FMeridianResult Result = Execute(Action, WorldContext);
+			if (Result.IsOk())
+			{
+				continue;
+			}
+			if (!Action.bRequired)
+			{
+				UE_LOG(LogMeridian, Verbose, TEXT("Optional action skipped: %s"), *Result.ToString());
+				continue;
+			}
+			if (Result.Reason != EMeridianReason::WorldLocked) // locked gates already explained themselves
+			{
+				ActionFeedback(WorldContext, ActionRefusalText(Result.Reason));
+			}
+			return Result;
+		}
+		return FMeridianResult::Ok();
+	}
+}

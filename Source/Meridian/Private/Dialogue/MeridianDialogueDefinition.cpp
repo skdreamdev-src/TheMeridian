@@ -33,6 +33,9 @@ namespace
 		case EMeridianDialogueConditionType::AbilityUnlocked:
 			bValid = MeridianTags::GetAllAbilityIds().Contains(Condition.Ability);
 			break;
+		case EMeridianDialogueConditionType::ObjectiveCompleted:
+			bValid = MeridianIds::IsValidNamespacedId(Condition.Key, TEXT("Quest")) && MeridianIds::IsValidLocalId(Condition.FlagValue);
+			break;
 		}
 		if (!bValid)
 		{

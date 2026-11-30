@@ -33,9 +33,9 @@ bool FMeridianContentSliceTest::RunTest(const FString& Parameters)
 	DumpReport(*this, Report);
 
 	TestEqual(TEXT("slice has no content errors"), Report.Errors.Num(), 0);
-	// The only expected gap: 1.4 opens the Last Signal gate, whose world definition comes with its map.
+	// The only expected gap: the locked Last Signal gate has no audio state yet (its sounds come with chapter 2).
 	TestEqual(TEXT("exactly one warning"), Report.Warnings.Num(), 1);
-	TestTrue(TEXT("warning is the missing W02 definition"), AnyContains(Report.Warnings, TEXT("World.W02.LastSignal")));
+	TestTrue(TEXT("warning is the silent W02"), AnyContains(Report.Warnings, TEXT("[World.W02.LastSignal] has no audio state")));
 	return true;
 }
 
@@ -72,12 +72,10 @@ bool FMeridianContentRulesTest::RunTest(const FString& Parameters)
 	// Main quest in chapter 1 depending on a chapter 2 quest.
 	{
 		FMeridianSliceFixture Slice;
-		UMeridianWorldDefinition* LastSignal = Slice.Keep(MeridianTest::MakeWorld(MeridianTags::World_W02_LastSignal, 2, MeridianTags::Arrival_Hub_Main));
 		UMeridianQuestDefinition* Later = Slice.Keep(MeridianSlice::MakeQuestDef(TEXT("Quest.W02.DistrictWithoutAName"), MeridianTags::World_W02_LastSignal,
 			EMeridianQuestCategory::Main, {}, { MeridianSlice::Stage(TEXT("Enter"), { MeridianTest::Objective(TEXT("EnterDistrict")) }) }));
 		Slice.FloodedArchive->PrerequisiteQuestIds.Add(Later->QuestId);
 		FMeridianContentCatalog Catalog = Slice.MakeCatalog();
-		Catalog.Worlds.Add(LastSignal);
 		Catalog.Quests.Add(Later);
 		const FMeridianContentReport Report = MeridianContent::ValidateCatalog(Catalog);
 		TestTrue(TEXT("chapter inversion is an error"), AnyContains(Report.Errors, TEXT("from later chapter 2")));

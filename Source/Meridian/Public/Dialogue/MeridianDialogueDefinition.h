@@ -22,7 +22,9 @@ enum class EMeridianDialogueConditionType : uint8
 	/** Journal contains evidence Key. */
 	HasEvidence,
 	/** Ability tag is unlocked. */
-	AbilityUnlocked
+	AbilityUnlocked,
+	/** Objective FlagValue of quest Key is Completed (or Skipped). Used by interactables to gate actions. */
+	ObjectiveCompleted
 };
 
 /** A condition on a choice. All conditions on a choice must pass for it to be offered. */

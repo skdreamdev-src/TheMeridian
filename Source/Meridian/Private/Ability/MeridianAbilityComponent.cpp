@@ -3,6 +3,7 @@
 #include "Core/MeridianProfileAccess.h"
 #include "Meridian.h"
 #include "Save/MeridianSaveTypes.h"
+#include "Engine/AssetManager.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameplayTagAssetInterface.h"
@@ -16,6 +17,22 @@ UMeridianAbilityComponent::UMeridianAbilityComponent()
 void UMeridianAbilityComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (Abilities.Num() == 0)
+	{
+		// Data-driven default: every ability definition registered with the Asset Manager.
+		if (UAssetManager* AssetManager = UAssetManager::GetIfInitialized())
+		{
+			TArray<FPrimaryAssetId> Ids;
+			AssetManager->GetPrimaryAssetIdList(UMeridianAbilityDefinition::PrimaryAssetType, Ids);
+			for (const FPrimaryAssetId& Id : Ids)
+			{
+				if (UMeridianAbilityDefinition* Loaded = Cast<UMeridianAbilityDefinition>(AssetManager->GetPrimaryAssetPath(Id).TryLoad()))
+				{
+					Abilities.Add(Loaded);
+				}
+			}
+		}
+	}
 	for (const UMeridianAbilityDefinition* Definition : Abilities)
 	{
 		if (!Definition)

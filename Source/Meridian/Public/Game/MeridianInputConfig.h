@@ -1,0 +1,34 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+#include "MeridianInputConfig.generated.h"
+
+class UInputAction;
+class UInputMappingContext;
+
+/**
+ * Default Enhanced Input actions and key mapping, built in code so the game is playable without
+ * authored input assets (keyboard/mouse and gamepad). Remapping UI can later swap in assets.
+ */
+UCLASS()
+class MERIDIAN_API UMeridianInputConfig : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	/** Process-wide instance (rooted). */
+	static UMeridianInputConfig* Get();
+
+	UPROPERTY() TObjectPtr<UInputAction> Move;
+	UPROPERTY() TObjectPtr<UInputAction> Look;
+	UPROPERTY() TObjectPtr<UInputAction> Jump;
+	UPROPERTY() TObjectPtr<UInputAction> Interact;
+	UPROPERTY() TObjectPtr<UInputAction> UseAbility;
+	UPROPERTY() TObjectPtr<UInputAction> Save;
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> DialogueChoices;
+	UPROPERTY() TObjectPtr<UInputMappingContext> Context;
+
+private:
+	void Build();
+};

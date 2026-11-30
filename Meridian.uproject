@@ -12,6 +12,16 @@
 				"Engine",
 				"CoreUObject"
 			]
+		},
+		{
+			"Name": "MeridianEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [
+				"Engine",
+				"CoreUObject",
+				"UnrealEd"
+			]
 		}
 	],
 	"Plugins": [
