@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "profile_id": "PROFILE_DEFAULT",
+  "player": {
+    "current_world_id": "World.W00.Meridian",
+    "arrival_point_id": "Arrival.Hub.Main",
+    "unlocked_abilities": [],
+    "inventory_item_stacks": [],
+    "equipment_slots": {},
+    "health_state": {}
+  },
+  "world_progress": {
+    "unlocked_world_ids": ["World.W00.Meridian", "World.W01.Echoes"],
+    "anchor_states": {},
+    "world_flags": {},
+    "discovered_points": [],
+    "completed_missions": [],
+    "active_mission_id": null
+  },
+  "hub": {
+    "unlocked_rooms": [],
+    "installed_modules": [],
+    "displayed_artifacts": []
+  },
+  "train": {
+    "unlocked": false,
+    "installed_carriages": [],
+    "resource_state": {},
+    "passenger_state": {}
+  },
+  "narrative": {
+    "choice_flags": {},
+    "character_relationship_states": {}
+  },
+  "settings": {
+    "master_volume": 1.0,
+    "music_volume": 0.8,
+    "sfx_volume": 1.0,
+    "dialogue_volume": 1.0,
+    "subtitles_enabled": true,
+    "subtitle_size": "medium",
+    "camera_shake": true,
+    "reduced_flashes": false
+  }
+}

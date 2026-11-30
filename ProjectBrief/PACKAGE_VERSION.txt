@@ -1,0 +1,5 @@
+Package: THE MERIDIAN: EIGHT WORLDS — Complete Claude Code Design Handoff
+Version: 2.0 — expanded session design archive
+Date: 2026-11-30
+Status: Pre-production design handoff; not a compiled Unreal Engine project.
+Contents: detailed eight-world design dossiers, session archive, generated visual references, campaign/character/hub/vehicle/audio/asset designs, technical docs, registers, prompts and Claude Code instructions.

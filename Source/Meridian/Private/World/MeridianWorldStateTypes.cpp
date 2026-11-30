@@ -1,0 +1,215 @@
+#include "World/MeridianWorldStateTypes.h"
+
+namespace
+{
+	FString TypeName(EMeridianStateType Type)
+	{
+		return StaticEnum<EMeridianStateType>()->GetNameStringByValue(static_cast<int64>(Type));
+	}
+
+	FMeridianResult FindTyped(const FMeridianWorldStateRegistry& Registry, FName Key, EMeridianStateType Expected,
+		const FMeridianStateKeyDef*& OutDef)
+	{
+		OutDef = Registry.Find(Key);
+		if (!OutDef)
+		{
+			return FMeridianResult::Fail(EMeridianReason::UnregisteredStateKey,
+				FString::Printf(TEXT("World-state key '%s' is not registered"), *Key.ToString()));
+		}
+		if (OutDef->Type != Expected)
+		{
+			return FMeridianResult::Fail(EMeridianReason::StateTypeMismatch,
+				FString::Printf(TEXT("Key '%s' is %s, not %s"), *Key.ToString(), *TypeName(OutDef->Type), *TypeName(Expected)));
+		}
+		return FMeridianResult::Ok();
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Registry
+
+FMeridianResult FMeridianWorldStateRegistry::Register(const FMeridianStateKeyDef& Def)
+{
+	if (Def.Key.IsNone())
+	{
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("State key name is None"));
+	}
+	if (Keys.Contains(Def.Key))
+	{
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument,
+			FString::Printf(TEXT("State key '%s' is already registered"), *Def.Key.ToString()));
+	}
+	if (Def.Description.IsEmpty())
+	{
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument,
+			FString::Printf(TEXT("State key '%s' has no description"), *Def.Key.ToString()));
+	}
+	if (Def.Type == EMeridianStateType::Int && (Def.MinInt > Def.MaxInt || Def.DefaultInt < Def.MinInt || Def.DefaultInt > Def.MaxInt))
+	{
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument,
+			FString::Printf(TEXT("Int key '%s' needs MinInt <= DefaultInt <= MaxInt"), *Def.Key.ToString()));
+	}
+	if (Def.Type == EMeridianStateType::Enum)
+	{
+		TSet<FName> Unique(Def.EnumValues);
+		if (Def.EnumValues.Num() == 0 || Unique.Num() != Def.EnumValues.Num() || Unique.Contains(NAME_None))
+		{
+			return FMeridianResult::Fail(EMeridianReason::InvalidArgument,
+				FString::Printf(TEXT("Enum key '%s' needs at least one unique, non-None value"), *Def.Key.ToString()));
+		}
+	}
+
+	Keys.Add(Def.Key, Def);
+	return FMeridianResult::Ok();
+}
+
+const FMeridianStateKeyDef* FMeridianWorldStateRegistry::Find(FName Key) const
+{
+	return Keys.Find(Key);
+}
+
+const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
+{
+	static const FMeridianWorldStateRegistry Registry = []()
+	{
+		FMeridianWorldStateRegistry R;
+
+		// M1/M2 (Echoes vertical slice) needs only this key. Add others when their milestone starts,
+		// each with description, save/migration notes in Docs/SAVE_SCHEMA.md and a test.
+		FMeridianStateKeyDef AnchorEchoes;
+		AnchorEchoes.Key = TEXT("Anchor_Echoes_Restored");
+		AnchorEchoes.Type = EMeridianStateType::Bool;
+		AnchorEchoes.DefaultBool = false;
+		AnchorEchoes.Description = TEXT("Set by the World 1 finale. Visible consequence: the Archive wing opens in The Meridian.");
+		const FMeridianResult Result = R.Register(AnchorEchoes);
+		check(Result.IsOk());
+
+		return R;
+	}();
+	return Registry;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Store
+
+FMeridianResult FMeridianWorldStateStore::SetBool(const FMeridianWorldStateRegistry& Registry, FName Key, bool Value)
+{
+	const FMeridianStateKeyDef* Def = nullptr;
+	FMeridianResult Result = FindTyped(Registry, Key, EMeridianStateType::Bool, Def);
+	if (!Result.IsOk())
+	{
+		return Result;
+	}
+	FMeridianStateValue& Stored = Values.FindOrAdd(Key);
+	Stored.Type = EMeridianStateType::Bool;
+	Stored.BoolValue = Value;
+	return FMeridianResult::Ok();
+}
+
+FMeridianResult FMeridianWorldStateStore::SetInt(const FMeridianWorldStateRegistry& Registry, FName Key, int32 Value)
+{
+	const FMeridianStateKeyDef* Def = nullptr;
+	FMeridianResult Result = FindTyped(Registry, Key, EMeridianStateType::Int, Def);
+	if (!Result.IsOk())
+	{
+		return Result;
+	}
+	if (Value < Def->MinInt || Value > Def->MaxInt)
+	{
+		return FMeridianResult::Fail(EMeridianReason::StateValueOutOfRange,
+			FString::Printf(TEXT("Key '%s' value %d outside [%d, %d]"), *Key.ToString(), Value, Def->MinInt, Def->MaxInt));
+	}
+	FMeridianStateValue& Stored = Values.FindOrAdd(Key);
+	Stored.Type = EMeridianStateType::Int;
+	Stored.IntValue = Value;
+	return FMeridianResult::Ok();
+}
+
+FMeridianResult FMeridianWorldStateStore::SetEnum(const FMeridianWorldStateRegistry& Registry, FName Key, FName Value)
+{
+	const FMeridianStateKeyDef* Def = nullptr;
+	FMeridianResult Result = FindTyped(Registry, Key, EMeridianStateType::Enum, Def);
+	if (!Result.IsOk())
+	{
+		return Result;
+	}
+	if (!Def->EnumValues.Contains(Value))
+	{
+		return FMeridianResult::Fail(EMeridianReason::StateValueOutOfRange,
+			FString::Printf(TEXT("Key '%s' does not allow value '%s'"), *Key.ToString(), *Value.ToString()));
+	}
+	FMeridianStateValue& Stored = Values.FindOrAdd(Key);
+	Stored.Type = EMeridianStateType::Enum;
+	Stored.EnumValue = Value;
+	return FMeridianResult::Ok();
+}
+
+FMeridianResult FMeridianWorldStateStore::GetBool(const FMeridianWorldStateRegistry& Registry, FName Key, bool& OutValue) const
+{
+	const FMeridianStateKeyDef* Def = nullptr;
+	FMeridianResult Result = FindTyped(Registry, Key, EMeridianStateType::Bool, Def);
+	if (Result.IsOk())
+	{
+		const FMeridianStateValue* Stored = Values.Find(Key);
+		OutValue = Stored ? Stored->BoolValue : Def->DefaultBool;
+	}
+	return Result;
+}
+
+FMeridianResult FMeridianWorldStateStore::GetInt(const FMeridianWorldStateRegistry& Registry, FName Key, int32& OutValue) const
+{
+	const FMeridianStateKeyDef* Def = nullptr;
+	FMeridianResult Result = FindTyped(Registry, Key, EMeridianStateType::Int, Def);
+	if (Result.IsOk())
+	{
+		const FMeridianStateValue* Stored = Values.Find(Key);
+		OutValue = Stored ? Stored->IntValue : Def->DefaultInt;
+	}
+	return Result;
+}
+
+FMeridianResult FMeridianWorldStateStore::GetEnum(const FMeridianWorldStateRegistry& Registry, FName Key, FName& OutValue) const
+{
+	const FMeridianStateKeyDef* Def = nullptr;
+	FMeridianResult Result = FindTyped(Registry, Key, EMeridianStateType::Enum, Def);
+	if (Result.IsOk())
+	{
+		const FMeridianStateValue* Stored = Values.Find(Key);
+		OutValue = Stored ? Stored->EnumValue : Def->EnumValues[0];
+	}
+	return Result;
+}
+
+FMeridianResult FMeridianWorldStateStore::ValidateAgainst(const FMeridianWorldStateRegistry& Registry) const
+{
+	TArray<FString> Issues;
+	for (const TPair<FName, FMeridianStateValue>& Pair : Values)
+	{
+		const FMeridianStateKeyDef* Def = Registry.Find(Pair.Key);
+		if (!Def)
+		{
+			Issues.Add(FString::Printf(TEXT("unregistered key '%s'"), *Pair.Key.ToString()));
+			continue;
+		}
+		if (Def->Type != Pair.Value.Type)
+		{
+			Issues.Add(FString::Printf(TEXT("key '%s' stored as %s, registered as %s"),
+				*Pair.Key.ToString(), *TypeName(Pair.Value.Type), *TypeName(Def->Type)));
+			continue;
+		}
+		if (Def->Type == EMeridianStateType::Int && (Pair.Value.IntValue < Def->MinInt || Pair.Value.IntValue > Def->MaxInt))
+		{
+			Issues.Add(FString::Printf(TEXT("key '%s' int value out of range"), *Pair.Key.ToString()));
+		}
+		if (Def->Type == EMeridianStateType::Enum && !Def->EnumValues.Contains(Pair.Value.EnumValue))
+		{
+			Issues.Add(FString::Printf(TEXT("key '%s' enum value '%s' not allowed"), *Pair.Key.ToString(), *Pair.Value.EnumValue.ToString()));
+		}
+	}
+
+	if (Issues.Num() > 0)
+	{
+		return FMeridianResult::Fail(EMeridianReason::SaveValidationFailed, FString::Join(Issues, TEXT("; ")));
+	}
+	return FMeridianResult::Ok();
+}

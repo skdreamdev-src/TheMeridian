@@ -1,0 +1,76 @@
+# Save Schema — v2
+
+**Code:** `Source/Meridian/Public/Save/MeridianSaveTypes.h` (data), `MeridianSaveCodec.h` (encode/decode/migrate/validate), `MeridianSaveSubsystem.h` (slot IO).
+**Tests:** `Source/Meridian/Private/Tests/MeridianSaveTests.cpp` (`Meridian.Save.*`).
+**Replaces:** the v1 design sketch `ProjectBrief/TECHNICAL/Schemas/SaveGameSchema.json` (decision 0001, C4). No v1 file was ever written; the v1→v2 step exists so the migration chain is exercised by tests from day one.
+
+## Files
+
+One profile = two slots in the engine's save directory (`Saved/SaveGames/` in editor builds):
+
+| Slot | Content |
+|---|---|
+| `Meridian_<ProfileId>.sav` | Primary (latest save) |
+| `Meridian_<ProfileId>_Backup.sav` | Last known-good primary, kept automatically |
+
+`ProfileId` is 1–32 characters of `[A-Za-z0-9_]`, because it becomes part of the file name.
+
+## File layout
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | uint32 | Magic `0x4E44524D` ("MRDN") |
+| 4 | uint32 | Envelope version (1) |
+| 8 | int32 | Schema version (2) |
+| 12 | uint32 | Payload size in bytes |
+| 16 | uint32 | CRC-32 of the payload |
+| 20 | bytes | Payload: `UGameplayStatics::SaveGameToMemory(UMeridianSaveGame)` (tagged UE property serialization) |
+
+Corrupt or truncated files fail the size or CRC check before any deserialization is attempted. A save from a newer build is rejected as `SaveUnsupportedVersion`, not `SaveCorrupt`, so the UI can say "update the game" rather than "your save is damaged".
+
+## Write and load protocol
+
+**Write** (`UMeridianSaveSubsystem::SaveActiveProfile`):
+1. Refused with `SaveBlockedDuringTravel` while a portal travel is in progress. The profile location changes only when travel completes, so a save never records a half-finished travel.
+2. Validate. Invalid data is never written (`SaveValidationFailed`).
+3. Encode.
+4. If the current primary decodes, copy it to the backup slot. If the backup write fails, stop and leave the primary untouched.
+5. Write the primary, then read it back and compare bytes.
+
+**Load** (`LoadProfile`): decode the primary. If it is missing or corrupt, decode the backup and report `bRestoredFromBackup = true`; the UI must tell the player. If both fail, return `SaveCorrupt`, `SaveUnsupportedVersion` or `SaveNotFound`. A new profile is never silently substituted.
+
+## Schema v2 contents
+
+| Section | Fields | Covers |
+|---|---|---|
+| root | `SchemaVersion`, `ProfileId`, `LastSavedUtc` | versioning |
+| `Player` | `CurrentWorldId`, `ArrivalPointId` (tags), `UnlockedAbilities` (tags), `Inventory.Carried`, `Inventory.Stored`, `EquipmentSlots`, `HealthFraction` | inventory persistence (Test Plan #5); Meridian storage (Core Gameplay §3) |
+| `WorldProgress` | `UnlockedWorldIds`, `WorldState` (registered keys only), `DiscoveredPointIds`, `QuestLog` (state, stage index, per-objective state), `TrackedQuestId` | quest stage / optional objective persistence (Test Plan #6); World State Matrix |
+| `Hub` | `UnlockedRoomIds`, `InstalledModuleIds`, `DisplayedArtifactIds` | hub evolution |
+| `Train` | `bUnlocked`, `InstalledCarriageIds`, `Resources`, `PassengerStates` | Test Plan #11 |
+| `Narrative` | `ChoiceFlags`, `RelationshipStates` | explicit choice variables (Story Bible) |
+| `Journal` | `EvidenceIds`, `DossierConfidence` | evidence board, Field Ecology/Field Study dossiers |
+| `Settings.Audio` | Master, Music, Ambience, Sfx, Ui, Dialogue, Vehicle, Creature volumes (0–1) | one slider per bus (Audio design) |
+| `Settings.Accessibility` | subtitles on/size/background opacity/speaker labels, text scale (0.5–2), camera shake, motion blur, reduced flashes, interact Hold/Toggle, House reduced intensity | UI/UX accessibility list; House reduced-intensity mode |
+
+New profile: located at `World.W00.Meridian` / `Arrival.Hub.Main`, with the hub and `World.W01.Echoes` unlocked.
+
+## Validation rules (`MeridianSave::Validate`)
+- Schema version is current; profile ID is valid.
+- Current world is set **and unlocked**; arrival point is set; health is 0–1.
+- Inventory: valid `Item.*` IDs, positive quantities, one stack per item (carried and stored).
+- World state: every stored key is registered in `FMeridianWorldStateRegistry::Project()` with a matching type and an in-range value.
+- Quest records are never `NotStarted` and never have a negative stage.
+- Volumes and subtitle opacity are 0–1; text scale is 0.5–2.
+
+## Changing the schema (mandatory process)
+1. Change the structs in `MeridianSaveTypes.h`.
+2. Increment `MeridianSave::CurrentSchemaVersion`.
+3. Add an `if (Data.SchemaVersion == N) { ...; Data.SchemaVersion = N + 1; }` step to `MeridianSave::Migrate`.
+4. Add a migration test in `MeridianSaveTests.cpp` that proves old values survive and new fields get correct defaults.
+5. Update this document.
+
+Renaming or removing a stable ID (world/arrival/ability tags, `Quest.*`/`Item.*` IDs, world-state keys) also counts as a schema change. Saves that still contain the old ID must be migrated, or validation rejects them.
+
+### v1 → v2 step
+Kept from v1: master/music/SFX/dialogue volumes, subtitles on/size, camera shake, reduced flashes and all progression fields. Reset to v2 defaults: Meridian storage, quest log, journal, ambience/UI/vehicle/creature volumes and the remaining accessibility options.

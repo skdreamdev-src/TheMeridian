@@ -1,0 +1,135 @@
+# Project Status — THE MERIDIAN: EIGHT WORLDS
+
+> Updated 2026-11-30 by Claude Code after the owner's "go ahead". Decision record: `Docs/Decisions/0001-M0-owner-decisions.md`.
+> The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
+
+| Field | Value |
+|---|---|
+| Date | 2026-11-30 |
+| Repository path | `D:\Dev\TheMeridian` (local Git + LFS, branch `main`, **no commits yet**) |
+| Unreal project file | `Meridian.uproject` (C++ module `Meridian`) |
+| Unreal Engine version | 5.8.3 (CL 58210709), launcher install `C:\Program Files\Epic Games\UE_5.8` |
+| Compiler | MSVC 14.44.35229 (VS Build Tools 2022 17.14), Windows SDK 10.0.22621.0; accepted by UBT |
+| Blender version | 5.3.0 (build 2026-11-10), `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` |
+| Target OS/platform | Windows PC |
+| Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
+| Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
+| Current milestone | M0 done except M0.6 (tools installed); M1 headless items (M1.1–M1.7) done; M1.8–M1.10 blocked on D1 |
+| Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds) |
+| Automated tests | **26/26 pass** headless (`Meridian.*`); mutation check confirms the tests detect injected bugs |
+| Manual tests | None (nothing visual exists yet) |
+| Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
+| Audio blockers | No sound content yet. RDP session audio is not valid for listening tests |
+| Next approved task | None. Awaiting D1 and owner review of this milestone |
+
+---
+
+## 1. What was done
+
+### M0 — Repository and feasibility
+| Task | Result |
+|---|---|
+| M0.1 decisions recorded | `Docs/Decisions/0001-M0-owner-decisions.md` (D2–D5 defaults applied; D1 open) |
+| M0.2 tool installs | Done: Blender 5.3.0, Audacity 4.0.2 (§4) |
+| M0.3 repo scaffold | Folder layout per `ProjectBrief/TECHNICAL/01_UE_Project_Structure.md`; `.gitignore`/`.gitattributes` (LFS for uasset/umap/blend/fbx/textures/audio); `ProjectBrief/` = full handoff (67/67 checksums OK); root `CLAUDE.md` = handoff copy + one path note (C2); `Docs/` registers with C3 columns; `Docs/Licenses/`, `Docs/Decisions/` |
+| M0.4 C++ project + toolchain proof | Builds. UBT log: `Using Visual Studio 14.44.35229 toolchain`, so risk R3 is closed |
+| M0.5 headless test pipeline | Works (`UnrealEditor-Cmd -nullrhi`); helper script `Tools/Build/BuildAndTest.ps1` |
+| M0.6 benchmark / min-spec | **Blocked (D1)** |
+
+### M1 — Core systems (headless-verifiable part)
+Class names use a `Meridian` prefix to avoid engine/plugin name collisions; they map onto the names suggested in `ProjectBrief/TECHNICAL/00_Architecture.md`:
+
+| Plan item | Architecture name | Implemented as | Tests |
+|---|---|---|---|
+| M1.1 stable IDs + world data | IDs, `UWorldDefinition` | Native tags `MeridianTags::*` (9 worlds, 2 arrivals, 8 abilities); `MeridianIds` for `Quest.*`/`Item.*` names; `UMeridianWorldDefinition` (primary data asset, soft map ref, `Validate()` + editor data validation) | `Meridian.Ids.*`, `Meridian.World.DefinitionValidation` |
+| M1.2 save v2 | `USaveProfileSubsystem` | `FMeridianSaveData` (schema v2, `Docs/SAVE_SCHEMA.md`); `MeridianSave::` encode/decode with CRC envelope, validate, migrate (v1→v2 chain), primary+backup fallback; `UMeridianSaveSubsystem` (slots, read-back verify, blocked during travel) | `Meridian.Save.*` (7 tests, including real disk IO and simulated mid-write corruption) |
+| M1.3 world state | `UWorldStateSubsystem` | Typed registry (`Bool`/`Int`/`Enum`); unregistered/undocumented keys rejected; only `Anchor_Echoes_Restored` registered (active milestone); `UMeridianWorldStateSubsystem` | `Meridian.World.StateRegistryRules`, `.StateStoreTypedAccess` |
+| M1.4 travel | `UWorldTravelSubsystem` | Pure `FMeridianTravelStateMachine` (validation, duplicate guard, complete, fail = safe restore); `UMeridianTravelSubsystem` (Asset Manager world registry, `OpenLevelBySoftObjectPtr`, PostLoadMap/TravelFailure handling, profile location updated only on completion) | `Meridian.World.TravelValidation`, `.TravelLifecycle` |
+| M1.5 quests | `UQuestSubsystem`, `UQuestDefinition` | `UMeridianQuestDefinition` (stages, required/optional objectives, prerequisites, item/ability rewards); pure `MeridianQuest::` rules (optional objectives become `Skipped`, never lost; fail + reset recovery); rewards overflow to Meridian storage; `UMeridianQuestSubsystem` (commit-on-success) | `Meridian.Quest.*` (5 tests) |
+| M1.6 inventory | `UInventoryComponent`, `UItemDefinition` | `UMeridianItemDefinition`; atomic `MeridianInventory::` add/remove/transfer; `UMeridianInventoryComponent` (stateless; data lives in the profile so it survives travel) | `Meridian.Inventory.*` |
+| M1.7 interaction | `UInteractionComponent`, Interactable | `IMeridianInteractable` (BP-implementable); `MeridianInteraction::SelectTarget` (priority, then centrality, then distance, deterministic tie-break, anti-flicker hysteresis); `UMeridianInteractionComponent` (overlap + line-of-sight query) | `Meridian.Interaction.*` |
+
+Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) and logs failures under `LogMeridian`; nothing fails silently.
+
+## 2. Evidence (commands actually run, exact outcomes)
+
+Engine 5.8.3, target `MeridianEditor Win64 Development`.
+
+| Command | Outcome |
+|---|---|
+| `Build.bat MeridianEditor Win64 Development -Project=D:\Dev\TheMeridian\Meridian.uproject -WaitMutex` | `Result: Succeeded`, 0 compiler warnings |
+| Same with `-DisableAdaptiveUnity` (forces unity build, as after first commit) | `Result: Succeeded` (`Module.Meridian.cpp`) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M1_final` | `Tests: 26 passed, 0 failed, 26 total`; report `Saved\Automation\M1_final\` has 0 warnings/errors; no `LogMeridian`/`LogAssetManager` warnings |
+| Mutation check: 3 bugs injected (priority order reversed, volume validation skipped, stack limit off-by-one) | 6 tests failed with specific messages (`Interaction.SelectionOrdering`, `.FocusDoesNotFlicker`, `Inventory.AtomicOperations`, `.MeridianStorageTransfer`, `Quest.RewardsWithStorageOverflow`, `Save.InvalidDataNeverWritten`). Code restored from backup; 26/26 pass again |
+
+Issues found and fixed during the work:
+- Interface default bodies collided with UHT-generated ones. Removed; the header documents the generated defaults.
+- File-local helper names would have collided in unity builds. Consolidated into `MeridianProfileAccess`, and the forced unity build is verified.
+- Reading a missing save slot produced engine "failed to read" warnings. The code now checks existence first.
+
+## 3. Not verified yet (honest gaps)
+
+| Item | Why | Verified when |
+|---|---|---|
+| Travel subsystem runtime path (map load, `OnTravelReady`, `NotifyArrivalComplete`, travel-failure event) | Needs real maps + game mode; only the state machine is unit-tested | M1.10 graybox portal map |
+| Interaction component world query (overlap, line of sight, view point) | Needs a level with collision; only the selection rule is unit-tested | M1.8/M1.10 |
+| Subsystem/component wrappers (`UMeridian*Subsystem`, inventory component) | Thin wrappers over tested logic; not exercised inside a running game instance | M1.10 integration test |
+| Asset Manager discovery of `MeridianWorld`/`MeridianQuest`/`MeridianItem` | Config added in `DefaultGame.ini`; no data assets exist yet | First data assets (M1.10) |
+| Blueprint exposure of the APIs | Compiles; not opened in the editor UI (no usable GPU session) | GPU machine |
+| Interaction implementers | Engine-generated defaults return `false`, so implementers **must** implement `CanInteract` | Documented in `MeridianInteractable.h` |
+
+## 4. Tool installs (M0.2)
+
+Installed via winget on 2026-11-30; both installers' hashes were verified by winget and both exited 0.
+
+| Tool | winget ID | Version | Executable | Verified by |
+|---|---|---|---|---|
+| Blender | `BlenderFoundation.Blender` | 5.3.0 (build date 2026-11-10) | `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` | `blender.exe --version` |
+| Audacity | `Audacity.Audacity` | 4.0.2 (4.0.2.263060742) | `C:\Program Files\Audacity 4\bin\Audacity4.exe` | `winget list` (GUI not launched) |
+
+Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.aup3` projects are already LFS-tracked in `.gitattributes`. Audio *listening* checks still need a non-RDP session (R1).
+
+## 5. Remaining plan
+
+**Blocked on D1 (GPU/review machine):**
+- **M0.6:** benchmark and provisional minimum spec.
+- **M1.8:** player character, controller and camera (Enhanced Input, accessibility toggles).
+- **M1.9:** audio buses, `UMeridianAudioWorldStateSubsystem`, crossfade, category sliders (persisted fields already exist in save v2).
+- **M1.10:** graybox hub + test-world portal map with world definitions/data assets, game mode calling `NotifyArrivalComplete`, save/load integration test.
+
+**Can proceed without D1** (on approval):
+- First commit.
+- A data-validation commandlet/test that runs `Validate()` over every authored definition.
+- `Docs/` cross-world dependency map.
+- Echoes vertical-slice quest/item data design (as data, not maps).
+
+## 6. Machine/toolchain summary (from inspection)
+
+- **Machine:** i7-8700 (6C/12T), 64 GB RAM, C: 358 GB free, D: 662 GB free, Windows 11 Pro 26200.
+- **GPU — blocker for visual work:** Intel UHD 630 integrated, 2019-era driver. A GeForce GT 710 is registered but not present.
+- **Session:** RDP, so rendering and audio are not representative.
+- **Long paths:** Windows long paths are disabled, which is why the repo sits at a short root.
+- **Software:**
+  - Git + LFS and Python 3.12 are installed.
+  - RealityScan 2.x and Twinmotion are also installed.
+  - No audio editor was present before M0.2.
+
+## 7. Open design decisions / conflicts
+- **C1:** final title.
+- **C5:** protagonist customization scope.
+- **C6:** dinosaur roster era-mixing. Suggestion: T. rex + Triceratops for the slice, since they are contemporaries.
+- **C7:** concept-board panels that conflict with written rules. Treat the board as mood reference only.
+- Protagonist voice approach.
+
+C2, C3, C4 and C9 were resolved by decision 0001.
+
+## 8. Risks
+
+| ID | Risk | Status |
+|---|---|---|
+| R1 | No suitable GPU; RDP session | **Open, blocking visual milestones** |
+| R2 | Blender/audio tools missing | **Closed:** Blender 5.3.0 and Audacity 4.0.2 installed (§4) |
+| R3 | MSVC banned-range | **Closed:** UBT accepted 14.44.35229 |
+| R4 | Long paths | Mitigated by `D:\Dev\TheMeridian` and `core.longpaths=true` |
+| R5 | Module rename cost | Mitigated by neutral code name `Meridian` |
+| R6 | Scope | Milestone gates unchanged; vertical slice first |
