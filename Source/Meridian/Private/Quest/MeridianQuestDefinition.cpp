@@ -85,6 +85,52 @@ FMeridianResult UMeridianQuestDefinition::Validate() const
 		}
 	}
 
+	for (const FGameplayTag& Ability : RewardAbilities)
+	{
+		if (!Ability.ToString().StartsWith(TEXT("Ability.")))
+		{
+			Issues.Add(FString::Printf(TEXT("reward ability '%s' is not an Ability.* tag"), *Ability.ToString()));
+		}
+	}
+	for (const FGameplayTag& World : UnlockWorldIds)
+	{
+		if (!World.ToString().StartsWith(TEXT("World.")))
+		{
+			Issues.Add(FString::Printf(TEXT("unlock world '%s' is not a World.* tag"), *World.ToString()));
+		}
+	}
+
+	auto CheckIdList = [&Issues](const TArray<FName>& Ids, const TCHAR* Prefix, const TCHAR* What)
+	{
+		TSet<FName> Seen;
+		for (const FName Id : Ids)
+		{
+			bool bDuplicate = false;
+			Seen.Add(Id, &bDuplicate);
+			if (!MeridianIds::IsValidNamespacedId(Id, Prefix) || bDuplicate)
+			{
+				Issues.Add(FString::Printf(TEXT("invalid or duplicate %s '%s' (expected %s.*)"), What, *Id.ToString(), Prefix));
+			}
+		}
+	};
+	CheckIdList(RewardEvidenceIds, TEXT("Evidence"), TEXT("evidence ID"));
+	CheckIdList(UnlockHubRoomIds, TEXT("Hub"), TEXT("hub room ID"));
+
+	// State effects must target documented keys with the right type and an allowed value.
+	TSet<FName> EffectKeys;
+	for (const FMeridianStateEffect& Effect : CompletionStateEffects)
+	{
+		bool bDuplicate = false;
+		EffectKeys.Add(Effect.Key, &bDuplicate);
+		FMeridianWorldStateStore Scratch;
+		const FMeridianResult Check = Scratch.Apply(FMeridianWorldStateRegistry::Project(), Effect);
+		if (bDuplicate || !Check.IsOk())
+		{
+			Issues.Add(FString::Printf(TEXT("state effect on '%s' is invalid: %s"), *Effect.Key.ToString(),
+				bDuplicate ? TEXT("duplicate key") : *Check.ToString()));
+		}
+	}
+
 	if (Issues.Num() > 0)
 	{
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument,

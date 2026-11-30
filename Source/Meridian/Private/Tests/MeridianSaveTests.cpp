@@ -35,7 +35,7 @@ namespace
 		MeridianQuest::Start(Data.WorldProgress.QuestLog, *Quest);
 		MeridianQuest::CompleteObjective(Data.WorldProgress.QuestLog, *Quest, TEXT("ReachTerrace"), Update);
 
-		Data.Hub.UnlockedRoomIds.Add(TEXT("Room.Hub.ArchiveWing"));
+		Data.Hub.UnlockedRoomIds.Add(TEXT("Hub.ArchiveWing"));
 		Data.Train.bUnlocked = true;
 		Data.Train.Resources.Add(TEXT("Resource.Fuel"), 40);
 		Data.Narrative.ChoiceFlags.Add(TEXT("Choice.W01.Archive"), TEXT("Preserve"));
@@ -127,7 +127,10 @@ bool FMeridianSaveCorruptionTest::RunTest(const FString& Parameters)
 {
 	using namespace MeridianTest;
 	TArray<uint8> Good;
-	MeridianSave::Encode(MakeRichProfile(*this, TEXT("Corrupt")), Good);
+	if (!ExpectResult(*this, TEXT("encode fixture"), MeridianSave::Encode(MakeRichProfile(*this, TEXT("Corrupt")), Good), EMeridianReason::None))
+	{
+		return false;
+	}
 	FMeridianSaveData Out;
 
 	TArray<uint8> Empty;
@@ -225,8 +228,11 @@ bool FMeridianSaveFallbackTest::RunTest(const FString& Parameters)
 
 	TArray<uint8> OlderBytes;
 	TArray<uint8> NewerBytes;
-	MeridianSave::Encode(Older, OlderBytes);
-	MeridianSave::Encode(Newer, NewerBytes);
+	if (!ExpectResult(*this, TEXT("encode older"), MeridianSave::Encode(Older, OlderBytes), EMeridianReason::None)
+		|| !ExpectResult(*this, TEXT("encode newer"), MeridianSave::Encode(Newer, NewerBytes), EMeridianReason::None))
+	{
+		return false;
+	}
 	const TArray<uint8> Garbage = MakeGarbage(512);
 
 	FMeridianSaveData Out;

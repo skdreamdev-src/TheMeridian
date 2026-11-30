@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "Core/MeridianResult.h"
+#include "World/MeridianWorldStateTypes.h"
 #include "MeridianQuestDefinition.generated.h"
 
 class UMeridianItemDefinition;
@@ -101,6 +102,22 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rewards", meta = (Categories = "Ability"))
 	FGameplayTagContainer RewardAbilities;
+
+	/** Journal evidence recorded on completion, e.g. Evidence.W01.ArchiveSequence. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rewards")
+	TArray<FName> RewardEvidenceIds;
+
+	/** World-state changes on completion ("state changes" in the mission data fields; World State Matrix "Set by"). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Completion")
+	TArray<FMeridianStateEffect> CompletionStateEffects;
+
+	/** Worlds whose gates open on completion. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Completion", meta = (Categories = "World"))
+	FGameplayTagContainer UnlockWorldIds;
+
+	/** Meridian hub rooms/wings that open on completion, e.g. Hub.ArchiveWing. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Completion")
+	TArray<FName> UnlockHubRoomIds;
 
 	/** Key used by save migrations if this quest's structure changes after release. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Quest")

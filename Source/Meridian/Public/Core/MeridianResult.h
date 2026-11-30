@@ -56,6 +56,26 @@ enum class EMeridianReason : uint8
 	// Interaction
 	NoInteractionTarget,
 	InteractionRejected,
+
+	// Content validation (cross-asset references)
+	ContentInvalid,
+
+	// Abilities
+	AbilityUnknown,
+	AbilityLocked,
+	AbilityNotUsableInWorld,
+	AbilityOnCooldown,
+	AbilityNoCharges,
+	AbilityAlreadyActive,
+	AbilityNotActive,
+	AbilityTargetRequired,
+	AbilityInvalidTarget,
+
+	// Dialogue
+	DialogueNotRunning,
+	DialogueNodeNotFound,
+	DialogueAwaitingChoice,
+	DialogueChoiceUnavailable,
 };
 
 /** Result of any Meridian system call: success flag, reason code and developer-facing detail. */

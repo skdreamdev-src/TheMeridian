@@ -61,7 +61,22 @@ New profile: located at `World.W00.Meridian` / `Arrival.Hub.Main`, with the hub 
 - Inventory: valid `Item.*` IDs, positive quantities, one stack per item (carried and stored).
 - World state: every stored key is registered in `FMeridianWorldStateRegistry::Project()` with a matching type and an in-range value.
 - Quest records are never `NotStarted` and never have a negative stage.
+- Hub rooms are `Hub.*` IDs and journal evidence is `Evidence.*` IDs, with no duplicates.
+- Narrative choice flags have `Choice.*` keys and a non-empty single-segment value (e.g. `Choice.W00.KeeperFirstTopic = Gates`); relationship keys are `Character.*` IDs.
 - Volumes and subtitle opacity are 0–1; text scale is 0.5–2.
+
+The ID-namespace rules for hub rooms, evidence, choice flags and relationships were added on 2026-11-30, before any save existed. They change validation only, not the struct layout, so the schema stays at v2.
+
+## Not saved (by design)
+| Runtime state | After loading |
+|---|---|
+| Ability charges, cooldowns, active abilities (`FMeridianAbilityRuntime`) | Charges full, nothing active, no cooldown |
+| A running conversation (`FMeridianDialogueSession`) | Conversations restart from their start node; consequences of choices already made are in `Narrative`/`Journal` |
+| Audio crossfade progress (`FMeridianAudioCrossfader`) | The current world's audio state fades in |
+| A travel in progress | Never saved: saving is refused during travel |
+
+## Stable ID namespaces
+`World.*`, `Arrival.*`, `Ability.*`, `AbilityTarget.*` (native gameplay tags); `Quest.*`, `Item.*`, `Evidence.*`, `Hub.*`, `Choice.*`, `Character.*`, `Dialogue.*`, `Audio.*` (FName IDs, checked by `MeridianIds::IsValidNamespacedId`). Objective, stage, dialogue node/choice and audio layer IDs are single segments, unique within their parent.
 
 ## Changing the schema (mandatory process)
 1. Change the structs in `MeridianSaveTypes.h`.
@@ -70,7 +85,7 @@ New profile: located at `World.W00.Meridian` / `Arrival.Hub.Main`, with the hub 
 4. Add a migration test in `MeridianSaveTests.cpp` that proves old values survive and new fields get correct defaults.
 5. Update this document.
 
-Renaming or removing a stable ID (world/arrival/ability tags, `Quest.*`/`Item.*` IDs, world-state keys) also counts as a schema change. Saves that still contain the old ID must be migrated, or validation rejects them.
+Renaming or removing a stable ID (any namespace above, or a world-state key) also counts as a schema change. Saves that still contain the old ID must be migrated, or validation rejects them.
 
 ### v1 → v2 step
 Kept from v1: master/music/SFX/dialogue volumes, subtitles on/size, camera shake, reduced flashes and all progression fields. Reset to v2 defaults: Meridian storage, quest log, journal, ambience/UI/vehicle/creature volumes and the remaining accessibility options.

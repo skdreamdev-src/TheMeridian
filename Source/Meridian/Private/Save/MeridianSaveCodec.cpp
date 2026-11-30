@@ -1,6 +1,7 @@
 #include "Save/MeridianSaveCodec.h"
 #include "Save/MeridianSaveGame.h"
 #include "Core/MeridianGameplayTags.h"
+#include "Core/MeridianIds.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Crc.h"
 #include "Serialization/MemoryReader.h"
@@ -109,6 +110,38 @@ namespace MeridianSave
 			if (Quest.Value.State == EMeridianQuestState::NotStarted || Quest.Value.StageIndex < 0)
 			{
 				Issues.Add(FString::Printf(TEXT("quest %s has an invalid record"), *Quest.Key.ToString()));
+			}
+		}
+
+		// Stable-ID lists: correct namespace, no duplicates.
+		auto CheckIdList = [&Issues](const TArray<FName>& Ids, const TCHAR* Prefix, const TCHAR* What)
+		{
+			TSet<FName> Seen;
+			for (const FName Id : Ids)
+			{
+				bool bDuplicate = false;
+				Seen.Add(Id, &bDuplicate);
+				if (!MeridianIds::IsValidNamespacedId(Id, Prefix) || bDuplicate)
+				{
+					Issues.Add(FString::Printf(TEXT("%s: invalid or duplicate ID '%s'"), What, *Id.ToString()));
+				}
+			}
+		};
+		CheckIdList(Data.Hub.UnlockedRoomIds, TEXT("Hub"), TEXT("hub rooms"));
+		CheckIdList(Data.Journal.EvidenceIds, TEXT("Evidence"), TEXT("journal evidence"));
+
+		for (const TPair<FName, FName>& Flag : Data.Narrative.ChoiceFlags)
+		{
+			if (!MeridianIds::IsValidNamespacedId(Flag.Key, TEXT("Choice")) || !MeridianIds::IsValidLocalId(Flag.Value))
+			{
+				Issues.Add(FString::Printf(TEXT("choice flag '%s' = '%s' is invalid"), *Flag.Key.ToString(), *Flag.Value.ToString()));
+			}
+		}
+		for (const TPair<FName, int32>& Relationship : Data.Narrative.RelationshipStates)
+		{
+			if (!MeridianIds::IsValidNamespacedId(Relationship.Key, TEXT("Character")))
+			{
+				Issues.Add(FString::Printf(TEXT("relationship key '%s' is not a Character.* ID"), *Relationship.Key.ToString()));
 			}
 		}
 

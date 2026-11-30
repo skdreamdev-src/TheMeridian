@@ -5,12 +5,14 @@
 
 namespace MeridianQuest
 {
-	FMeridianResult ApplyRewards(FMeridianSaveData& Profile, const UMeridianQuestDefinition& Quest)
+	FMeridianResult ApplyCompletion(FMeridianSaveData& Profile, const UMeridianQuestDefinition& Quest,
+		const FMeridianWorldStateRegistry& Registry)
 	{
-		// Work on a copy so a failure leaves the profile untouched.
-		FMeridianInventoryData Inventory = Profile.Player.Inventory;
+		// Work on a copy so any failure leaves the profile untouched.
+		FMeridianSaveData Working = Profile;
 		TArray<FString> Overflow;
 
+		FMeridianInventoryData& Inventory = Working.Player.Inventory;
 		for (const FMeridianItemGrant& Grant : Quest.RewardItems)
 		{
 			if (!Grant.Item)
@@ -34,11 +36,36 @@ namespace MeridianQuest
 			}
 		}
 
-		Profile.Player.Inventory = MoveTemp(Inventory);
-		Profile.Player.UnlockedAbilities.AppendTags(Quest.RewardAbilities);
+		for (const FMeridianStateEffect& Effect : Quest.CompletionStateEffects)
+		{
+			const FMeridianResult Result = Working.WorldProgress.WorldState.Apply(Registry, Effect);
+			if (!Result.IsOk())
+			{
+				return FMeridianResult::Fail(Result.Reason,
+					FString::Printf(TEXT("%s completion effect: %s"), *Quest.QuestId.ToString(), *Result.Detail));
+			}
+		}
+
+		Working.Player.UnlockedAbilities.AppendTags(Quest.RewardAbilities);
+		Working.WorldProgress.UnlockedWorldIds.AppendTags(Quest.UnlockWorldIds);
+		for (const FName Evidence : Quest.RewardEvidenceIds)
+		{
+			Working.Journal.EvidenceIds.AddUnique(Evidence);
+		}
+		for (const FName Room : Quest.UnlockHubRoomIds)
+		{
+			Working.Hub.UnlockedRoomIds.AddUnique(Room);
+		}
+
+		Profile = MoveTemp(Working);
 
 		FMeridianResult Ok = FMeridianResult::Ok();
 		Ok.Detail = FString::Join(Overflow, TEXT("; "));
 		return Ok;
+	}
+
+	FMeridianResult ApplyCompletion(FMeridianSaveData& Profile, const UMeridianQuestDefinition& Quest)
+	{
+		return ApplyCompletion(Profile, Quest, FMeridianWorldStateRegistry::Project());
 	}
 }

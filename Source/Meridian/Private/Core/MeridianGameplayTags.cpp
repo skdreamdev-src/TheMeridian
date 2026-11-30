@@ -24,6 +24,8 @@ namespace MeridianTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_DreamRules, "Ability.DreamRules", "World 7 signature ability.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_FieldStudy, "Ability.FieldStudy", "World 8 signature ability.");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityTarget_MemoryAnchor, "AbilityTarget.MemoryAnchor", "Designed Memory Vision anchor object (Echoes: Memory Vision only triggers at these).");
+
 	TArray<FGameplayTag> GetAllWorldIds()
 	{
 		return {

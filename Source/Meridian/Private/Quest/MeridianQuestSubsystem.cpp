@@ -56,14 +56,14 @@ FMeridianResult UMeridianQuestSubsystem::CompleteObjective(UMeridianQuestDefinit
 
 	if (Update.bQuestCompleted)
 	{
-		Result = MeridianQuest::ApplyRewards(Working, *Quest);
+		Result = MeridianQuest::ApplyCompletion(Working, *Quest);
 		if (!Result.IsOk())
 		{
-			return ReportQuest(TEXT("ApplyRewards"), Result);
+			return ReportQuest(TEXT("ApplyCompletion"), Result);
 		}
 		if (!Result.Detail.IsEmpty())
 		{
-			UE_LOG(LogMeridian, Log, TEXT("Quest %s rewards: %s"), *Quest->QuestId.ToString(), *Result.Detail);
+			UE_LOG(LogMeridian, Log, TEXT("Quest %s completion: %s"), *Quest->QuestId.ToString(), *Result.Detail);
 		}
 	}
 

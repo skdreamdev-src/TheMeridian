@@ -144,6 +144,20 @@ FMeridianResult FMeridianWorldStateStore::SetEnum(const FMeridianWorldStateRegis
 	return FMeridianResult::Ok();
 }
 
+FMeridianResult FMeridianWorldStateStore::Apply(const FMeridianWorldStateRegistry& Registry, const FMeridianStateEffect& Effect)
+{
+	switch (Effect.Type)
+	{
+	case EMeridianStateType::Bool:
+		return SetBool(Registry, Effect.Key, Effect.BoolValue);
+	case EMeridianStateType::Int:
+		return SetInt(Registry, Effect.Key, Effect.IntValue);
+	case EMeridianStateType::Enum:
+		return SetEnum(Registry, Effect.Key, Effect.EnumValue);
+	}
+	return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown state effect type"));
+}
+
 FMeridianResult FMeridianWorldStateStore::GetBool(const FMeridianWorldStateRegistry& Registry, FName Key, bool& OutValue) const
 {
 	const FMeridianStateKeyDef* Def = nullptr;

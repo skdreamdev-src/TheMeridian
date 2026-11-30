@@ -4,14 +4,23 @@
 #include "Core/MeridianResult.h"
 
 class UMeridianQuestDefinition;
+class FMeridianWorldStateRegistry;
 struct FMeridianSaveData;
 
 namespace MeridianQuest
 {
 	/**
-	 * Grants a completed quest's rewards into a profile. Items go to carried inventory; anything that
-	 * would exceed the carry limit goes to Meridian storage instead (never silently dropped; Detail
-	 * lists overflow). Ability rewards are added to the player's unlocked abilities.
+	 * Applies everything a completed quest grants, all-or-nothing (on failure the profile is unchanged):
+	 *  - items go to carried inventory; anything over the carry limit goes to Meridian storage instead
+	 *    (never silently dropped; Detail lists the overflow);
+	 *  - ability rewards are unlocked;
+	 *  - evidence IDs are recorded in the journal (no duplicates);
+	 *  - world-state effects are applied against Registry (unregistered/mistyped keys fail the whole call);
+	 *  - worlds and hub rooms are unlocked.
 	 */
-	MERIDIAN_API FMeridianResult ApplyRewards(FMeridianSaveData& Profile, const UMeridianQuestDefinition& Quest);
+	MERIDIAN_API FMeridianResult ApplyCompletion(FMeridianSaveData& Profile, const UMeridianQuestDefinition& Quest,
+		const FMeridianWorldStateRegistry& Registry);
+
+	/** ApplyCompletion against the project's world-state registry. */
+	MERIDIAN_API FMeridianResult ApplyCompletion(FMeridianSaveData& Profile, const UMeridianQuestDefinition& Quest);
 }

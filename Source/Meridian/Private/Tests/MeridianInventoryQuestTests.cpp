@@ -180,7 +180,7 @@ bool FMeridianQuestRewardsTest::RunTest(const FString& Parameters)
 	FMeridianSaveData Profile = MeridianSave::MakeNewProfile(TEXT("RewardTest"));
 	MeridianInventory::Add(Profile.Player.Inventory.Carried, Notes->ItemId, 2, Notes->MaxStack);
 
-	const FMeridianResult Result = MeridianQuest::ApplyRewards(Profile, *Quest);
+	const FMeridianResult Result = MeridianQuest::ApplyCompletion(Profile, *Quest);
 	ExpectResult(*this, TEXT("apply rewards"), Result, EMeridianReason::None);
 	TestEqual(TEXT("fragment carried"), MeridianInventory::GetQuantity(Profile.Player.Inventory.Carried, Fragment->ItemId), 1);
 	TestEqual(TEXT("notes carried unchanged (would exceed limit)"), MeridianInventory::GetQuantity(Profile.Player.Inventory.Carried, Notes->ItemId), 2);
@@ -188,6 +188,81 @@ bool FMeridianQuestRewardsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("overflow reported"), Result.Detail.Contains(TEXT("storage")));
 	TestTrue(TEXT("ability unlocked"), Profile.Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_MemoryVision));
 	ExpectResult(*this, TEXT("profile still valid"), MeridianSave::Validate(Profile), EMeridianReason::None);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeridianQuestCompletionEffectsTest, "Meridian.Quest.CompletionEffects", MERIDIAN_TEST_FLAGS)
+bool FMeridianQuestCompletionEffectsTest::RunTest(const FString& Parameters)
+{
+	using namespace MeridianTest;
+	const FName AnchorKey(TEXT("Anchor_Echoes_Restored"));
+	const FName ArchiveWing(TEXT("Hub.ArchiveWing"));
+	const FName Sequence(TEXT("Evidence.W01.ArchiveSequence"));
+
+	FMeridianStateEffect Restore;
+	Restore.Key = AnchorKey;
+	Restore.Type = EMeridianStateType::Bool;
+	Restore.BoolValue = true;
+
+	UMeridianQuestDefinition* Finale = MakeQuest(TEXT("Quest.W01.ReturnToMeridian"));
+	Finale->CompletionStateEffects = { Restore };
+	Finale->UnlockWorldIds.AddTag(MeridianTags::World_W02_LastSignal);
+	Finale->UnlockHubRoomIds = { ArchiveWing };
+	Finale->RewardEvidenceIds = { Sequence };
+	ExpectResult(*this, TEXT("finale definition valid"), Finale->Validate(), EMeridianReason::None);
+
+	FMeridianSaveData Profile = MeridianSave::MakeNewProfile(TEXT("EffectsTest"));
+	ExpectResult(*this, TEXT("apply finale"), MeridianQuest::ApplyCompletion(Profile, *Finale), EMeridianReason::None);
+
+	bool bRestored = false;
+	Profile.WorldProgress.WorldState.GetBool(FMeridianWorldStateRegistry::Project(), AnchorKey, bRestored);
+	TestTrue(TEXT("Anchor_Echoes_Restored set"), bRestored);
+	TestTrue(TEXT("W02 unlocked"), Profile.WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W02_LastSignal));
+	TestTrue(TEXT("archive wing open"), Profile.Hub.UnlockedRoomIds.Contains(ArchiveWing));
+	TestTrue(TEXT("evidence recorded"), Profile.Journal.EvidenceIds.Contains(Sequence));
+
+	// Evidence and rooms are recorded once even if granted again.
+	UMeridianQuestDefinition* Repeat = MakeQuest(TEXT("Quest.W01.Repeat"));
+	Repeat->RewardEvidenceIds = { Sequence };
+	Repeat->UnlockHubRoomIds = { ArchiveWing };
+	ExpectResult(*this, TEXT("apply repeat"), MeridianQuest::ApplyCompletion(Profile, *Repeat), EMeridianReason::None);
+	TestEqual(TEXT("evidence not duplicated"), Profile.Journal.EvidenceIds.Num(), 1);
+	TestEqual(TEXT("room not duplicated"), Profile.Hub.UnlockedRoomIds.Num(), 1);
+	ExpectResult(*this, TEXT("profile valid after effects"), MeridianSave::Validate(Profile), EMeridianReason::None);
+
+	// All-or-nothing: a bad state effect after a valid item grant changes nothing.
+	FMeridianStateEffect Undocumented;
+	Undocumented.Key = TEXT("Secret_Unlisted_Flag");
+	UMeridianQuestDefinition* Broken = MakeQuest(TEXT("Quest.W01.Broken"));
+	Broken->RewardItems = { { MakeItem(TEXT("Item.Test.Coin"), 5), 1 } };
+	Broken->CompletionStateEffects = { Undocumented };
+	Broken->UnlockWorldIds.AddTag(MeridianTags::World_W03_House);
+	ExpectResult(*this, TEXT("undocumented key fails definition validation"), Broken->Validate(), EMeridianReason::InvalidArgument);
+
+	const FMeridianSaveData Before = Profile;
+	ExpectResult(*this, TEXT("apply broken"), MeridianQuest::ApplyCompletion(Profile, *Broken), EMeridianReason::UnregisteredStateKey);
+	TestTrue(TEXT("failed completion left profile unchanged"), MeridianSave::AreEquivalent(Before, Profile));
+
+	// Definition-time checks on the other completion fields.
+	FMeridianStateEffect WrongType = Restore;
+	WrongType.Type = EMeridianStateType::Int;
+	UMeridianQuestDefinition* BadFields = MakeQuest(TEXT("Quest.W01.BadFields"));
+	BadFields->CompletionStateEffects = { WrongType };
+	ExpectResult(*this, TEXT("wrong effect type"), BadFields->Validate(), EMeridianReason::InvalidArgument);
+	BadFields->CompletionStateEffects.Reset();
+	BadFields->UnlockHubRoomIds = { TEXT("ArchiveWing") };
+	ExpectResult(*this, TEXT("hub room without Hub. namespace"), BadFields->Validate(), EMeridianReason::InvalidArgument);
+	BadFields->UnlockHubRoomIds.Reset();
+	BadFields->RewardEvidenceIds = { Sequence, Sequence };
+	ExpectResult(*this, TEXT("duplicate evidence"), BadFields->Validate(), EMeridianReason::InvalidArgument);
+
+	// Save validation rejects malformed IDs in the new sections.
+	FMeridianSaveData BadSave = MeridianSave::MakeNewProfile(TEXT("BadIds"));
+	BadSave.Narrative.ChoiceFlags.Add(TEXT("KeeperTrust"), TEXT("Trusted"));
+	ExpectResult(*this, TEXT("choice flag without Choice. namespace"), MeridianSave::Validate(BadSave), EMeridianReason::SaveValidationFailed);
+	BadSave.Narrative.ChoiceFlags.Reset();
+	BadSave.Narrative.ChoiceFlags.Add(TEXT("Choice.W00.KeeperTrust"), TEXT("Trusted"));
+	ExpectResult(*this, TEXT("namespaced choice flag ok"), MeridianSave::Validate(BadSave), EMeridianReason::None);
 	return true;
 }
 

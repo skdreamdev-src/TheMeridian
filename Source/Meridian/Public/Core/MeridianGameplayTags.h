@@ -33,6 +33,9 @@ namespace MeridianTags
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_DreamRules);
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_FieldStudy);
 
+	// Ability target kinds (tags an actor carries to be a valid ability target)
+	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityTarget_MemoryAnchor);
+
 	/** All nine world IDs in chapter order (index 0 = The Meridian hub). */
 	MERIDIAN_API TArray<FGameplayTag> GetAllWorldIds();
 

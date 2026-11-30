@@ -10,7 +10,9 @@ Internal code name / C++ module: `Meridian`.
 | `Docs/PROJECT_STATUS.md` | Current milestone, build/test evidence, risks, next task. |
 | `Docs/Decisions/` | Owner decisions, numbered. |
 | `Docs/ASSET_REGISTER.csv`, `Docs/AUDIO_REGISTER.csv`, `Docs/Licenses/` | License evidence for every third-party asset. |
-| `Docs/SAVE_SCHEMA.md` | Save format (schema v2) and migration rules. |
+| `Docs/SAVE_SCHEMA.md` | Save format (schema v2), migration rules, stable ID namespaces. |
+| `Docs/CONTENT_VALIDATION.md` | Cross-asset content rules (errors vs warnings) and how they are tested. |
+| `Docs/Design/` | Implementation-level design data (Echoes slice IDs, cross-world dependency map). |
 | `Source/Meridian/` | C++ game module. Tests are in `Private/Tests/`. |
 | `Config/` | Engine/game config. |
 | `Content/` | Unreal content (Git LFS). |
@@ -18,6 +20,15 @@ Internal code name / C++ module: `Meridian`.
 | `_Incoming/` | Git-ignored staging for raw downloads awaiting license review. |
 
 ## Build and test (Windows, UE 5.8.3 launcher install)
+
+One command (build + every `Meridian.*` test headless; exit code 0 = all passed):
+
+```bat
+powershell -ExecutionPolicy Bypass -File Tools\Build\BuildAndTest.ps1
+python -I Tools\Validation\validate_registers.py
+```
+
+The same steps by hand:
 
 ```bat
 :: Compile the editor target

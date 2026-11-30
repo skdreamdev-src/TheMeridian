@@ -70,6 +70,31 @@ struct MERIDIAN_API FMeridianStateValue
 	FName EnumValue;
 };
 
+/**
+ * An authored change to one world-state key (e.g. a quest's completion effect or a dialogue consequence).
+ * Only the value field matching Type is used.
+ */
+USTRUCT(BlueprintType)
+struct MERIDIAN_API FMeridianStateEffect
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldState")
+	FName Key;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldState")
+	EMeridianStateType Type = EMeridianStateType::Bool;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldState", meta = (EditCondition = "Type == EMeridianStateType::Bool", EditConditionHides))
+	bool BoolValue = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldState", meta = (EditCondition = "Type == EMeridianStateType::Int", EditConditionHides))
+	int32 IntValue = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldState", meta = (EditCondition = "Type == EMeridianStateType::Enum", EditConditionHides))
+	FName EnumValue;
+};
+
 /** Registry of documented keys. Unregistered keys are rejected: no hidden, undocumented flags. */
 class MERIDIAN_API FMeridianWorldStateRegistry
 {
@@ -97,6 +122,9 @@ struct MERIDIAN_API FMeridianWorldStateStore
 	FMeridianResult SetBool(const FMeridianWorldStateRegistry& Registry, FName Key, bool Value);
 	FMeridianResult SetInt(const FMeridianWorldStateRegistry& Registry, FName Key, int32 Value);
 	FMeridianResult SetEnum(const FMeridianWorldStateRegistry& Registry, FName Key, FName Value);
+
+	/** Applies an authored effect with the same checks as the typed setters (registered key, matching type, range). */
+	FMeridianResult Apply(const FMeridianWorldStateRegistry& Registry, const FMeridianStateEffect& Effect);
 
 	/** Getters return the key's documented default when it has never been set. */
 	FMeridianResult GetBool(const FMeridianWorldStateRegistry& Registry, FName Key, bool& OutValue) const;
