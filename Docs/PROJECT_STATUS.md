@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1.1–M1.7 done; M1b (GPU-free systems: quest effects, abilities, dialogue, audio logic, content validation, slice playthrough) done; next: M1.8–M1.10 functional work, verified headless (decision 0002) |
+| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b and **M1c (playable graybox vertical slice, verified headless by autoplay)** done; next: M1.9 audio playback, UI/menus, packaged build smoke test |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds) |
-| Automated tests | **40/40 pass** headless (`Meridian.*`); mutation checks (M1 and M1b) confirm the tests detect injected bugs |
-| Manual tests | None (nothing visual exists yet) |
+| Automated tests | **40/40 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 34/34 steps** playing the real game (`Tools\Build\RunAutoplay.ps1`) |
+| Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | No sound content yet. RDP session audio is not valid for listening tests |
-| Next task | M1.8 player character/controller/camera + M1.10 script-generated graybox maps, data assets and functional travel tests (decision 0002) |
+| Next task | M1.9 audio playback (generated placeholder sounds + audio subsystem), main menu/settings/pause UI, packaged Development build + packaged autoplay |
 
 ---
 
@@ -65,6 +65,15 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Cross-world dependency map | `Docs/Design/Cross_World_Dependencies.md` (12 links, hub/finale inputs, open questions) | — |
 | Licence register validator | `Tools/Validation/validate_registers.py` (+ `--self-test`) | self-test PASS; real registers 0 errors |
 
+### M1c — Playable graybox vertical slice (decision 0002, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Content generator | Editor module `MeridianEditor`, commandlet `-run=MeridianBuildContent`. It writes the 13 slice data assets from `Dev/MeridianSliceSpec` (the same code the tests use) and both graybox maps. It refuses to save if content validation finds errors | Ran headless. The Asset Manager discovers the assets: travel registers 3 worlds, and `Meridian.Content.ProjectAssets` validates the 13 real assets |
+| Graybox maps | **Hub** (`/Game/Hub_Meridian/L_Meridian_Hub`): concourse, Keeper, power puzzle, journal, map table, workshop, Echoes gate, locked Last Signal gate, Anchor cradle, archive wing. **Echoes** (`/Game/Worlds/W01_Echoes/L_W01_Echoes`): canopy route, stairs, terrace, survey-camp side quest, two memory anchors, archive seal, checkpoint beacon, root-beam pit, observatory, fragment, return gate. Engine basic shapes and movable lighting | Autoplay |
+| Gameplay framework | `AMeridianGameMode`: profile bootstrap, arrival-point spawn, arrival completion + autosave, quest feedback.<br>`AMeridianCharacter`: camera, Enhanced Input built in code, interact / advance dialogue, world ability (incl. ending early), fall recovery, motion-blur setting.<br>`AMeridianPlayerController`, `AMeridianArrivalPoint`.<br>Data-driven `AMeridianInteractableActor` / `AMeridianObjectiveVolume` with `FMeridianGameplayAction`: start quest, complete objective, dialogue, travel with locked-gate explanation, restore charges, save, message.<br>`UMeridianDialogueSubsystem`, `UMeridianFeedbackSubsystem`.<br>Canvas `AMeridianHUD`: objective, prompt, subtitles + choices, charges, messages, text scale | Autoplay; 40/40 tests |
+| Autoplay smoke test | `UMeridianAutoplaySubsystem` (excluded from Shipping; enabled by `-MeridianAutoplay`). Plays the whole slice in the real game (`-game -nullrhi`) and writes a JSON report | **34/34 steps** (`Saved/Autoplay/autoplay_sixth.json`) |
+| Fixes found by the autoplay | • The survey camp gave no feedback before its side quest was available; it now says "Not yet".<br>• Pressing the ability during an active Memory Vision was silently refused; it now ends the vision early.<br>• Play-In-Editor map names (`UEDPIE_n_`) would have failed travel arrival; the prefix is now stripped.<br>• Regenerating a map crashed or refused to save; the builder now uses a fresh, fully loaded package | Autoplay re-run |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -87,6 +96,15 @@ M1b evidence (same engine/target):
 
 First commit check: a fresh `git clone` of the repo passes `sha256sum -c ProjectBrief/SHA256SUMS.txt` (67/67), LFS images included. `ProjectBrief/** -text` in `.gitattributes` keeps the design package byte-identical despite `core.autocrlf=true`.
 
+M1c evidence:
+
+| Command | Outcome |
+|---|---|
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | Exit 0. 13 data assets written. `Saved map .../L_Meridian_Hub.umap (result 0)` and `.../L_W01_Echoes.umap (result 0)`. 3 expected warnings (no audio states yet) |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 34/34 steps, all steps passed (exit 0)`. Steps covered:<br>• **Hub:** Keeper dialogue; refusals at the dark gate and the locked W02 gate; power puzzle.<br>• **Real portal travel** to Echoes.<br>• **Echoes:** 1.1; side quest; Memory Vision (wrong target, two anchors, ending early, cooldown, charges); 1.2; fall and recover; 1.3.<br>• **Real portal travel** back to the hub.<br>• **Hub:** archive wing sealed; Anchor installed (chapter complete, W02 unlocked, archive wing opens); Keeper's archive topic; save and read-back identical |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M1c_final` | `Result: Succeeded`, 0 compiler warnings. `Tests: 40 passed, 0 failed`. The only report warnings are the 3 missing audio states (`Content.ProjectAssets`) |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` (`Module.Meridian.cpp`), no unity collisions |
+
 Issues found and fixed during the work:
 - Interface default bodies collided with UHT-generated ones. Removed; the header documents the generated defaults.
 - File-local helper names would have collided in unity builds. Consolidated into `MeridianProfileAccess`, and the forced unity build is verified.
@@ -96,17 +114,13 @@ Issues found and fixed during the work:
 
 | Item | Why | Verified when |
 |---|---|---|
-| Travel subsystem runtime path (map load, `OnTravelReady`, `NotifyArrivalComplete`, travel-failure event) | Needs real maps + game mode; only the state machine is unit-tested | M1.10 graybox portal map |
-| Interaction component world query (overlap, line of sight, view point) | Needs a level with collision; only the selection rule is unit-tested | M1.8/M1.10 |
-| Subsystem/component wrappers (`UMeridian*Subsystem`, inventory component) | Thin wrappers over tested logic; not exercised inside a running game instance | M1.10 integration test |
-| Asset Manager discovery of `MeridianWorld`/`MeridianQuest`/`MeridianItem` | Config added in `DefaultGame.ini`; no data assets exist yet | First data assets (M1.10) |
 | Blueprint exposure of the APIs | Compiles; not opened in the editor UI (no usable GPU session) | GPU machine |
 | Interaction implementers | Engine-generated defaults return `false`, so implementers **must** implement `CanInteract` | Documented in `MeridianInteractable.h` |
-| Map load → `OnTravelReady` → `NotifyArrivalComplete` | The playthrough test requests travel and simulates the engine's travel failure; arrival is stood in for (no maps yet) | Graybox maps (next milestone) |
-| `UMeridianAbilityComponent` in a running world (tick, target tags from actors, events) | Rules are tested; the component is a thin wrapper | Character milestone (M1.8) |
 | Audio playback | `FMeridianAudioCrossfader` computes gains; nothing drives audio components yet; no sounds licensed | M1.9 + listening tests on a non-RDP machine |
 | Dialogue/subtitle UI | Runner and subtitle rules tested; no widgets | UI milestone |
-| Content validation on real assets | `Meridian.Content.ProjectAssets` currently finds 0 assets (passes vacuously) | First data assets |
+| What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay teleports next to targets instead of walking, so no human has proven the routes and jumps walkable | GPU machine (D1) |
+| A real engine-side portal travel *failure* | Only simulated in `Meridian.Integration.*` | Packaged-build test with a missing map |
+| Input bindings with real devices | The autoplay calls the same functions the bindings call, but the key and gamepad mappings themselves are unexercised | GPU machine |
 
 ## 4. Tool installs (M0.2)
 
@@ -124,13 +138,10 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **M1.8:** player character, controller and camera (Enhanced Input, accessibility toggles); ability and interaction components on the character.
-- **M1.9:** audio world-state subsystem driving audio components through `FMeridianAudioCrossfader`; bus sliders applied.
-- **M1.10:**
-  - script-generated graybox hub and W01 maps (engine basic shapes);
-  - world/quest/item/ability/dialogue/audio data assets from `Docs/Design/W01_Echoes_Slice_Data.md`;
-  - a game mode calling `NotifyArrivalComplete`;
-  - functional tests: real map travel, arrival point, interaction and save/load.
+- **M1.9:** generated placeholder sounds (original, procedural) and an audio world-state subsystem driving audio components through `FMeridianAudioCrossfader`, with the bus sliders applied.
+- **UI:** main menu (continue / new game), pause, settings (audio sliders, accessibility), and the "save restored from backup" notice.
+- **Packaging:** a Win64 Development package, then the autoplay run against the packaged build (the "launch packaged build" acceptance test).
+- Then chapter 2+ systems and content, in campaign order.
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests.
 

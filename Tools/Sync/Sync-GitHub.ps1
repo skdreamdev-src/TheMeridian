@@ -63,7 +63,31 @@ try {
         Write-SyncLog ("committed {0} changed path(s)" -f $Pending.Count)
     }
 
-    if ((Invoke-Logged 'git' @('-C', $Repo, 'push', 'origin', 'main')) -ne 0) { Write-SyncLog 'push failed'; exit 1 }
+    # Publish only as skdreamdev-src (decision 0003). The token is passed to gh/git through the
+    # environment and the repo-local credential helper; it is never written to the log or to disk.
+    $Owner = 'skdreamdev-src'
+    $RepoName = 'TheMeridian'
+    $Token = (& gh auth token -h github.com -u $Owner 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $Token) {
+        Write-SyncLog "GitHub account $Owner is not signed in to the GitHub CLI; committed locally only. Fix once with: gh auth login --hostname github.com --web (sign in as $Owner)"
+        exit 1
+    }
+    $env:GH_TOKEN = $Token
+    & gh repo view "$Owner/$RepoName" --json name 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        $Created = Invoke-Logged 'gh' @('repo', 'create', "$Owner/$RepoName", '--public',
+            '--description', 'THE MERIDIAN: EIGHT WORLDS - Unreal Engine 5.8 project, built with Claude Code (sessions in ClaudeSessions/).')
+        if ($Created -ne 0) { Write-SyncLog "could not create $Owner/$RepoName"; exit 1 }
+        Write-SyncLog "created public repository $Owner/$RepoName"
+    }
+    $Remote = "https://github.com/$Owner/$RepoName.git"
+    if ((git -C $Repo remote) -notcontains 'origin') { git -C $Repo remote add origin $Remote }
+    else { git -C $Repo remote set-url origin $Remote }
+    # Repo-local credential helper: answers git (and Git LFS) with this account's token only.
+    git -C $Repo config --local --replace-all credential.https://github.com.helper ''
+    git -C $Repo config --local --add credential.https://github.com.helper "!f() { test `"`$1`" = get && echo username=$Owner && echo password=`$GH_TOKEN; }; f"
+
+    if ((Invoke-Logged 'git' @('-C', $Repo, 'push', '-u', 'origin', 'main')) -ne 0) { Write-SyncLog 'push failed'; exit 1 }
     Write-SyncLog ("pushed main at {0}" -f (git -C $Repo rev-parse --short HEAD))
     exit 0
 } finally {

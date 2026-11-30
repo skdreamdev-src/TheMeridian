@@ -1,19 +1,19 @@
 # Echoes Vertical Slice — Data Design (proposal)
 
-- **Status:** PROPOSED. It needs owner review before the data assets are authored (M1.10, needs the GPU machine).
+- **Status:** implemented as graybox (decision 0002). The data assets and maps are generated from this design by `-run=MeridianBuildContent`. The owner can still review and override it.
 - **Sources:**
   - `ProjectBrief/DESIGN/Worlds/01_Echoes_of_the_Forgotten.md` (vertical-slice definition, mission beats, rewards)
   - `ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md` (Prologue, 1.1–1.4, side missions)
   - `ProjectBrief/DESIGN/Hub/The_Meridian_Hub_Design.md` (first playable hub slice)
   - `ProjectBrief/DESIGN/Narrative/World_State_Matrix.md`
-- **Executable copy:** `Source/Meridian/Private/Tests/MeridianSliceFixture.h`. The playthrough test `Meridian.Integration.EchoesSlicePlaythrough` runs this exact data through the real systems: quests, rewards, world state, dialogue, Memory Vision rules, save, then load in a new session. Change this page and the fixture together.
+- **Executable copy:** `Source/Meridian/Public/Dev/MeridianSliceSpec.h` (used by the tests and by the generator); the maps are in `Source/MeridianEditor/Private/MeridianSliceMaps.cpp`. The playthrough test `Meridian.Integration.EchoesSlicePlaythrough` runs this exact data through the real systems: quests, rewards, world state, dialogue, Memory Vision rules, save, then load in a new session. Change this page and the fixture together.
 
 ## Worlds
 | World ID | Chapter | Map (to be built) | Default arrival | Locked explanation |
 |---|---|---|---|---|
 | `World.W00.Meridian` | 0 | `/Game/Hub_Meridian/L_Meridian_Hub` | `Arrival.Hub.Main` | — |
 | `World.W01.Echoes` | 1 | `/Game/Worlds/W01_Echoes/L_W01_Echoes` | `Arrival.W01.CanopyApproach` | "Restore power to the gate rotunda to open this gate." |
-| `World.W02.LastSignal` | 2 | not in the slice | (new `Arrival.W02.*` tag when its map exists) | Needed for the hub's "visibly locked" second gate; its definition is created with the hub map |
+| `World.W02.LastSignal` | 2 | not in the slice | `Arrival.W02.Entry` | Needed for the hub's "visibly locked" second gate; its definition is created with the hub map |
 
 A new profile starts in the hub with W00 and W01 unlocked. The W01 gate is usable once the prologue's power puzzle is done, which the hub map enforces. W02 unlocks on completing 1.4.
 

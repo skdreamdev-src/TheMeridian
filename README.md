@@ -28,6 +28,18 @@ powershell -ExecutionPolicy Bypass -File Tools\Build\BuildAndTest.ps1
 python -I Tools\Validation\validate_registers.py
 ```
 
+Regenerate the slice data assets and graybox maps from code, then play the whole vertical slice headless (exit code 0 = every step passed):
+
+```bat
+"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\Dev\TheMeridian\Meridian.uproject" -run=MeridianBuildContent -unattended -nullrhi
+powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
+```
+
+Play it yourself (needs a GPU): open the project in the editor (the hub map loads) and press Play, or run `UnrealEditor.exe Meridian.uproject -game`. Controls:
+- **Move:** WASD / left stick. **Look:** mouse / right stick. **Jump:** Space / A.
+- **Interact or continue dialogue:** E / X. **Dialogue choices:** 1–4 / D-pad.
+- **World ability (Memory Vision in Echoes):** Q / Y. **Quick save:** F5.
+
 The same steps by hand:
 
 ```bat
