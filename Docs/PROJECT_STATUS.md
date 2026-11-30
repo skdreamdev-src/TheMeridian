@@ -6,7 +6,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-11-30 |
-| Repository path | `D:\Dev\TheMeridian` (local Git + LFS, branch `main`, **no commits yet**) |
+| Repository path | `D:\Dev\TheMeridian` (local Git + LFS, branch `main`; first commit `e7d2afa`, 2026-11-30) |
 | Unreal project file | `Meridian.uproject` (C++ module `Meridian`) |
 | Unreal Engine version | 5.8.3 (CL 58210709), launcher install `C:\Program Files\Epic Games\UE_5.8` |
 | Compiler | MSVC 14.44.35229 (VS Build Tools 2022 17.14), Windows SDK 10.0.22621.0; accepted by UBT |
@@ -62,6 +62,8 @@ Engine 5.8.3, target `MeridianEditor Win64 Development`.
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label M1_final` | `Tests: 26 passed, 0 failed, 26 total`; report `Saved\Automation\M1_final\` has 0 warnings/errors; no `LogMeridian`/`LogAssetManager` warnings |
 | Mutation check: 3 bugs injected (priority order reversed, volume validation skipped, stack limit off-by-one) | 6 tests failed with specific messages (`Interaction.SelectionOrdering`, `.FocusDoesNotFlicker`, `Inventory.AtomicOperations`, `.MeridianStorageTransfer`, `Quest.RewardsWithStorageOverflow`, `Save.InvalidDataNeverWritten`). Code restored from backup; 26/26 pass again |
 
+First commit check: a fresh `git clone` of the repo passes `sha256sum -c ProjectBrief/SHA256SUMS.txt` (67/67), LFS images included. `ProjectBrief/** -text` in `.gitattributes` keeps the design package byte-identical despite `core.autocrlf=true`.
+
 Issues found and fixed during the work:
 - Interface default bodies collided with UHT-generated ones. Removed; the header documents the generated defaults.
 - File-local helper names would have collided in unity builds. Consolidated into `MeridianProfileAccess`, and the forced unity build is verified.
@@ -98,7 +100,6 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 - **M1.10:** graybox hub + test-world portal map with world definitions/data assets, game mode calling `NotifyArrivalComplete`, save/load integration test.
 
 **Can proceed without D1** (on approval):
-- First commit.
 - A data-validation commandlet/test that runs `Validate()` over every authored definition.
 - `Docs/` cross-world dependency map.
 - Echoes vertical-slice quest/item data design (as data, not maps).
