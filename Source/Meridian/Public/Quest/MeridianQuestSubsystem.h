@@ -18,8 +18,16 @@ class MERIDIAN_API UMeridianQuestSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	/** Loads every quest definition registered with the Asset Manager (titles/objectives for the HUD after a load). */
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+	/** Starting a quest also makes it the tracked quest. */
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Quest")
 	FMeridianResult StartQuest(UMeridianQuestDefinition* Quest);
+
+	/** Known definition for a quest ID (from the Asset Manager or any quest passed to this subsystem). */
+	UFUNCTION(BlueprintPure, Category = "Meridian|Quest")
+	UMeridianQuestDefinition* FindQuestDefinition(FName QuestId) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Quest")
 	FMeridianResult CompleteObjective(UMeridianQuestDefinition* Quest, FName ObjectiveId);
@@ -41,4 +49,10 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Meridian|Quest")
 	FMeridianObjectiveEvent OnObjectiveCompleted;
+
+private:
+	void Remember(UMeridianQuestDefinition* Quest);
+
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UMeridianQuestDefinition>> KnownQuests;
 };

@@ -1,4 +1,6 @@
 #include "MeridianBuildContentCommandlet.h"
+#include "MeridianSliceMaps.h"
+#include "Misc/Parse.h"
 #include "Core/MeridianContentCatalog.h"
 #include "Dev/MeridianSliceSpec.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -114,5 +116,10 @@ int32 UMeridianBuildContentCommandlet::Main(const FString& Params)
 
 	UE_LOG(LogMeridianContentBuild, Display, TEXT("MeridianBuildContent: %d asset(s) written (%d new), %d failure(s), %d warning(s)."),
 		Slice.AllObjects().Num(), Created.Num(), Failures, Report.Warnings.Num());
+
+	if (Failures == 0 && !FParse::Param(*Params, TEXT("NoMaps")))
+	{
+		Failures += MeridianSliceMaps::Build(Slice) ? 0 : 1;
+	}
 	return Failures == 0 ? 0 : 1;
 }

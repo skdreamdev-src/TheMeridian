@@ -1,0 +1,244 @@
+#include "MeridianGrayboxBuilder.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/BoxComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ShapeComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Dialogue/MeridianDialogueDefinition.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "Game/MeridianArrivalPoint.h"
+#include "Game/MeridianGameMode.h"
+#include "Game/MeridianInteractableActor.h"
+#include "Game/MeridianObjectiveVolume.h"
+#include "GameFramework/WorldSettings.h"
+#include "Misc/PackageName.h"
+#include "Quest/MeridianQuestDefinition.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogMeridianGraybox, Log, All);
+
+namespace
+{
+	UStaticMesh* GrayboxCube()
+	{
+		return LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	}
+
+	AActor* SpawnByClassPath(UWorld* World, const TCHAR* ClassPath, const FTransform& Transform)
+	{
+		UClass* Class = LoadClass<AActor>(nullptr, ClassPath);
+		return Class ? World->SpawnActor<AActor>(Class, Transform) : nullptr;
+	}
+
+	void Label(AActor* Actor, const FString& Name)
+	{
+		if (Actor)
+		{
+			Actor->SetActorLabel(Name);
+			Actor->Tags.AddUnique(FName(*Name));
+		}
+	}
+}
+
+FMeridianGrayboxBuilder::FMeridianGrayboxBuilder(const FString& MapPackage, float KillZ)
+	: PackageName(MapPackage)
+{
+	// A fresh in-memory package: the map is regenerated from code and SavePackage overwrites the file.
+	// (Never load the old map into it, or its actors would collide with the new world.)
+	UPackage* Package = CreatePackage(*PackageName);
+	World = UWorld::CreateWorld(EWorldType::Inactive, /*bInformEngineOfWorld*/ false, FName(*FPackageName::GetShortName(PackageName)), Package);
+	World->SetFlags(RF_Public | RF_Standalone);
+
+	AWorldSettings* Settings = World->GetWorldSettings();
+	Settings->KillZ = KillZ;
+	Settings->DefaultGameMode = AMeridianGameMode::StaticClass();
+}
+
+FMeridianGrayboxBuilder::~FMeridianGrayboxBuilder()
+{
+	if (World)
+	{
+		World->DestroyWorld(false);
+		World = nullptr;
+	}
+}
+
+void FMeridianGrayboxBuilder::Lighting()
+{
+	if (AActor* Sun = SpawnByClassPath(World, TEXT("/Script/Engine.DirectionalLight"), FTransform(FRotator(-50.0f, 35.0f, 0.0f), FVector(0, 0, 1000))))
+	{
+		if (UDirectionalLightComponent* Light = Sun->FindComponentByClass<UDirectionalLightComponent>())
+		{
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->SetIntensity(6.0f);
+			Light->SetAtmosphereSunLight(true);
+		}
+		Label(Sun, TEXT("Sun"));
+	}
+	if (AActor* Sky = SpawnByClassPath(World, TEXT("/Script/Engine.SkyLight"), FTransform(FVector(0, 0, 1200))))
+	{
+		if (USkyLightComponent* SkyLight = Sky->FindComponentByClass<USkyLightComponent>())
+		{
+			SkyLight->SetMobility(EComponentMobility::Movable);
+			SkyLight->bRealTimeCapture = true;
+		}
+		Label(Sky, TEXT("SkyLight"));
+	}
+	Label(SpawnByClassPath(World, TEXT("/Script/Engine.SkyAtmosphere"), FTransform::Identity), TEXT("SkyAtmosphere"));
+	Label(SpawnByClassPath(World, TEXT("/Script/Engine.ExponentialHeightFog"), FTransform(FVector(0, 0, -200))), TEXT("HeightFog"));
+}
+
+AStaticMeshActor* FMeridianGrayboxBuilder::Box(const FString& Name, const FVector& Center, const FVector& Size, const FRotator& Rotation)
+{
+	AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(Rotation, Center, Size / 100.0f));
+	UStaticMeshComponent* Mesh = Actor->GetStaticMeshComponent();
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetStaticMesh(GrayboxCube());
+	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Actor->SetActorLabel(Name);
+	return Actor;
+}
+
+void FMeridianGrayboxBuilder::Stairs(const FString& Name, const FVector& Start, const FVector& Direction, float RunTotal, float RiseTotal, float Width)
+{
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt(RiseTotal / 30.0f)); // 30 cm steps: below the 45 cm step-up limit
+	const float Rise = RiseTotal / Steps;
+	const float Run = RunTotal / Steps;
+	const FVector Side = FVector::CrossProduct(Direction, FVector::UpVector).GetSafeNormal();
+	for (int32 Index = 0; Index < Steps; ++Index)
+	{
+		const float Height = Rise * (Index + 1);
+		const FVector Center = Start + Direction * (Run * (Index + 0.5f)) + FVector(0, 0, Height * 0.5f);
+		const FVector Size = Direction.GetAbs() * Run + Side.GetAbs() * Width + FVector(0, 0, Height);
+		Box(FString::Printf(TEXT("%s_%02d"), *Name, Index), Center, Size);
+	}
+}
+
+AMeridianInteractableActor* FMeridianGrayboxBuilder::Interactable(const FString& Name, const FVector& Center, const FVector& Size,
+	const FString& ActionText, const FString& TargetName, TArray<FMeridianGameplayAction> Actions)
+{
+	AMeridianInteractableActor* Actor = World->SpawnActor<AMeridianInteractableActor>(AMeridianInteractableActor::StaticClass(), FTransform(FRotator::ZeroRotator, Center, Size / 100.0f));
+	Actor->Mesh->SetMobility(EComponentMobility::Movable);
+	Actor->Prompt.ActionText = FText::FromString(ActionText);
+	Actor->Prompt.TargetName = FText::FromString(TargetName);
+	Actor->Actions = MoveTemp(Actions);
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianObjectiveVolume* FMeridianGrayboxBuilder::Volume(const FString& Name, const FVector& Center, const FVector& Extent, TArray<FMeridianGameplayAction> Actions)
+{
+	AMeridianObjectiveVolume* Actor = World->SpawnActor<AMeridianObjectiveVolume>(AMeridianObjectiveVolume::StaticClass(), FTransform(Center));
+	if (UBoxComponent* Box = Cast<UBoxComponent>(Actor->GetCollisionComponent()))
+	{
+		Box->SetBoxExtent(Extent);
+	}
+	Actor->Actions = MoveTemp(Actions);
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianArrivalPoint* FMeridianGrayboxBuilder::Arrival(const FVector& Location, float Yaw, FGameplayTag ArrivalId)
+{
+	AMeridianArrivalPoint* Actor = World->SpawnActor<AMeridianArrivalPoint>(AMeridianArrivalPoint::StaticClass(), FTransform(FRotator(0, Yaw, 0), Location));
+	Actor->ArrivalId = ArrivalId;
+	Label(Actor, ArrivalId.ToString().Replace(TEXT("."), TEXT("_")));
+	return Actor;
+}
+
+bool FMeridianGrayboxBuilder::Save()
+{
+	UPackage* Package = World->GetPackage();
+	FAssetRegistryModule::AssetCreated(World);
+	Package->MarkPackageDirty();
+	const FString Filename = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetMapPackageExtension());
+	FSavePackageArgs Args;
+	Args.TopLevelFlags = RF_Standalone;
+	Args.SaveFlags = SAVE_NoError;
+	const bool bSaved = UPackage::SavePackage(Package, World, *Filename, Args);
+	UE_LOG(LogMeridianGraybox, Display, TEXT("%s %s"), bSaved ? TEXT("Saved map") : TEXT("FAILED to save map"), *Filename);
+	return bSaved;
+}
+
+namespace MeridianGraybox
+{
+	FMeridianGameplayAction StartQuest(UMeridianQuestDefinition* Quest, bool bRequired)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::StartQuest;
+		Action.Quest = Quest;
+		Action.bRequired = bRequired;
+		return Action;
+	}
+
+	FMeridianGameplayAction Objective(UMeridianQuestDefinition* Quest, const TCHAR* ObjectiveId, bool bRequired)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::CompleteObjective;
+		Action.Quest = Quest;
+		Action.ObjectiveId = ObjectiveId;
+		Action.bRequired = bRequired;
+		return Action;
+	}
+
+	FMeridianGameplayAction Dialogue(UMeridianDialogueDefinition* Definition)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::StartDialogue;
+		Action.Dialogue = Definition;
+		return Action;
+	}
+
+	FMeridianGameplayAction Travel(FGameplayTag WorldId)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::Travel;
+		Action.WorldId = WorldId;
+		return Action;
+	}
+
+	FMeridianGameplayAction Message(const TCHAR* Text)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::ShowMessage;
+		Action.Message = FText::FromString(Text);
+		return Action;
+	}
+
+	FMeridianGameplayAction Save()
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::SaveGame;
+		Action.bRequired = false;
+		return Action;
+	}
+
+	FMeridianGameplayAction RestoreCharges()
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::RestoreAbilityCharges;
+		return Action;
+	}
+
+	FMeridianDialogueCondition ObjectiveDone(UMeridianQuestDefinition* Quest, const TCHAR* ObjectiveId)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::ObjectiveCompleted;
+		Condition.Key = Quest->QuestId;
+		Condition.FlagValue = ObjectiveId;
+		return Condition;
+	}
+
+	FMeridianDialogueCondition WorldStateTrue(const TCHAR* Key)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::WorldStateBoolIs;
+		Condition.Key = Key;
+		Condition.bBoolValue = true;
+		return Condition;
+	}
+}

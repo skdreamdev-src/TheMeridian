@@ -1,0 +1,42 @@
+<#
+.SYNOPSIS
+  Plays the vertical slice end to end in the real game, headless (no GPU): UMeridianAutoplaySubsystem.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
+  powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1 -GameExe "D:\Builds\Meridian\Windows\Meridian.exe"
+
+.OUTPUTS
+  Exit code 0 = every step passed. Report: Saved\Autoplay\<Label>.json; log: Saved\Logs\<Label>_autoplay.log.
+  Without -GameExe the editor binaries run the game (-game); with -GameExe a packaged build is tested.
+#>
+param(
+    [string]$EngineRoot = 'C:\Program Files\Epic Games\UE_5.8',
+    [string]$GameExe = '',
+    [string]$Label = ('autoplay_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+)
+
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$Project = Join-Path $ProjectRoot 'Meridian.uproject'
+$ReportDir = Join-Path $ProjectRoot 'Saved\Autoplay'
+$Report = Join-Path $ReportDir "$Label.json"
+$Log = Join-Path $ProjectRoot "Saved\Logs\${Label}_autoplay.log"
+New-Item -ItemType Directory -Force $ReportDir, (Split-Path $Log) | Out-Null
+Remove-Item $Report -ErrorAction SilentlyContinue
+
+$Common = @('-nullrhi', '-nosound', '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
+    '-MeridianProfile=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
+if ($GameExe) {
+    & $GameExe @Common *> $null
+} else {
+    & (Join-Path $EngineRoot 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') $Project '-game' @Common *> $null
+}
+$Exit = $LASTEXITCODE
+
+if (-not (Test-Path $Report)) { Write-Host "NO AUTOPLAY REPORT (exit $Exit) - see $Log"; exit 2 }
+$Data = Get-Content $Report -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($Step in $Data.steps) {
+    Write-Host ("[{0}] {1} ({2:N1}s) {3}" -f ($(if ($Step.passed) { 'PASS' } else { 'FAIL' })), $Step.name, $Step.seconds, $Step.note)
+}
+Write-Host ("Autoplay: {0}/{1} steps, {2} (exit {3}) - {4}" -f $Data.stepsPassed, $Data.stepsTotal, $Data.reason, $Exit, $Report)
+if ($Data.passed -and $Exit -eq 0) { exit 0 } else { exit 1 }

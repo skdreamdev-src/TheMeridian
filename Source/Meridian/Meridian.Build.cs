@@ -16,6 +16,9 @@ public class Meridian : ModuleRules
 			"GameplayTags"
 		});
 
+		// Autoplay smoke-test report (Game/MeridianAutoplaySubsystem).
+		PrivateDependencyModuleNames.AddRange(new string[] { "Json" });
+
 		// Treat warnings in project code seriously from day one.
 		CppCompileWarningSettings.UndefinedIdentifierWarningLevel = WarningLevel.Error;
 	}

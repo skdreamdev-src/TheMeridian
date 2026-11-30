@@ -98,8 +98,7 @@ bool FMeridianEchoesSlicePlaythroughTest::RunTest(const FString& Parameters)
 	AddExpectedMessage(TEXT("TravelAlreadyInProgress"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 	AddExpectedMessage(TEXT("TravelLoadFailed"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 	AddExpectedMessage(TEXT("QuestPrerequisitesNotMet"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
-	// Engine-side messages for the portal request to a map that is not built yet, and the simulated load failure.
-	AddExpectedMessagePlain(TEXT("The map '/Game/Worlds/W01_Echoes/L_W01_Echoes' does not exist"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	// Engine-side message for the simulated load failure.
 	AddExpectedMessagePlain(TEXT("BroadcastTravelFailure Travel failed"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 
 	FMeridianSaveData SavedCopy;

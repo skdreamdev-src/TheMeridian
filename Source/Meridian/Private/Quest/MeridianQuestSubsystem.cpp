@@ -4,6 +4,7 @@
 #include "Quest/MeridianQuestRewards.h"
 #include "Save/MeridianSaveSubsystem.h"
 #include "Core/MeridianProfileAccess.h"
+#include "Engine/AssetManager.h"
 
 namespace
 {
@@ -11,6 +12,36 @@ namespace
 	{
 		return MeridianProfile::LogIfFailed(TEXT("Quest"), Operation, Result);
 	}
+}
+
+void UMeridianQuestSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	if (UAssetManager* AssetManager = UAssetManager::GetIfInitialized())
+	{
+		TArray<FPrimaryAssetId> Ids;
+		AssetManager->GetPrimaryAssetIdList(UMeridianQuestDefinition::PrimaryAssetType, Ids);
+		for (const FPrimaryAssetId& Id : Ids)
+		{
+			// Quest definitions are small data assets; loading them all up front keeps lookups simple.
+			Remember(Cast<UMeridianQuestDefinition>(AssetManager->GetPrimaryAssetPath(Id).TryLoad()));
+		}
+	}
+	UE_LOG(LogMeridian, Log, TEXT("Quest: %d quest definition(s) known."), KnownQuests.Num());
+}
+
+void UMeridianQuestSubsystem::Remember(UMeridianQuestDefinition* Quest)
+{
+	if (Quest && !Quest->QuestId.IsNone())
+	{
+		KnownQuests.Add(Quest->QuestId, Quest);
+	}
+}
+
+UMeridianQuestDefinition* UMeridianQuestSubsystem::FindQuestDefinition(FName QuestId) const
+{
+	const TObjectPtr<UMeridianQuestDefinition>* Found = KnownQuests.Find(QuestId);
+	return Found ? Found->Get() : nullptr;
 }
 
 FMeridianResult UMeridianQuestSubsystem::StartQuest(UMeridianQuestDefinition* Quest)
@@ -25,9 +56,11 @@ FMeridianResult UMeridianQuestSubsystem::StartQuest(UMeridianQuestDefinition* Qu
 		return ReportQuest(TEXT("StartQuest"), FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("null quest")));
 	}
 
+	Remember(Quest);
 	const FMeridianResult Result = MeridianQuest::Start(Profile->WorldProgress.QuestLog, *Quest);
 	if (Result.IsOk())
 	{
+		Profile->WorldProgress.TrackedQuestId = Quest->QuestId;
 		OnQuestStateChanged.Broadcast(Quest->QuestId, EMeridianQuestState::Active);
 	}
 	return ReportQuest(TEXT("StartQuest"), Result);
@@ -45,6 +78,7 @@ FMeridianResult UMeridianQuestSubsystem::CompleteObjective(UMeridianQuestDefinit
 		return ReportQuest(TEXT("CompleteObjective"), FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("null quest")));
 	}
 
+	Remember(Quest);
 	// Apply to a copy of the profile; commit only if the objective and any rewards both succeed.
 	FMeridianSaveData Working = *Profile;
 	FMeridianObjectiveUpdate Update;
@@ -64,6 +98,19 @@ FMeridianResult UMeridianQuestSubsystem::CompleteObjective(UMeridianQuestDefinit
 		if (!Result.Detail.IsEmpty())
 		{
 			UE_LOG(LogMeridian, Log, TEXT("Quest %s completion: %s"), *Quest->QuestId.ToString(), *Result.Detail);
+		}
+		// Track another active quest, if any, once the tracked one is done.
+		if (Working.WorldProgress.TrackedQuestId == Quest->QuestId)
+		{
+			Working.WorldProgress.TrackedQuestId = NAME_None;
+			for (const TPair<FName, FMeridianQuestRecord>& Record : Working.WorldProgress.QuestLog.Quests)
+			{
+				if (Record.Value.State == EMeridianQuestState::Active)
+				{
+					Working.WorldProgress.TrackedQuestId = Record.Key;
+					break;
+				}
+			}
 		}
 	}
 

@@ -97,6 +97,26 @@ UMeridianWorldDefinition* UMeridianTravelSubsystem::FindWorldDefinition(FGamepla
 	return Found ? Found->Get() : nullptr;
 }
 
+bool UMeridianTravelSubsystem::GetPendingTravel(FMeridianTravelContext& OutContext) const
+{
+	if (!Machine.IsTransitioning())
+	{
+		return false;
+	}
+	OutContext = Machine.Pending;
+	return true;
+}
+
+TArray<UMeridianWorldDefinition*> UMeridianTravelSubsystem::GetWorldDefinitions() const
+{
+	TArray<UMeridianWorldDefinition*> Definitions;
+	for (const TPair<FGameplayTag, TObjectPtr<UMeridianWorldDefinition>>& Pair : WorldDefinitions)
+	{
+		Definitions.Add(Pair.Value.Get());
+	}
+	return Definitions;
+}
+
 void UMeridianTravelSubsystem::SyncMachineFromProfile()
 {
 	if (Machine.IsTransitioning())
@@ -161,7 +181,8 @@ void UMeridianTravelSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	}
 
 	const UMeridianWorldDefinition* Destination = FindWorldDefinition(Machine.Pending.ToWorldId);
-	const FString LoadedPackage = LoadedWorld ? LoadedWorld->GetOutermost()->GetName() : FString();
+	// Play-In-Editor loads maps as /Path/UEDPIE_<n>_Map; compare without that prefix.
+	const FString LoadedPackage = LoadedWorld ? UWorld::RemovePIEPrefix(LoadedWorld->GetOutermost()->GetName()) : FString();
 	const FString ExpectedPackage = Destination ? Destination->Map.ToSoftObjectPath().GetLongPackageName() : FString();
 	if (LoadedPackage != ExpectedPackage)
 	{

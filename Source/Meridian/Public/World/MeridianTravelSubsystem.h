@@ -54,6 +54,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Meridian|Travel")
 	bool IsTravelInProgress() const { return Machine.IsTransitioning(); }
 
+	/** True once the destination map has loaded and the game mode may place the player and complete arrival. */
+	UFUNCTION(BlueprintPure, Category = "Meridian|Travel")
+	bool IsAwaitingArrival() const { return Machine.IsTransitioning() && bMapLoadedForPendingTravel; }
+
+	/** The travel in progress; false when none. */
+	bool GetPendingTravel(FMeridianTravelContext& OutContext) const;
+
+	/** Every registered world definition. */
+	TArray<UMeridianWorldDefinition*> GetWorldDefinitions() const;
+
 	/** Registers a definition (Asset Manager scan does this automatically at startup). */
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Travel")
 	FMeridianResult RegisterWorldDefinition(UMeridianWorldDefinition* Definition);

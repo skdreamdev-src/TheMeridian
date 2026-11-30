@@ -1,0 +1,143 @@
+#include "Game/MeridianHUD.h"
+#include "Ability/MeridianAbilityComponent.h"
+#include "Ability/MeridianAbilityDefinition.h"
+#include "Core/MeridianProfileAccess.h"
+#include "Dialogue/MeridianDialogueDefinition.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Game/MeridianCharacter.h"
+#include "Game/MeridianDialogueSubsystem.h"
+#include "Game/MeridianFeedbackSubsystem.h"
+#include "Interaction/MeridianInteractable.h"
+#include "Interaction/MeridianInteractionComponent.h"
+#include "Quest/MeridianQuestDefinition.h"
+#include "Quest/MeridianQuestSubsystem.h"
+#include "Save/MeridianSaveTypes.h"
+
+FString AMeridianHUD::SpeakerDisplayName(FName SpeakerId)
+{
+	FString Name = SpeakerId.ToString();
+	Name.Split(TEXT("."), nullptr, &Name, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+	FString Spaced;
+	for (int32 Index = 0; Index < Name.Len(); ++Index)
+	{
+		if (Index > 0 && FChar::IsUpper(Name[Index]) && !FChar::IsUpper(Name[Index - 1]))
+		{
+			Spaced.AppendChar(TEXT(' '));
+		}
+		Spaced.AppendChar(Name[Index]);
+	}
+	return Spaced;
+}
+
+void AMeridianHUD::DrawLine(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
+{
+	if (Canvas && GEngine)
+	{
+		DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale);
+	}
+}
+
+void AMeridianHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (!Canvas)
+	{
+		return;
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
+	if (!GameInstance || !Profile)
+	{
+		return;
+	}
+	const FMeridianAccessibilitySettings& Access = Profile->Settings.Accessibility;
+	const float Scale = FMath::Clamp(Access.TextScale, 0.5f, 2.0f);
+	const float Line = 22.0f * Scale;
+	const float Width = Canvas->ClipX;
+	const float Height = Canvas->ClipY;
+
+	// Tracked objective (top left).
+	const UMeridianQuestSubsystem* Quests = GameInstance->GetSubsystem<UMeridianQuestSubsystem>();
+	if (const UMeridianQuestDefinition* Quest = Quests->FindQuestDefinition(Profile->WorldProgress.TrackedQuestId))
+	{
+		float Y = 40.0f;
+		DrawLine(Quest->Title.ToString(), 40.0f, Y, FLinearColor(1.0f, 0.85f, 0.4f), Scale);
+		const FMeridianQuestRecord* Record = Profile->WorldProgress.QuestLog.Quests.Find(Quest->QuestId);
+		if (Record && Quest->Stages.IsValidIndex(Record->StageIndex))
+		{
+			for (const FMeridianObjectiveDef& Objective : Quest->Stages[Record->StageIndex].Objectives)
+			{
+				const EMeridianObjectiveState State = Profile->WorldProgress.QuestLog.GetObjectiveState(Quest->QuestId, Objective.ObjectiveId);
+				const bool bDone = State == EMeridianObjectiveState::Completed;
+				Y += Line;
+				DrawLine(FString::Printf(TEXT("%s %s%s"), bDone ? TEXT("[x]") : TEXT("[ ]"), *Objective.ObjectiveText.ToString(),
+					Objective.bOptional ? TEXT(" (optional)") : TEXT("")), 52.0f, Y, bDone ? FLinearColor::Gray : FLinearColor::White, Scale);
+			}
+		}
+	}
+
+	const AMeridianCharacter* Character = Cast<AMeridianCharacter>(GetOwningPawn());
+
+	// Ability charges (top right).
+	if (Character)
+	{
+		if (const UMeridianAbilityDefinition* Ability = Character->GetCurrentWorldAbility())
+		{
+			const FString Status = Ability->MaxCharges > 0
+				? FString::Printf(TEXT("%s [Q]  charges %d/%d"), *Ability->DisplayName.ToString(), Character->Abilities->GetCharges(Ability->AbilityId), Ability->MaxCharges)
+				: FString::Printf(TEXT("%s [Q]"), *Ability->DisplayName.ToString());
+			DrawLine(Status, Width - 380.0f * Scale, 40.0f, FLinearColor(0.6f, 0.85f, 1.0f), Scale);
+		}
+	}
+
+	// Feedback messages (upper centre).
+	float MessageY = Height * 0.18f;
+	for (const FText& Message : GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>()->GetActiveMessages())
+	{
+		DrawLine(Message.ToString(), Width * 0.30f, MessageY, FLinearColor::White, Scale);
+		MessageY += Line;
+	}
+
+	// Dialogue: subtitle (if enabled) and choices (always shown, never timed).
+	const UMeridianDialogueSubsystem* Dialogue = GameInstance->GetSubsystem<UMeridianDialogueSubsystem>();
+	if (Dialogue->IsRunning())
+	{
+		const FMeridianSubtitle Subtitle = Dialogue->GetCurrentSubtitle();
+		float Y = Height * 0.72f;
+		if (Subtitle.bVisible)
+		{
+			const FString Speaker = Subtitle.bShowSpeakerLabel ? SpeakerDisplayName(Subtitle.SpeakerId) + TEXT(": ") : FString();
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, Subtitle.BackgroundOpacity), Width * 0.15f, Y - 6.0f, Width * 0.7f, Line + 12.0f);
+			DrawLine(Speaker + Subtitle.Text.ToString(), Width * 0.17f, Y, FLinearColor::White, Scale * 1.1f);
+		}
+		Y += Line * 1.8f;
+		const TArray<FName> Choices = Dialogue->GetAvailableChoices();
+		const FMeridianDialogueNode* Node = Dialogue->GetCurrentNode();
+		for (int32 Index = 0; Node && Index < Choices.Num(); ++Index)
+		{
+			const FMeridianDialogueChoice* Choice = Node->Choices.FindByPredicate([&](const FMeridianDialogueChoice& Each) { return Each.ChoiceId == Choices[Index]; });
+			DrawLine(FString::Printf(TEXT("%d. %s"), Index + 1, Choice ? *Choice->Text.ToString() : *Choices[Index].ToString()),
+				Width * 0.20f, Y, FLinearColor(1.0f, 0.9f, 0.6f), Scale);
+			Y += Line;
+		}
+		if (Choices.Num() == 0)
+		{
+			DrawLine(TEXT("[E] Continue"), Width * 0.20f, Y, FLinearColor::Gray, Scale);
+		}
+		return; // no interaction prompt during dialogue
+	}
+
+	// Interaction prompt (lower centre).
+	if (Character)
+	{
+		AActor* Focus = Character->Interaction->GetFocusedActor();
+		if (Focus && Focus->Implements<UMeridianInteractable>())
+		{
+			const FMeridianInteractionPrompt Prompt = IMeridianInteractable::Execute_GetInteractionPrompt(Focus, const_cast<AMeridianCharacter*>(Character));
+			DrawLine(FString::Printf(TEXT("[E] %s  %s"), *Prompt.ActionText.ToString(), *Prompt.TargetName.ToString()),
+				Width * 0.42f, Height * 0.80f, FLinearColor::White, Scale);
+		}
+	}
+}

@@ -28,6 +28,7 @@ public:
 	FMeridianResult Trigger();
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
 
 private:
