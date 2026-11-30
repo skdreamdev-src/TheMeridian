@@ -209,6 +209,12 @@ FMeridianResult AMeridianCharacter::UseWorldAbility()
 		return FMeridianResult::Fail(EMeridianReason::AbilityLocked, TEXT("no usable ability in this world"));
 	}
 
+	// Pressing again while the ability is active ends it early (e.g. leave a memory before it finishes).
+	if (Abilities->IsAbilityActive(Ability->AbilityId))
+	{
+		return Abilities->CancelAbility(Ability->AbilityId);
+	}
+
 	Interaction->UpdateFocus();
 	AActor* Target = Interaction->GetFocusedActor();
 	const FMeridianResult Result = Abilities->TryActivateAbility(Ability->AbilityId, Target);

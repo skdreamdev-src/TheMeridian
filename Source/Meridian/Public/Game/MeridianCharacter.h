@@ -36,7 +36,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian")
 	FMeridianResult InteractOrAdvance();
 
-	/** Ability button: the unlocked ability authored for the current world, aimed at the focused target. */
+	/**
+	 * Ability button: the unlocked ability authored for the current world, aimed at the focused target.
+	 * Pressing it while that ability is active ends the activation early.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Meridian")
 	FMeridianResult UseWorldAbility();
 

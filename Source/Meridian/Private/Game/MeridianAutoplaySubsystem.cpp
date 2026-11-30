@@ -320,6 +320,20 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Memory Vision at the sealing anchor"), TEXT("MemoryAnchor_Sealing"), UseAbility,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.FloodedArchive"), TEXT("ObserveSealingMemory")); }));
 	{
+		FStep EndEarly;
+		EndEarly.Name = TEXT("Press the ability again: the active vision ends early");
+		EndEarly.Run = [this](double, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player->Abilities->IsAbilityActive(MeridianTags::Ability_MemoryVision))
+			{
+				Note = TEXT("vision was not active");
+				return EStatus::Failed;
+			}
+			Note = Player->UseWorldAbility().ToString();
+			return !Player->Abilities->IsAbilityActive(MeridianTags::Ability_MemoryVision) ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(EndEarly);
 		FStep Wait;
 		Wait.Name = TEXT("Wait out the Memory Vision cooldown");
 		Wait.Run = [](double Elapsed, FString&) { return Elapsed > 2.3 ? EStatus::Passed : EStatus::Running; };

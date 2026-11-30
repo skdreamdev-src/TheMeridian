@@ -50,6 +50,7 @@ FMeridianGrayboxBuilder::FMeridianGrayboxBuilder(const FString& MapPackage, floa
 	// A fresh in-memory package: the map is regenerated from code and SavePackage overwrites the file.
 	// (Never load the old map into it, or its actors would collide with the new world.)
 	UPackage* Package = CreatePackage(*PackageName);
+	Package->MarkAsFullyLoaded(); // contents come entirely from this builder, not from the file on disk
 	World = UWorld::CreateWorld(EWorldType::Inactive, /*bInformEngineOfWorld*/ false, FName(*FPackageName::GetShortName(PackageName)), Package);
 	World->SetFlags(RF_Public | RF_Standalone);
 
@@ -158,9 +159,12 @@ bool FMeridianGrayboxBuilder::Save()
 	const FString Filename = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetMapPackageExtension());
 	FSavePackageArgs Args;
 	Args.TopLevelFlags = RF_Standalone;
-	Args.SaveFlags = SAVE_NoError;
-	const bool bSaved = UPackage::SavePackage(Package, World, *Filename, Args);
-	UE_LOG(LogMeridianGraybox, Display, TEXT("%s %s"), bSaved ? TEXT("Saved map") : TEXT("FAILED to save map"), *Filename);
+	Args.SaveFlags = SAVE_None;
+	Args.Error = GWarn; // surface the reason if saving fails
+	const FSavePackageResultStruct Result = UPackage::Save(Package, World, *Filename, Args);
+	const bool bSaved = Result.Result == ESavePackageResult::Success;
+	UE_LOG(LogMeridianGraybox, Display, TEXT("%s %s (result %d)"), bSaved ? TEXT("Saved map") : TEXT("FAILED to save map"), *Filename,
+		static_cast<int32>(Result.Result));
 	return bSaved;
 }
 
