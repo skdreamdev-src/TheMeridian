@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth) and **M5 chapter 5 Project Deep Blue (oxygen/pressure rules, diving, Echo Pulse sonar, submersible ride, quests 5.1–5.4 + side quest)** done, verified headless. Next: chapter 6 (The Last Train Home) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue) and **M6 chapter 6 The Last Train Home (Train Command power plans, power-gated journeys and upgrade, passengers and trust, evidence-gated junction, quests 6.1–6.4 + side quest)** done, verified headless. Next: chapter 7 (Dreamwalker) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **50/50 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 164/164 steps** from the main menu through chapters 1–5 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **52/52 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 199/199 steps** from the main menu through chapters 1–6 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Chapter 6 (The Last Train Home): the train as a mobile base, passengers, route junction using House and Last Signal evidence, quests 6.1–6.4 |
+| Next task | Chapter 7 (Dreamwalker): one controlled gravity rule, geometry traversal, a memory/identity puzzle, quests 7.1–7.4 |
 
 ---
 
@@ -143,6 +143,14 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Content | Worlds W05 (map) and W06 (locked gate); item `Item.PowerCell.W05`; quests 5.1–5.4 + side quest; ability `Ability.EchoPulse`; 2 audio states; key `DeepBlue_Station_Status`; generated sounds: dock bed, underwater bed, Echo Pulse cue. The hub gains the gate resonator, the Observation Ring and the Last Train gate | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
 | Test upkeep | `Meridian.Integration.WorldAudio` now checks the alert variant on the real Last Signal states (fixture fallback) and an empty world ID for the refusal, so new chapters no longer break it | 50/50 |
 
+### M6 — Chapter 6, The Last Train Home (decision 0010, verified headless; design data `Docs/Design/W06_LastTrain_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Train Command rules | `MeridianTrain::`: five presets within a 6-unit budget, saved with the train; needs checks with plain refusals; carriage coupling rules | `Meridian.Train.PowerPlansAreUnderstandable`, `.CarriagesCoupleOnce` |
+| Train actors | `AMeridianPowerPanel`, `AMeridianPowerGate` (departures, the field-lab upgrade), `UMeridianTrainSubsystem` (the ability cycles the plan); actions `TrainInstallCarriage`, `TrainSetPassenger`; HUD power line | Autoplay |
+| Content | Worlds W06 (map) and W07 (locked gate); quests 6.1–6.4 + side quest; ability `Ability.TrainCommand`; dialogues `Dialogue.W06.MaraIntro`, `.RouteChoice`; key `Train_Crew_Trust`; audio state; generated sounds: yard bed, departure, Train Command cue. The hub gains the rail-platform console, the Rail Platform and the Dreamwalker gate | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
+| Graybox map | `/Game/Worlds/W06_LastTrain/L_W06_LastTrain`: rail yard → carriage → ruined station → junction | Autoplay |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -194,6 +202,16 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M6 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` | 28 sounds, 0 problems. The earlier 25 are byte-identical; 3 new |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `3 imported`; `61 asset(s) in the slice, 10 written (10 new), 51 unchanged`; `Saved map .../L_W06_LastTrain.umap (result 0)`; 1 expected warning (`World.W07.Dreamwalker has no audio state`) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M6_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 52 passed, 0 failed, 52 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 199/199 steps, all steps passed (exit 0)`, first run. Chapter 6 steps:<br>• gate; yard mix; yard; locomotive; power core (6.1, Train Command, engine coupled); board;<br>• plan → Survey: snow pass refused ("needs 2 heat … Train Command [Q]"); → Cold: departs (departure cue);<br>• survivors; Mara (warm offer → trust 6); survivors aboard (6.2); notice and crate (side);<br>• board; tunnel refused on Cold ("needs 2 light"); → Survey: junction; points repaired with House and Last Signal evidence; lever (6.3);<br>• board; field lab refused ("needs 2 workshop power"); → Workshop: coupled (the upgrade); route map → "follow the signal";<br>• yard; return; platform shuttered → train docked (chapter 6 complete, W07 unlocked) → platform opens;<br>• the Dreamwalker gate refuses safely |
 
 M5 evidence:
 
@@ -276,8 +294,8 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **Chapter 6, The Last Train Home (W06):** locomotive restoration, passengers and trust, a route junction repaired with House and Last Signal evidence, the train as a mobile base, quests 6.1–6.4, autoplay. The W06 world definition and locked gate already exist.
-- Chapters 7–8 and the finale, in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- **Chapter 7, Dreamwalker (W07):** one controlled gravity rule taught then combined, a memory/identity puzzle using evidence from earlier worlds, quests 7.1–7.4, autoplay. The W07 world definition and locked gate already exist.
+- Chapter 8 and the finale, in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
 - Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).

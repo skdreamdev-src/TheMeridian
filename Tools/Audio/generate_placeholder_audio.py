@@ -823,6 +823,78 @@ def echo_pulse_cue(seed: int = 10003) -> np.ndarray:
     return normalise(fade_edges(out, 0.002, 0.3), peak_dbfs=-10.0)
 
 
+# ------------------------------------------------------------------------------------ The Last Train Home (W06)
+
+def yard_bed(seed: int = 11001, seconds: float = 32.0) -> np.ndarray:
+    """Snowy rail yard: cold wind, fine snow hiss, creaking cold metal, a distant engine idling (on the loop grid)."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    gust = 0.4 + 0.6 * smooth_random(rng, n, seconds, 4)
+    wind = spectral_filter(noise(rng, n, 2), lo=200.0, hi=3000.0, tilt=-0.5)
+    out += wind / np.std(wind) * gust[:, None] * 0.3
+    snow = spectral_filter(noise(rng, n, 2), lo=4000.0, hi=10000.0)
+    out += snow / np.std(snow) * gust[:, None] * 0.03
+    idle = np.zeros(n)
+    for freq, amp in ((31.25, 1.0), (62.5, 0.6), (93.75, 0.3)):  # engine idle, k/32 Hz
+        idle += amp * np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28))
+    idle *= 0.7 + 0.3 * (0.5 + 0.5 * np.sin(2 * np.pi * 4.0 * t)) ** 2  # chug
+    out += spectral_filter(idle, hi=300.0, order=1)[:, None] * 0.12
+    for _ in range(5):  # cold metal creaks
+        m = int(0.5 * SR)
+        tt = np.arange(m) / SR
+        f = rng.uniform(500.0, 900.0) * (1.0 + 0.05 * np.sin(2 * np.pi * 11.0 * tt))
+        creak = np.sin(2 * np.pi * np.cumsum(f) / SR) * env_ar(m, 0.05, 0.3) * 0.5
+        add_circular(out, int(rng.uniform(0, seconds) * SR), creak, pan=rng.uniform(-0.8, 0.8), gain=0.03)
+    out = reverb_circular(out, reverb_ir(rng, 2.0, 0.5, brightness=5000.0), wet=0.2)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def train_depart_cue(seed: int = 11002) -> np.ndarray:
+    """Departure: a two-tone whistle, brake release, then wheel clacks speeding up (stereo)."""
+    rng = np.random.default_rng(seed)
+    seconds = 6.0
+    n = int(seconds * SR)
+    out = np.zeros((n, 2))
+    m = int(1.2 * SR)
+    tt = np.arange(m) / SR
+    whistle = (np.sin(2 * np.pi * 440.0 * tt) + np.sin(2 * np.pi * 554.0 * tt) + 0.3 * np.sin(2 * np.pi * 880.0 * tt)) * env_ar(m, 0.08, 0.3)
+    breath = spectral_filter(noise(rng, m), lo=800.0, hi=3000.0) * env_ar(m, 0.08, 0.3)
+    w = whistle * 0.3 + breath / np.std(breath) * 0.05
+    out[:m] += np.stack([w * 0.8, w], axis=1)
+    m = int(0.6 * SR)
+    hiss = spectral_filter(noise(rng, m), lo=1500.0, hi=8000.0) * np.exp(-np.arange(m) / SR / 0.2)
+    add_linear(out[:, 0], int(1.3 * SR), hiss / np.std(hiss) * 0.15)
+    add_linear(out[:, 1], int(1.3 * SR), hiss / np.std(hiss) * 0.15)
+    position, gap = 2.0, 0.55
+    while position < seconds - 0.2:
+        for offset in (0.0, 0.11):  # clack-clack
+            cm = int(0.05 * SR)
+            ctt = np.arange(cm) / SR
+            clack = spectral_filter(noise(rng, cm), lo=300.0, hi=2500.0) * np.exp(-ctt / 0.012)
+            add_circular(out, int((position + offset) * SR), clack / np.std(clack), pan=rng.uniform(-0.2, 0.2), gain=0.18)
+        position += gap
+        gap = max(0.25, gap * 0.9)
+    out = reverb_linear(out, reverb_ir(rng, 1.5, 0.4), wet=0.2)
+    return normalise(fade_edges(out, 0.01, 0.5), peak_dbfs=-8.0)
+
+
+def train_command_cue(seed: int = 11003) -> np.ndarray:
+    """Train Command: a heavy relay clunk and a rising power hum."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(1.0 * SR))
+    m = int(0.08 * SR)
+    tt = np.arange(m) / SR
+    clunk = np.sin(2 * np.pi * 120.0 * tt) * np.exp(-tt / 0.02) + spectral_filter(noise(rng, m), lo=200.0, hi=2000.0) * np.exp(-tt / 0.01) * 0.3
+    add_linear(out, 0, clunk)
+    m = int(0.8 * SR)
+    tt = np.arange(m) / SR
+    hum = np.sin(2 * np.pi * np.cumsum(100.0 + 60.0 * tt) / SR) * env_ar(m, 0.1, 0.3) * 0.4
+    add_linear(out, int(0.1 * SR), hum)
+    return normalise(fade_edges(out, 0.002, 0.15), peak_dbfs=-10.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -876,6 +948,13 @@ SOUNDS = [
      "Submerged: low rumble, quiet breathing and bubbles, distant synthetic song"),
     ("SW_EchoPulse", echo_pulse_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W05", "Ability",
      "Echo Pulse: soft sonar ping with two fainter returns"),
+    # Chapter 6
+    ("SW_YardBed", yard_bed, True, "Ambience", "/Game/Core/Audio/W06", "W06", "Ambience bed",
+     "Snowy rail yard: cold wind, snow hiss, creaking metal, distant engine idle"),
+    ("SW_TrainDepart", train_depart_cue, False, "Vehicle", "/Game/Core/Audio/W06", "W06", "Train",
+     "Departure: two-tone whistle, brake release, accelerating wheel clacks"),
+    ("SW_TrainCommand", train_command_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W06", "Ability",
+     "Train Command: relay clunk and rising power hum"),
 ]
 
 

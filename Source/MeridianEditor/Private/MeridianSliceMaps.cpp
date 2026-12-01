@@ -4,6 +4,7 @@
 #include "Dev/MeridianSliceSpec.h"
 #include "Game/MeridianInteractableActor.h"
 #include "Dive/MeridianDiveActors.h"
+#include "Train/MeridianTrainActors.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
@@ -59,7 +60,19 @@ namespace
 		B.Interactable(TEXT("DeepBlueGate"), FVector(-1800, 1100, 200), FVector(60, 400, 400), TEXT("Activate"), TEXT("Deep Blue Gate"),
 			{ StartQuest(S.DescentWindow), Travel(MeridianTags::World_W05_DeepBlue) });
 		B.Interactable(TEXT("TrainGate"), FVector(1800, 1100, 200), FVector(60, 400, 400), TEXT("Activate"), TEXT("Last Train Gate"),
-			{ Travel(MeridianTags::World_W06_LastTrain) });
+			{ StartQuest(S.TheYard), Travel(MeridianTags::World_W06_LastTrain) });
+		B.Interactable(TEXT("DreamwalkerGate"), FVector(-1200, -1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Dreamwalker Gate"),
+			{ Travel(MeridianTags::World_W07_Dreamwalker) });
+
+		// Chapter 6 finale in the hub: the train docks at a new rail platform.
+		AMeridianInteractableActor* Platform = B.Interactable(TEXT("RailPlatformConsole"), FVector(-900, 1150, 60), FVector(120, 120, 120), TEXT("Dock"),
+			TEXT("Rail platform console"), { Objective(S.MovingSanctuary, TEXT("DockTheTrain")), Save() });
+		Platform->Conditions = { ObjectiveDone(S.MovingSanctuary, TEXT("ReturnThroughGate")) };
+		Platform->ConditionFailedMessage = FText::FromString(TEXT("The platform waits for a train that is still out on the line."));
+		AMeridianInteractableActor* RailDoor = B.Interactable(TEXT("RailPlatformDoor"), FVector(-1800, 1950, 200), FVector(400, 60, 400), TEXT("Open"),
+			TEXT("Rail platform"), { Message(TEXT("The rail platform opens. The train's lamps glow at the end of it.")) });
+		RailDoor->Conditions = { QuestDone(S.MovingSanctuary) };
+		RailDoor->ConditionFailedMessage = FText::FromString(TEXT("The rail platform is shuttered."));
 
 		// Chapter 5 finale in the hub: the resonator stabilises the gates; the Observation Ring opens.
 		AMeridianInteractableActor* Resonator = B.Interactable(TEXT("GateResonator"), FVector(900, 1150, 60), FVector(120, 120, 120), TEXT("Install"),
@@ -669,6 +682,116 @@ namespace
 		return B.Save();
 	}
 
+	/**
+	 * The Last Train Home graybox (Docs/Design/W06_LastTrain_Data.md): rail yard (locomotive, power core) -> the
+	 * carriage (power panel, departure levers, field-lab bench, route map, doors) -> ruined station (Mara and the
+	 * survivors, a cache) -> junction (points needing House + Last Signal evidence, signal lever). The carriage is
+	 * one place; departures move the train (the player) between stops.
+	 */
+	bool BuildLastTrain(const FMeridianSliceContent& S)
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Worlds/W06_LastTrain/L_W06_LastTrain"), -1000.0f);
+		B.Lighting();
+		const FVector Carriage(6000, 0, 110);
+		const FVector StationPlatform(8500, 0, 110);
+		const FVector JunctionPlatform(11500, 0, 110);
+		const TSoftObjectPtr<USoundBase> Depart(FSoftObjectPath(TEXT("/Game/Core/Audio/W06/SW_TrainDepart.SW_TrainDepart")));
+
+		// Rail yard.
+		B.Box(TEXT("Yard_Floor"), FVector(1000, 0, -25), FVector(4000, 3000, 50));
+		B.Arrival(FVector(0, 0, 110), 0.0f, MeridianTags::Arrival_W06_Entry);
+		B.Volume(TEXT("W06_ArrivalStart"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ StartQuest(S.TheYard), Message(TEXT("The Last Train Home. Snow on the rails, and an engine that has been waiting for someone.")) });
+		B.Interactable(TEXT("W06ReturnGate"), FVector(-500, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.MovingSanctuary, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		B.Volume(TEXT("EnterRailYard"), FVector(500, 0, 100), FVector(200, 600, 200), { Objective(S.TheYard, TEXT("EnterRailYard"), false) });
+		B.Box(TEXT("Locomotive"), FVector(1600, 700, 200), FVector(1200, 300, 400));
+		B.Interactable(TEXT("InspectLocomotive"), FVector(900, 500, 100), FVector(80, 60, 160), TEXT("Inspect"), TEXT("Locomotive"),
+			{ Objective(S.TheYard, TEXT("InspectLocomotive")), Message(TEXT("Sound frame, frozen couplers, a dead power core. Fixable.")) });
+		B.Interactable(TEXT("PowerCore"), FVector(1500, 450, 100), FVector(100, 80, 150), TEXT("Restore"), TEXT("Power core"),
+			{ Objective(S.TheYard, TEXT("RestorePowerCore")), InstallCarriage(TEXT("Carriage.Engine")), StartQuest(S.Passengers),
+			  Message(TEXT("The engine wakes with a shudder. Six units of power to share between speed, light, heat and the workshop.")) });
+		B.Interactable(TEXT("BoardTrain"), FVector(2200, -300, 100), FVector(100, 80, 180), TEXT("Board"), TEXT("Passenger carriage"),
+			{ MovePlayer(Carriage, 0.0f) });
+
+		// The carriage (aboard).
+		B.Box(TEXT("Carriage_Floor"), FVector(6250, 0, -25), FVector(1600, 600, 50));
+		B.Box(TEXT("Carriage_WallN"), FVector(6250, 320, 150), FVector(1600, 40, 300));
+		B.Box(TEXT("Carriage_WallS"), FVector(6250, -320, 150), FVector(1600, 40, 300));
+		B.Box(TEXT("Carriage_EndW"), FVector(5430, 0, 150), FVector(40, 600, 300));
+		B.Box(TEXT("Carriage_EndE"), FVector(7070, 0, 150), FVector(40, 600, 300));
+		B.InteractableOf<AMeridianPowerPanel>(TEXT("PowerPanel"), FVector(5700, 250, 100), FVector(60, 30, 120), TEXT("Switch"), TEXT("Power panel"));
+		AMeridianPowerGate* ToStation = B.InteractableOf<AMeridianPowerGate>(TEXT("DepartForStation"), FVector(6950, 180, 100), FVector(50, 50, 140), TEXT("Depart"),
+			TEXT("Lever: Ruined Station"), { Objective(S.Passengers, TEXT("DepartYard")), MovePlayer(StationPlatform, 0.0f),
+				Message(TEXT("The train eases out through the snow pass. Frost climbs the windows, but the heaters hold.")) });
+		ToStation->Needs.MinHeating = 2;
+		ToStation->Needs.MinPropulsion = 2;
+		ToStation->Needs.Purpose = FText::FromString(TEXT("The snow pass"));
+		ToStation->SuccessSound = Depart;
+		ToStation->Conditions = { ObjectiveDone(S.TheYard, TEXT("RestorePowerCore")) };
+		ToStation->ConditionFailedMessage = FText::FromString(TEXT("No power to move the train yet."));
+		AMeridianPowerGate* ToJunction = B.InteractableOf<AMeridianPowerGate>(TEXT("DepartForJunction"), FVector(6950, -180, 100), FVector(50, 50, 140), TEXT("Depart"),
+			TEXT("Lever: Industrial Junction"), { Objective(S.BrokenInterchange, TEXT("ReachJunction")), MovePlayer(JunctionPlatform, 0.0f),
+				Message(TEXT("Into the long tunnel. The lamps cut the dark and Mara counts the switches aloud.")) });
+		ToJunction->Needs.MinLighting = 2;
+		ToJunction->Needs.Purpose = FText::FromString(TEXT("The long tunnel"));
+		ToJunction->SuccessSound = Depart;
+		ToJunction->Conditions = { ObjectiveDone(S.Passengers, TEXT("BringSurvivorsAboard")) };
+		ToJunction->ConditionFailedMessage = FText::FromString(TEXT("Not without the survivors from the station."));
+		AMeridianPowerGate* Lab = B.InteractableOf<AMeridianPowerGate>(TEXT("FieldLabBench"), FVector(6100, -260, 100), FVector(120, 50, 120), TEXT("Couple"),
+			TEXT("Field-lab carriage"), { Objective(S.MovingSanctuary, TEXT("InstallFieldLab")), InstallCarriage(TEXT("Carriage.FieldLab")),
+				Message(TEXT("The field-lab carriage couples on: benches, sample racks and a map table.")) });
+		Lab->Needs.MinWorkshop = 2;
+		Lab->Needs.Purpose = FText::FromString(TEXT("Coupling the field lab"));
+		Lab->Conditions = { ObjectiveDone(S.BrokenInterchange, TEXT("ThrowTheSwitch")) };
+		Lab->ConditionFailedMessage = FText::FromString(TEXT("The coupling has nothing to take yet."));
+		AMeridianInteractableActor* RouteMap = B.Interactable(TEXT("RouteMap"), FVector(6400, 260, 100), FVector(120, 30, 120), TEXT("Plan"), TEXT("Route map"),
+			{ Objective(S.MovingSanctuary, TEXT("CommitRoute")), Dialogue(S.RouteChoice) });
+		RouteMap->Conditions = { ObjectiveDone(S.MovingSanctuary, TEXT("InstallFieldLab")) };
+		RouteMap->ConditionFailedMessage = FText::FromString(TEXT("A route map with no field lab to plan for."));
+		B.Interactable(TEXT("DoorToYard"), FVector(5480, -200, 100), FVector(30, 100, 180), TEXT("Step down"), TEXT("Rail yard"),
+			{ MovePlayer(FVector(2000, -600, 110), 0.0f) });
+		AMeridianInteractableActor* DoorStation = B.Interactable(TEXT("DoorToStation"), FVector(5480, 0, 100), FVector(30, 100, 180), TEXT("Step down"),
+			TEXT("Station platform"), { MovePlayer(StationPlatform, 0.0f) });
+		DoorStation->Conditions = { ObjectiveDone(S.Passengers, TEXT("DepartYard")) };
+		DoorStation->ConditionFailedMessage = FText::FromString(TEXT("The train hasn't reached the station yet."));
+		AMeridianInteractableActor* DoorJunction = B.Interactable(TEXT("DoorToJunction"), FVector(5480, 200, 100), FVector(30, 100, 180), TEXT("Step down"),
+			TEXT("Junction"), { MovePlayer(JunctionPlatform, 0.0f) });
+		DoorJunction->Conditions = { ObjectiveDone(S.BrokenInterchange, TEXT("ReachJunction")) };
+		DoorJunction->ConditionFailedMessage = FText::FromString(TEXT("The train hasn't reached the junction yet."));
+
+		// Ruined station.
+		B.Box(TEXT("Station_Floor"), FVector(9000, 0, -25), FVector(2000, 2400, 50));
+		B.Volume(TEXT("FindSurvivors"), FVector(9200, 0, 100), FVector(300, 700, 200), { Objective(S.Passengers, TEXT("FindSurvivors"), false) });
+		B.Interactable(TEXT("Mara"), FVector(9600, 400, 95), FVector(80, 80, 190), TEXT("Talk"), TEXT("Mara, signal engineer"),
+			{ Objective(S.Passengers, TEXT("TalkToMara")), Dialogue(S.MaraIntro) });
+		AMeridianInteractableActor* Survivors = B.Interactable(TEXT("Survivors"), FVector(9600, -400, 95), FVector(200, 100, 190), TEXT("Bring aboard"),
+			TEXT("Survivors"), { Objective(S.Passengers, TEXT("BringSurvivorsAboard")), SetPassenger(TEXT("Passenger.Mara"), TEXT("Aboard")),
+				SetPassenger(TEXT("Passenger.Ilya"), TEXT("Aboard")), StartQuest(S.BrokenInterchange),
+				Message(TEXT("Four people climb aboard with what they could carry. Ilya takes the bunk by the heater.")) });
+		Survivors->Conditions = { ObjectiveDone(S.Passengers, TEXT("TalkToMara")) };
+		Survivors->ConditionFailedMessage = FText::FromString(TEXT("They wait for Mara's word."));
+		B.Interactable(TEXT("StationNotice"), FVector(8600, 900, 90), FVector(100, 30, 100), TEXT("Read"), TEXT("Station notice"),
+			{ StartQuest(S.StationCache, /*bRequired*/ true), Objective(S.StationCache, TEXT("FindStationCache"), false),
+			  Message(TEXT("'Supplies left in the lamp room for whoever comes next.'")) });
+		B.Interactable(TEXT("SupplyCrate"), FVector(8400, -900, 60), FVector(120, 80, 100), TEXT("Open"), TEXT("Supply crate"),
+			{ Objective(S.StationCache, TEXT("RecoverSupplies")), Message(TEXT("Lamp oil, a radio valve, and a list of names.")) });
+		B.Interactable(TEXT("BoardFromStation"), FVector(8100, 0, 100), FVector(100, 80, 180), TEXT("Board"), TEXT("Train"), { MovePlayer(Carriage, 0.0f) });
+
+		// Industrial junction.
+		B.Box(TEXT("Junction_Floor"), FVector(12000, 0, -25), FVector(2000, 2400, 50));
+		AMeridianInteractableActor* Points = B.Interactable(TEXT("JunctionPoints"), FVector(12400, 300, 60), FVector(300, 100, 120), TEXT("Repair"), TEXT("Junction points"),
+			{ Objective(S.BrokenInterchange, TEXT("RepairJunction")),
+			  Message(TEXT("House coordinates, Last Signal route: you set the points for a line no map shows.")) });
+		Points->Conditions = { HasEvidence(TEXT("Evidence.W03.CoordinatePattern")), HasEvidence(TEXT("Evidence.W02.TrainRoute")) };
+		Points->ConditionFailedMessage = FText::FromString(TEXT("Without the old route data you can't tell which way the points must lie."));
+		B.Interactable(TEXT("SignalLever"), FVector(12400, -300, 100), FVector(60, 60, 160), TEXT("Throw"), TEXT("Signal lever"),
+			{ Objective(S.BrokenInterchange, TEXT("ThrowTheSwitch")), StartQuest(S.MovingSanctuary), Message(TEXT("The signal clanks to green.")) });
+		B.Interactable(TEXT("BoardFromJunction"), FVector(11100, 0, 100), FVector(100, 80, 180), TEXT("Board"), TEXT("Train"), { MovePlayer(Carriage, 0.0f) });
+
+		return B.Save();
+	}
+
 	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
 	bool BuildMainMenu()
 	{
@@ -696,6 +819,7 @@ namespace MeridianSliceMaps
 		const bool bHouse = BuildHouse(Slice);
 		const bool bWildEarth = BuildWildEarth(Slice);
 		const bool bDeepBlue = BuildDeepBlue(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue;
+		const bool bLastTrain = BuildLastTrain(Slice);
+		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain;
 	}
 }

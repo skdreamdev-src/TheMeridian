@@ -113,6 +113,16 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		const FMeridianResult StationResult = R.Register(Station);
 		check(StationResult.IsOk());
 
+		FMeridianStateKeyDef Trust;
+		Trust.Key = TEXT("Train_Crew_Trust");
+		Trust.Type = EMeridianStateType::Int;
+		Trust.DefaultInt = 3;
+		Trust.MinInt = 0;
+		Trust.MaxInt = 10;
+		Trust.Description = TEXT("World 6 story: how far the passengers trust the crew (0-10). Visible consequence: passenger scenes and the support they offer.");
+		const FMeridianResult TrustResult = R.Register(Trust);
+		check(TrustResult.IsOk());
+
 		return R;
 	}();
 	return Registry;

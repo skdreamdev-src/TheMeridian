@@ -111,4 +111,6 @@ namespace MeridianGraybox
 	FMeridianDialogueCondition HasEvidence(FName EvidenceId);
 	FMeridianGameplayAction GrantEvidence(const TCHAR* EvidenceId);
 	FMeridianGameplayAction MovePlayer(const FVector& Location, float Yaw);
+	FMeridianGameplayAction InstallCarriage(const TCHAR* CarriageId);
+	FMeridianGameplayAction SetPassenger(const TCHAR* PassengerId, const TCHAR* State);
 }

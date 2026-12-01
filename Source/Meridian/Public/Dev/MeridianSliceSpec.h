@@ -26,6 +26,7 @@ using FMeridianDefFactory = TFunction<UObject*(UClass* Class, const FString& Ass
  *  - Chapter 3, The House That Remembers: Docs/Design/W03_House_Data.md
  *  - Chapter 4, Wild Earth: Docs/Design/W04_WildEarth_Data.md
  *  - Chapter 5, Project Deep Blue: Docs/Design/W05_DeepBlue_Data.md
+ *  - Chapter 6, The Last Train Home: Docs/Design/W06_LastTrain_Data.md
  */
 struct MERIDIAN_API FMeridianSliceContent
 {
@@ -40,6 +41,8 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianWorldDefinition* DeepBlue = nullptr;
 	/** Chapter 6's gate (locked until 5.4; its map comes with chapter 6). */
 	UMeridianWorldDefinition* LastTrain = nullptr;
+	/** Chapter 7's gate (locked until 6.4; its map comes with chapter 7). */
+	UMeridianWorldDefinition* Dreamwalker = nullptr;
 
 	UMeridianItemDefinition* AnchorFragment = nullptr;
 	UMeridianItemDefinition* SurveyNotes = nullptr;
@@ -80,12 +83,22 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* SignalBelow = nullptr;             // 5.4
 	UMeridianQuestDefinition* LostProbe = nullptr;               // side
 
+	// Chapter 6 — The Last Train Home
+	UMeridianQuestDefinition* TheYard = nullptr;                 // 6.1
+	UMeridianQuestDefinition* Passengers = nullptr;              // 6.2
+	UMeridianQuestDefinition* BrokenInterchange = nullptr;       // 6.3
+	UMeridianQuestDefinition* MovingSanctuary = nullptr;         // 6.4
+	UMeridianQuestDefinition* StationCache = nullptr;            // side
+
 	UMeridianAbilityDefinition* MemoryVision = nullptr;
 	UMeridianAbilityDefinition* SignalHijack = nullptr;
 	UMeridianAbilityDefinition* SpatialEcho = nullptr;
 	UMeridianAbilityDefinition* FieldEcology = nullptr;
 	UMeridianAbilityDefinition* EchoPulse = nullptr;
+	UMeridianAbilityDefinition* TrainCommand = nullptr;
 	UMeridianDialogueDefinition* KeeperIntro = nullptr;
+	UMeridianDialogueDefinition* MaraIntro = nullptr;
+	UMeridianDialogueDefinition* RouteChoice = nullptr;
 
 	/** Audio states are only built when their sounds exist (see BuildSlice). */
 	UMeridianAudioStateDefinition* HubAudio = nullptr;
@@ -97,6 +110,7 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianAudioStateDefinition* WildEarthAudio = nullptr;
 	UMeridianAudioStateDefinition* DeepBlueAudio = nullptr;
 	UMeridianAudioStateDefinition* UnderwaterAudio = nullptr;
+	UMeridianAudioStateDefinition* LastTrainAudio = nullptr;
 
 	TArray<UMeridianQuestDefinition*> MainChain() const;
 	FMeridianContentCatalog MakeCatalog() const;

@@ -344,6 +344,23 @@ namespace MeridianGraybox
 		return Condition;
 	}
 
+	FMeridianGameplayAction InstallCarriage(const TCHAR* CarriageId)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::TrainInstallCarriage;
+		Action.TrainId = CarriageId;
+		return Action;
+	}
+
+	FMeridianGameplayAction SetPassenger(const TCHAR* PassengerId, const TCHAR* State)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::TrainSetPassenger;
+		Action.TrainId = PassengerId;
+		Action.TrainValue = State;
+		return Action;
+	}
+
 	FMeridianGameplayAction MovePlayer(const FVector& Location, float Yaw)
 	{
 		FMeridianGameplayAction Action;

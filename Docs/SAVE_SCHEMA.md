@@ -77,6 +77,9 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 | `House_MemoryThread_Resolved` | enum {Unresolved, Resolved} / Unresolved | 3.4 completion | M3 (2026-11-30; values can be added later without a migration) |
 | `WildEarth_Corridor_Status` | enum {Blocked, Restored} / Blocked | 4.4 completion | M4 (2026-11-30) |
 | `DeepBlue_Station_Status` | enum {Silent, Restored} / Silent | 5.4 completion | M5 (2026-11-30) |
+| `Train_Crew_Trust` | int 0–10 / 3 | Mara's conversation (6.2) | M6 (2026-11-30) |
+
+Chapter 6 also uses the existing `Train` section (schema v2, unchanged): `bUnlocked`, `InstalledCarriageIds` (known `Carriage.*` IDs), `PassengerStates` (`Passenger.*` → state) and `Resources["Power.Preset"]` (preset index; invalid values read as Balanced).
 
 Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<Kind>`), so they need no schema change; confidence is derived from them when needed.
 

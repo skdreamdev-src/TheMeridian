@@ -1,6 +1,7 @@
 #include "Game/MeridianHUD.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Ability/MeridianAbilityDefinition.h"
+#include "Core/MeridianGameplayTags.h"
 #include "Core/MeridianProfileAccess.h"
 #include "Dialogue/MeridianDialogueDefinition.h"
 #include "Engine/Canvas.h"
@@ -15,6 +16,7 @@
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveTypes.h"
 #include "Dive/MeridianDiveActors.h"
+#include "Train/MeridianTrainTypes.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianStealthSubsystem.h"
 
@@ -138,6 +140,13 @@ void AMeridianHUD::DrawHUD()
 		const bool bTooDeep = DiveState.DepthMetres > DiveParams.SafeDepthMetres;
 		DrawLine(FString::Printf(TEXT("Depth: %.0f m (suit %.0f m)"), DiveState.DepthMetres, DiveParams.SafeDepthMetres), X, Y,
 			bTooDeep ? FLinearColor(1.0f, 0.3f, 0.25f) : FLinearColor::White, Scale);
+	}
+
+	// Train power plan (top right) while in the Last Train's world with the train running.
+	if (Profile->Train.bUnlocked && Profile->Player.CurrentWorldId == MeridianTags::World_W06_LastTrain)
+	{
+		DrawLine(MeridianTrain::Describe(MeridianTrain::GetPreset(Profile->Train)).ToString(), Width - 520.0f * Scale, 40.0f + Line * 1.5f,
+			FLinearColor(1.0f, 0.75f, 0.45f), Scale);
 	}
 
 	// Feedback messages (upper centre).

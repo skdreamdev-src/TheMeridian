@@ -2,6 +2,7 @@
 #include "Ability/MeridianAbilityComponent.h"
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Dive/MeridianDiveActors.h"
+#include "Train/MeridianTrainTypes.h"
 #include "Ecology/MeridianEcologyTypes.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
@@ -1319,9 +1320,113 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.SignalPattern")));
 		}));
 	Steps.Add(Act(TEXT("Observation ring opens"), TEXT("ObservationRingDoor"), Interact, [this]() { return SawMessage(TEXT("observation ring opens")); }));
+	// --- Chapter 6: The Last Train Home ---
+	auto Preset = [Profile]() { return MeridianTrain::GetPreset(Profile()->Train); };
+	// Presses Train Command [Q] (cooldown permitting) until the power plan is Target.
+	auto SetPowerTo = [this, Preset](EMeridianPowerPreset Target)
+	{
+		FStep Step;
+		Step.Name = FString::Printf(TEXT("Train Command [Q] until the power plan is %s"), *StaticEnum<EMeridianPowerPreset>()->GetNameStringByValue(static_cast<int64>(Target)));
+		Step.Run = [this, Preset, Target](double, FString& Note) -> EStepStatus
+		{
+			if (Preset() == Target)
+			{
+				return EStepStatus::Passed;
+			}
+			AMeridianCharacter* Player = GetPlayer();
+			if (Player && Player->Abilities->GetCooldownRemaining(MeridianTags::Ability_TrainCommand) <= 0.0f)
+			{
+				Note = Player->UseWorldAbility().ToString();
+			}
+			return EStepStatus::Running;
+		};
+		return Step;
+	};
+	auto InCarriage = [this]() { const FVector Where = GetPlayer()->GetActorLocation(); return Where.X > 5450.0f && Where.X < 7050.0f && FMath::Abs(Where.Y) < 320.0f; };
+	auto TalkThrough = [this, Dialogue](const FString& Name, FName ChoiceId, TFunction<bool()> Check)
+	{
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [Dialogue, ChoiceId, Check](double, FString& Note) -> EStepStatus
+		{
+			UMeridianDialogueSubsystem* Talk = Dialogue();
+			if (Talk->IsRunning() && Talk->GetAvailableChoices().Num() == 0)
+			{
+				Talk->Advance();
+				return EStepStatus::Running;
+			}
+			if (Talk->IsRunning())
+			{
+				Note = Talk->Choose(ChoiceId).ToString();
+				return EStepStatus::Running;
+			}
+			return Check() ? EStepStatus::Passed : EStepStatus::Failed;
+		};
+		return Step;
+	};
+
+	Steps.Add(Act(TEXT("Activate the Last Train gate (6.1 starts)"), TEXT("TrainGate"), Interact,
+		[this]() { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W06.TheYard")) == EMeridianQuestState::Active; }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: the rail yard loaded, arrival completed"), TEXT("L_W06_LastTrain"), MeridianTags::World_W06_LastTrain));
+	{
+		FStep Step;
+		Step.Name = TEXT("Rail-yard audio: snow and wind fade in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W06.RailYard"), TEXT("Yard"));
+		Steps.Add(Step);
+	}
+	Steps.Add(Enter(TEXT("Enter the rail yard"), TEXT("EnterRailYard"), [this]() { return ObjectiveDone(TEXT("Quest.W06.TheYard"), TEXT("EnterRailYard")); }));
+	Steps.Add(Act(TEXT("Inspect the locomotive"), TEXT("InspectLocomotive"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W06.TheYard"), TEXT("InspectLocomotive")); }));
+	Steps.Add(Act(TEXT("Restore the power core (6.1 complete, Train Command unlocked, the train runs)"), TEXT("PowerCore"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W06.TheYard")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_TrainCommand)
+			&& Profile()->Train.bUnlocked && Profile()->Train.InstalledCarriageIds.Contains(FName(TEXT("Carriage.Engine"))); }));
+	Steps.Add(Act(TEXT("Board the carriage"), TEXT("BoardTrain"), Interact, [InCarriage]() { return InCarriage(); }));
+	Steps.Add(SetPowerTo(EMeridianPowerPreset::Survey));
+	Steps.Add(Act(TEXT("Depart with too little heat: refused, and told why and how to fix it"), TEXT("DepartForStation"), Interact,
+		[this, PlayedCue]() { return SawMessage(TEXT("The snow pass needs 2 heat")) && !ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard")) && PlayedCue(TEXT("SW_TrainCommand")); }));
+	Steps.Add(SetPowerTo(EMeridianPowerPreset::Cold));
+	Steps.Add(Act(TEXT("Depart on the Cold plan: through the snow pass to the ruined station"), TEXT("DepartForStation"), Interact,
+		[this, PlayerNear, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard")) && PlayerNear(FVector(8500, 0, 0), 200.0f) && PlayedCue(TEXT("SW_TrainDepart")); }));
+	Steps.Add(Enter(TEXT("Find the survivors"), TEXT("FindSurvivors"), [this]() { return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("FindSurvivors")); }));
+	Steps.Add(Act(TEXT("Talk to Mara"), TEXT("Mara"), Interact, [this, Dialogue]() { return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("TalkToMara")) && Dialogue()->IsRunning(); }));
+	Steps.Add(TalkThrough(TEXT("Offer the heated carriage: the crew's trust rises (shown in her answer)"), TEXT("OfferWarmth"),
+		[this]() { int32 Trust = 0; GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetInt(TEXT("Train_Crew_Trust"), Trust); return Trust == 6; }));
+	Steps.Add(Act(TEXT("Bring the survivors aboard"), TEXT("Survivors"), Interact,
+		[this, Profile]() { const FName* Mara = Profile()->Train.PassengerStates.Find(TEXT("Passenger.Mara"));
+			return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("BringSurvivorsAboard")) && Mara && *Mara == FName(TEXT("Aboard")) && QuestDone(TEXT("Quest.W06.Passengers")); }));
+	Steps.Add(Act(TEXT("Read the station notice (side quest starts)"), TEXT("StationNotice"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W06.StationCache"), TEXT("FindStationCache")); }));
+	Steps.Add(Act(TEXT("Open the supply crate (side quest complete)"), TEXT("SupplyCrate"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W06.StationCache")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.CacheManifest"))); }));
+	Steps.Add(Act(TEXT("Board at the station"), TEXT("BoardFromStation"), Interact, [InCarriage]() { return InCarriage(); }));
+	Steps.Add(Act(TEXT("Depart into the tunnel on the Cold plan: refused, too dark"), TEXT("DepartForJunction"), Interact,
+		[this]() { return SawMessage(TEXT("The long tunnel needs 2 light")) && !ObjectiveDone(TEXT("Quest.W06.BrokenInterchange"), TEXT("ReachJunction")); }));
+	Steps.Add(SetPowerTo(EMeridianPowerPreset::Survey));
+	Steps.Add(Act(TEXT("Depart on the Survey plan: through the tunnel to the junction"), TEXT("DepartForJunction"), Interact,
+		[this, PlayerNear]() { return ObjectiveDone(TEXT("Quest.W06.BrokenInterchange"), TEXT("ReachJunction")) && PlayerNear(FVector(11500, 0, 0), 200.0f); }));
+	Steps.Add(Act(TEXT("Repair the junction with House and Last Signal evidence"), TEXT("JunctionPoints"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W06.BrokenInterchange"), TEXT("RepairJunction")); }));
+	Steps.Add(Act(TEXT("Throw the signal lever (6.3 complete)"), TEXT("SignalLever"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W06.BrokenInterchange")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.JunctionLog"))); }));
+	Steps.Add(Act(TEXT("Board at the junction"), TEXT("BoardFromJunction"), Interact, [InCarriage]() { return InCarriage(); }));
+	Steps.Add(Act(TEXT("Couple the field lab without workshop power: refused"), TEXT("FieldLabBench"), Interact,
+		[this]() { return SawMessage(TEXT("Coupling the field lab needs 2 workshop power")) && !ObjectiveDone(TEXT("Quest.W06.MovingSanctuary"), TEXT("InstallFieldLab")); }));
+	Steps.Add(SetPowerTo(EMeridianPowerPreset::Workshop));
+	Steps.Add(Act(TEXT("Couple the field lab on the Workshop plan (the upgrade)"), TEXT("FieldLabBench"), Interact,
+		[this, Profile]() { return ObjectiveDone(TEXT("Quest.W06.MovingSanctuary"), TEXT("InstallFieldLab")) && Profile()->Train.InstalledCarriageIds.Contains(FName(TEXT("Carriage.FieldLab"))); }));
+	Steps.Add(Act(TEXT("Plan the next route at the map"), TEXT("RouteMap"), Interact, [this, Dialogue]() { return ObjectiveDone(TEXT("Quest.W06.MovingSanctuary"), TEXT("CommitRoute")) && Dialogue()->IsRunning(); }));
+	Steps.Add(TalkThrough(TEXT("Commit to following the signal (a choice the next expedition remembers)"), TEXT("FollowSignal"),
+		[Profile]() { const FName* Route = Profile()->Narrative.ChoiceFlags.Find(TEXT("Choice.W06.NextRoute")); return Route && *Route == FName(TEXT("Signal")); }));
+	Steps.Add(Act(TEXT("Step down into the yard"), TEXT("DoorToYard"), Interact, [PlayerNear]() { return PlayerNear(FVector(2000, -600, 0), 200.0f); }));
+	Steps.Add(Act(TEXT("Step through the Last Train return gate"), TEXT("W06ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W06.MovingSanctuary"), TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from the Last Train"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Rail platform still shuttered"), TEXT("RailPlatformDoor"), Interact, [this]() { return SawMessage(TEXT("rail platform is shuttered")); }));
+	Steps.Add(Act(TEXT("Dock the train (chapter 6 complete)"), TEXT("RailPlatformConsole"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W06.MovingSanctuary")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.RailPlatform")))
+			&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W07_Dreamwalker)
+			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.RouteLedger"))); }));
+	Steps.Add(Act(TEXT("Rail platform opens"), TEXT("RailPlatformDoor"), Interact, [this]() { return SawMessage(TEXT("rail platform opens")); }));
 	{
 		TSharedRef<FString> Result = MakeShared<FString>();
-		Steps.Add(Act(TEXT("Last Train gate: unlocked, but chapter 6's map is not built: refused safely, player stays in the hub"), TEXT("TrainGate"), InteractInto(Result),
+		Steps.Add(Act(TEXT("Dreamwalker gate: unlocked, but chapter 7's map is not built: refused safely, player stays in the hub"), TEXT("DreamwalkerGate"), InteractInto(Result),
 			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
 				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
 				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));

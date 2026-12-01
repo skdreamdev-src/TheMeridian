@@ -117,7 +117,10 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	const FMeridianStateKeyDef* Station = FMeridianWorldStateRegistry::Project().Find(TEXT("DeepBlue_Station_Status"));
 	TestTrue(TEXT("DeepBlue_Station_Status registered as an enum starting Silent (chapter 5)"),
 		Station && Station->Type == EMeridianStateType::Enum && Station->EnumValues.Num() >= 2 && Station->EnumValues[0] == FName(TEXT("Silent")));
-	TestEqual(TEXT("project registry key count (chapters 1-5)"), FMeridianWorldStateRegistry::Project().Num(), 5);
+	const FMeridianStateKeyDef* Trust = FMeridianWorldStateRegistry::Project().Find(TEXT("Train_Crew_Trust"));
+	TestTrue(TEXT("Train_Crew_Trust registered as an int 0-10 starting at 3 (chapter 6)"),
+		Trust && Trust->Type == EMeridianStateType::Int && Trust->MinInt == 0 && Trust->MaxInt == 10 && Trust->DefaultInt == 3);
+	TestEqual(TEXT("project registry key count (chapters 1-6)"), FMeridianWorldStateRegistry::Project().Num(), 6);
 	return true;
 }
 

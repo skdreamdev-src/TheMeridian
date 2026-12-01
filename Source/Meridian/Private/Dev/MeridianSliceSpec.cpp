@@ -24,22 +24,24 @@ TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist,
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks,
-		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow };
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow,
+		TheYard, Passengers, BrokenInterchange, MovingSanctuary };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 {
 	FMeridianContentCatalog Catalog;
-	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue, LastTrain };
+	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue, LastTrain, Dreamwalker };
 	Catalog.Items = { AnchorFragment, SurveyNotes, PowerCell };
 	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes,
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal,
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew,
-		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe };
-	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse };
-	Catalog.Dialogues = { KeeperIntro };
-	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio })
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe,
+		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache };
+	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand };
+	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice };
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
 	}
@@ -53,8 +55,9 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		RouteThatShouldNotExist, SurvivorSignal, TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew, DeepBlue,
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, LastTrain, PowerCell,
+		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
-		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio };
+		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -205,6 +208,89 @@ namespace MeridianSlice
 		return FString::Printf(TEXT("/Game/Core/Audio/%s/%s.%s"), Folder, SoundName, SoundName);
 	}
 
+	UMeridianDialogueDefinition* MakeMaraIntro(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W06_MaraIntro"));
+		Dialogue->DialogueId = TEXT("Dialogue.W06.MaraIntro");
+		Dialogue->WorldId = MeridianTags::World_W06_LastTrain;
+		Dialogue->StartNodeId = TEXT("Greeting");
+		const TCHAR* Mara = TEXT("Character.Mara");
+		auto Trust = [](int32 Value)
+		{
+			FMeridianDialogueConsequence Consequence;
+			Consequence.Type = EMeridianDialogueConsequenceType::SetWorldState;
+			Consequence.StateEffect.Key = TEXT("Train_Crew_Trust");
+			Consequence.StateEffect.Type = EMeridianStateType::Int;
+			Consequence.StateEffect.IntValue = Value;
+			return Consequence;
+		};
+		FMeridianDialogueChoice Warmth = Choice(TEXT("OfferWarmth"), TEXT("WarmthAnswer"));
+		Warmth.Text = FText::FromString(TEXT("There's a heated carriage. Come aboard, all of you."));
+		FMeridianDialogueConsequence Bond;
+		Bond.Type = EMeridianDialogueConsequenceType::AdjustRelationship;
+		Bond.Key = Mara;
+		Bond.RelationshipDelta = 1;
+		Warmth.Consequences = { Trust(6), Bond };
+		FMeridianDialogueChoice Skills = Choice(TEXT("AskSkills"), TEXT("SkillsAnswer"));
+		Skills.Text = FText::FromString(TEXT("What can you do for the train?"));
+		Skills.Consequences = { Trust(4) };
+		FMeridianDialogueChoice Leave = Choice(TEXT("Leave"));
+		Leave.Text = FText::FromString(TEXT("Wait here."));
+		FMeridianDialogueNode Question = Line(TEXT("Question"), TEXT("Four of us left. We kept the signal box running."), nullptr, Mara);
+		Question.Choices = { Warmth, Skills, Leave };
+		Dialogue->Nodes = {
+			Line(TEXT("Greeting"), TEXT("You came for the signal? It has been calling for weeks."), TEXT("Question"), Mara),
+			Question,
+			Line(TEXT("WarmthAnswer"), TEXT("Warm. I'd almost forgotten. We'll come."), nullptr, Mara),
+			Line(TEXT("SkillsAnswer"), TEXT("I know every switch on this line. That's what you need, isn't it?"), nullptr, Mara)
+		};
+		return Dialogue;
+	}
+
+	UMeridianDialogueDefinition* MakeRouteChoice(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W06_RouteChoice"));
+		Dialogue->DialogueId = TEXT("Dialogue.W06.RouteChoice");
+		Dialogue->WorldId = MeridianTags::World_W06_LastTrain;
+		Dialogue->StartNodeId = TEXT("Map");
+		const TCHAR* Mara = TEXT("Character.Mara");
+		auto Route = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+			Result.Text = FText::FromString(Text);
+			FMeridianDialogueConsequence Flag;
+			Flag.Type = EMeridianDialogueConsequenceType::SetChoiceFlag;
+			Flag.Key = TEXT("Choice.W06.NextRoute");
+			Flag.FlagValue = Value;
+			Result.Consequences = { Flag };
+			return Result;
+		};
+		FMeridianDialogueNode MapNode = Line(TEXT("Map"), TEXT("The points can hold one line for the next run. Which way?"), nullptr, Mara);
+		MapNode.Choices = { Route(TEXT("FollowSignal"), TEXT("Follow the signal toward the floating sea."), TEXT("Signal"), TEXT("SignalAnswer")),
+			Route(TEXT("FollowTracks"), TEXT("Follow the deep-time tracks."), TEXT("Tracks"), TEXT("TracksAnswer")) };
+		Dialogue->Nodes = {
+			MapNode,
+			Line(TEXT("SignalAnswer"), TEXT("Then we run east, toward the sound that isn't there."), nullptr, Mara),
+			Line(TEXT("TracksAnswer"), TEXT("Then we run south, where the prints get bigger."), nullptr, Mara)
+		};
+		return Dialogue;
+	}
+
+	UMeridianAbilityDefinition* MakeTrainCommand(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_TrainCommand"));
+		Def->AbilityId = MeridianTags::Ability_TrainCommand;
+		Def->HomeWorldId = MeridianTags::World_W06_LastTrain;
+		Def->DisplayName = FText::FromString(TEXT("Train Command"));
+		Def->Description = FText::FromString(TEXT("Switch the train's power plan: speed, light, heat or workshop capacity."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 0.5f;
+		Def->MaxCharges = 0;
+		Def->bRequiresTarget = false;
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W06_LastTrain);
+		return Def;
+	}
+
 	UMeridianAbilityDefinition* MakeEchoPulse(const FMeridianDefFactory* Factory)
 	{
 		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_EchoPulse"));
@@ -324,6 +410,8 @@ namespace MeridianSlice
 			MeridianTags::Arrival_W05_Entry, TEXT("Pressure frost on the gate's rim. It needs the migration data from Wild Earth to find the depth."), Factory);
 		S.LastTrain = MakeWorldDef(MeridianTags::World_W06_LastTrain, 6, TEXT("The Last Train Home"), TEXT("/Game/Worlds/W06_LastTrain/L_W06_LastTrain.L_W06_LastTrain"),
 			MeridianTags::Arrival_W06_Entry, TEXT("A whistle, very far away. The gate needs the deep signal's pattern to lock onto the line."), Factory);
+		S.Dreamwalker = MakeWorldDef(MeridianTags::World_W07_Dreamwalker, 7, TEXT("Dreamwalker"), TEXT("/Game/Worlds/W07_Dreamwalker/L_W07_Dreamwalker.L_W07_Dreamwalker"),
+			MeridianTags::Arrival_W07_Entry, TEXT("Through the gate, the floor is the sky. The train has not found the line there yet."), Factory);
 
 		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
 		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
@@ -492,13 +580,41 @@ namespace MeridianSlice
 			Stage(TEXT("Recover"), { Objective(TEXT("FindProbe")), Objective(TEXT("RecoverProbe")) }) }, Factory);
 		S.LostProbe->RewardEvidenceIds = { TEXT("Evidence.W05.ProbeLog") };
 
+		// Chapter 6 — The Last Train Home (Docs/Design/W06_LastTrain_Data.md)
+		const FGameplayTag W06 = MeridianTags::World_W06_LastTrain;
+		S.TheYard = MakeQuestDef(TEXT("Quest.W06.TheYard"), W06, EMeridianQuestCategory::Main, { S.SignalBelow->QuestId }, {
+			Stage(TEXT("Yard"), { Objective(TEXT("EnterRailYard")), Objective(TEXT("InspectLocomotive")), Objective(TEXT("RestorePowerCore")) }) }, Factory);
+		S.TheYard->RewardAbilities.AddTag(MeridianTags::Ability_TrainCommand);
+
+		S.Passengers = MakeQuestDef(TEXT("Quest.W06.Passengers"), W06, EMeridianQuestCategory::Main, { S.TheYard->QuestId }, {
+			Stage(TEXT("Depart"), { Objective(TEXT("DepartYard")) }),
+			Stage(TEXT("Rescue"), { Objective(TEXT("FindSurvivors")), Objective(TEXT("TalkToMara")), Objective(TEXT("BringSurvivorsAboard")) }) }, Factory);
+
+		S.BrokenInterchange = MakeQuestDef(TEXT("Quest.W06.BrokenInterchange"), W06, EMeridianQuestCategory::Main, { S.Passengers->QuestId }, {
+			Stage(TEXT("Repair"), { Objective(TEXT("ReachJunction")), Objective(TEXT("RepairJunction")), Objective(TEXT("ThrowTheSwitch")) }) }, Factory);
+		S.BrokenInterchange->RewardEvidenceIds = { TEXT("Evidence.W06.JunctionLog") };
+
+		S.MovingSanctuary = MakeQuestDef(TEXT("Quest.W06.MovingSanctuary"), W06, EMeridianQuestCategory::Main, { S.BrokenInterchange->QuestId }, {
+			Stage(TEXT("Lab"), { Objective(TEXT("InstallFieldLab")), Objective(TEXT("CommitRoute")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("DockTheTrain")) }) }, Factory);
+		S.MovingSanctuary->UnlockHubRoomIds = { TEXT("Hub.RailPlatform") };
+		S.MovingSanctuary->RewardEvidenceIds = { TEXT("Evidence.W06.RouteLedger") };
+		S.MovingSanctuary->UnlockWorldIds.AddTag(MeridianTags::World_W07_Dreamwalker);
+
+		S.StationCache = MakeQuestDef(TEXT("Quest.W06.StationCache"), W06, EMeridianQuestCategory::Side, { S.TheYard->QuestId }, {
+			Stage(TEXT("Search"), { Objective(TEXT("FindStationCache")), Objective(TEXT("RecoverSupplies")) }) }, Factory);
+		S.StationCache->RewardEvidenceIds = { TEXT("Evidence.W06.CacheManifest") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
 		S.SpatialEcho = MakeSpatialEcho(Factory);
 		S.FieldEcology = MakeFieldEcology(Factory);
 		S.EchoPulse = MakeEchoPulse(Factory);
+		S.TrainCommand = MakeTrainCommand(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
-		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse })
+		S.MaraIntro = MakeMaraIntro(Factory);
+		S.RouteChoice = MakeRouteChoice(Factory);
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand })
 		{
 			Ability->ActivateSound.Reset();
 			Ability->FailSound.Reset();
@@ -557,6 +673,12 @@ namespace MeridianSlice
 			S.UnderwaterAudio->bWorldDefault = false;
 			S.EchoPulse->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_EchoPulse"), TEXT("Abilities"))));
 			S.EchoPulse->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
+			// The Last Train: the snowy yard under the theme.
+			S.LastTrainAudio = MakeAudioState(TEXT("Audio.W06.RailYard"), W06,
+				{ Layer(TEXT("Yard"), EMeridianAudioBus::Ambience, TEXT("SW_YardBed"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.35f) }, 3.0f, 2.0f, Factory);
+			S.LastTrainAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_YardBed"), TEXT("W06"))));
+			S.TrainCommand->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_TrainCommand"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

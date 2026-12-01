@@ -88,6 +88,11 @@ enum class EMeridianReason : uint8
 	HijackNodeUnpowered,
 	HijackNodeIsolated,
 	HijackAlreadyActive,
+
+	// Train Command
+	TrainPowerShort,
+	TrainCarriageUnknown,
+	TrainCarriageInstalled,
 };
 
 /** Result of any Meridian system call: success flag, reason code and developer-facing detail. */

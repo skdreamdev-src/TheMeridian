@@ -9,6 +9,7 @@
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveSubsystem.h"
 #include "Stealth/MeridianNetworkActors.h"
+#include "Train/MeridianTrainTypes.h"
 #include "World/MeridianTravelSubsystem.h"
 #include "World/MeridianWorldDefinition.h"
 #include "Engine/GameInstance.h"
@@ -173,6 +174,21 @@ namespace MeridianActions
 		case EMeridianActionType::MovePlayer:
 			MeridianNetwork::RecoverPlayer(WorldContext, Action.TargetLocation, Action.TargetYaw);
 			return FMeridianResult::Ok();
+		case EMeridianActionType::TrainInstallCarriage:
+		case EMeridianActionType::TrainSetPassenger:
+		{
+			FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+			if (!Profile)
+			{
+				return FMeridianResult::Fail(EMeridianReason::NoActiveProfile);
+			}
+			if (Action.Type == EMeridianActionType::TrainInstallCarriage)
+			{
+				return MeridianTrain::InstallCarriage(Profile->Train, Action.TrainId);
+			}
+			Profile->Train.PassengerStates.Add(Action.TrainId, Action.TrainValue);
+			return FMeridianResult::Ok();
+		}
 		}
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));
 	}

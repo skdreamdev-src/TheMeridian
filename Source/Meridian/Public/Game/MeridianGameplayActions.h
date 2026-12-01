@@ -22,7 +22,11 @@ enum class EMeridianActionType : uint8
 	/** Records a clue in the journal immediately (Evidence.* ID); recording it twice is harmless. */
 	GrantEvidence,
 	/** Moves the player to TargetLocation (a ride the player chose: a submersible, a lift). */
-	MovePlayer
+	MovePlayer,
+	/** Couples carriage TrainId to the train (unlocks the train). */
+	TrainInstallCarriage,
+	/** Sets passenger TrainId's state to TrainValue (e.g. Passenger.Mara = Aboard). */
+	TrainSetPassenger
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
@@ -61,6 +65,12 @@ struct MERIDIAN_API FMeridianGameplayAction
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::MovePlayer", EditConditionHides))
 	float TargetYaw = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action")
+	FName TrainId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action")
+	FName TrainValue;
 
 	/**
 	 * If a required action fails, the remaining actions are skipped and the failure is reported to the player.
