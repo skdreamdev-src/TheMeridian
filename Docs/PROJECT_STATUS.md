@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`, `0015-save-slots-defaults.md`.
+> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`, `0015-save-slots-defaults.md`, `0016-chapter-outcomes-and-open-questions.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale), M10 (accessibility completion: remapping, colour vision, high-contrast HUD; save schema v3) and **M11 save slots (three slots, Continue / New Game / Load Game / Delete, the menu in the player's own settings at launch)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale), M10 (accessibility completion: remapping, colour vision, high-contrast HUD; save schema v3) M11 (save slots) and **M12 chapter outcomes (the Echoes archive, Last Signal's district power and the House's memory thread are player choices the world remembers; crew trust is heard later; the gates stay open after the ending; every open design question answered in decision 0016)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **61/61 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 312/312 steps**: the whole campaign from the main menu through chapters 1–8 and the finale, then remapping and colour settings, a second game in slot 2 (started, left, deleted) and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **64/64 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 327/327 steps**: the whole campaign from the main menu through chapters 1–8 (with one outcome choice in each of chapters 1–3) and the finale, a trip back to Echoes after the ending, then remapping and colour settings, a second game in slot 2 (started, left, deleted) and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Owner review: play the packaged build on a GPU machine (D1), answer the open questions in each `Docs/Design/*_Data.md`, and choose the asset and audio direction. Headless work left: only the deeper variants listed as open questions in the design docs |
+| Next task | M13: the encounters the world docs still ask for (the Deep Blue predator; the Dreamwalker guardian and a challenge room). Then owner review: play the packaged build on a GPU machine (D1), review decision 0016's answers, and choose the asset and audio direction |
 
 ---
 
@@ -191,6 +191,16 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Safety | A damaged save is listed as unreadable, skipped by Continue and never changed, and can be deleted. A failed load keeps the previous selection. Deleting the profile in memory closes it, so quitting does not write it back | `Meridian.Integration.SaveSlots` |
 | Launch settings | `PrepareMainMenu`: before any game is loaded, the menu takes the newest save's settings (text size, audio, controls) | `Meridian.Integration.SaveSlots`; autoplay run 2 opened the menu at text 1.25 / music 0.60 from the previous run's save |
 
+### M12 — Chapter outcomes and the open questions (decision 0016, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Echoes outcome | `Dialogue.W01.ArchiveChoice` when the fragment comes free: `Choice.W01.ArchivePriority` = Preserved / Extracted / Stabilized. Hub archive-wing exhibit (`ArchiveExhibit*` room states and a note), the Keeper's archive answer (`AskArchive<Value>`; plain `AskArchive` when no choice was recorded), a revisit line in Echoes, an epilogue line | `Meridian.Outcomes.ChapterChoices`, `Meridian.Outcomes.KeeperRemembers`, autoplay |
+| Last Signal outcome | `Dialogue.W02.DistrictPower` (the Signal Engineer) at the transit relay: `Choice.W02.DistrictPower` = Survivors / Gate. Lamp strings over the market and platform, or a conduit to the gate; in the hub, the survivors' radio or a stabiliser ring over the gate; revisit lines; an epilogue line | `Meridian.Outcomes.ChapterChoices`, autoplay |
+| House outcome | `Dialogue.W03.MemoryThread` (the occupant) at the hidden plan: `Choice.W03.MemoryThread` = Preserved / Released (`House_MemoryThread_Resolved` unchanged). The Keeper's "I went to the House" topic, revisit lines, the epilogue's House line | `Meridian.Outcomes.ChapterChoices`, `Meridian.Outcomes.KeeperRemembers`, autoplay |
+| Crew trust | New dialogue condition `WorldStateIntAtLeast` (appended). `Train_Crew_Trust` >= 6: Mara on the radio on arriving in chapters 7 and 8, and the crew's support point on the hub's rail platform (restores charges, saves); otherwise quiet lines | `Meridian.Outcomes.TrustConditions`, autoplay |
+| After the ending | Every gate stays open in all three endings; worlds remember their outcomes on a revisit | autoplay (Echoes and back after the epilogue) |
+| Open questions | Every question in `Docs/Design/*_Data.md` answered in decision 0016 (built, unchanged, next, or waiting for D1/assets) | review |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -242,6 +252,14 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M12 evidence:
+
+| Command | Outcome |
+|---|---|
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M12_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 64 passed, 0 failed, 64 total` (new: `Meridian.Outcomes.ChapterChoices`, `Meridian.Outcomes.KeeperRemembers`, `Meridian.Outcomes.TrustConditions`) |
+| `UnrealEditor-Cmd ... -run=MeridianBuildContent` | `84 asset(s) in the slice, 4 written (3 new), 80 unchanged, 0 failure(s)`; the hub and maps W01, W02, W03, W07 and W08 rebuilt (the unchanged maps restored from Git) |
+| `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m12_1` | `Autoplay: 327/327 steps, all steps passed (exit 0)`:<br>• Chapter 1: the archive floods; protect the star plate. The hub exhibit shows the star plate (not the rubbings or the model); the Keeper offers only the star-plate topic.<br>• Chapter 2: the Signal Engineer; light the market. The market and platform lamps appear, no conduit; the survivors' radio plays in the hub, no stabiliser.<br>• Chapter 3: release the occupant; the Keeper's House topic knows it.<br>• Trust 6: the crew's support at the platform, and Mara on the radio in chapters 7 and 8.<br>• The epilogue names the star plate, the lit market and the released House (and not the alternatives).<br>• After the ending: through the Echoes gate and back; Echoes notes the missing star plate. The theme serial stayed at 2. |
 
 M11 evidence:
 
@@ -391,12 +409,12 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
-**The functional campaign is complete as a graybox:** prologue, chapters 1–8, the finale, the front end with three save slots, and the accessibility list, all verified headless (61 tests, a 312-step full-campaign autoplay, packaged build).
+**The functional campaign is complete as a graybox:** prologue, chapters 1–8 with their outcome choices, the finale, the front end with three save slots, and the accessibility list, all verified headless (64 tests, a 327-step full-campaign autoplay, packaged build as of M11).
 
-**Headless work still possible:** deeper variants listed as open questions in each design doc (for example the guardian chase, real gravity flips, more species). They are design choices for the owner, so they wait for answers.
+**Every open design question has a recorded answer** (decision 0016). Headless work still possible: M13, the encounters the world docs ask for (the Deep Blue predator, the Dreamwalker guardian and challenge room). Everything else in decision 0016 waits for D1 or for assets.
 
 **Needs the owner:**
-- answers to the open questions at the end of each `Docs/Design/*_Data.md`;
+- review of decision 0016's answers to the design docs' open questions (override any of them);
 - the GitHub sign-in as `skdreamdev-src` (`gh auth login`), so the local commits can be pushed;
 - purchases or licences for any non-free assets;
 - voice casting and recording;
