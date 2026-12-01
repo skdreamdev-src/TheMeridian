@@ -895,6 +895,70 @@ def train_command_cue(seed: int = 11003) -> np.ndarray:
     return normalise(fade_edges(out, 0.002, 0.15), peak_dbfs=-10.0)
 
 
+# ------------------------------------------------------------------------------------------- Dreamwalker (W07)
+
+def dream_bed(seed: int = 12001, seconds: float = 32.0) -> np.ndarray:
+    """Floating sea: an airy lydian pad that breathes slowly, sparse glass bells, soft air (07 audio direction:
+    airy tonal motifs, glass harmonics, a soft pulse, no fatiguing highs and no chaotic stereo movement)."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    grid = 1.0 / seconds  # every partial sits on the loop grid, so the loop is seamless
+    breath = 0.6 + 0.4 * (0.5 + 0.5 * np.sin(2 * np.pi * 8 * grid * t))  # soft pulse, 4 s period
+    for index, note in enumerate((51, 58, 63, 67, 69, 74)):  # Eb lydian colour (A natural)
+        freq = round(midi_hz(note) / grid) * grid
+        drift = 0.5 + 0.5 * smooth_random(rng, n, seconds, 3)
+        voice = np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28)) + 0.2 * np.sin(2 * np.pi * 2 * freq * t + rng.uniform(0, 6.28))
+        pan = (-0.35, 0.35)[index % 2] * (0.5 + 0.5 * index / 5)
+        left, right = pan_gains(pan)
+        voice = voice * drift * breath * (0.16 if note < 60 else 0.1)
+        out[:, 0] += voice * left
+        out[:, 1] += voice * right
+    air = spectral_filter(noise(rng, n, 2), lo=300.0, hi=2500.0, tilt=-0.5)
+    out += air / np.std(air) * (0.3 + 0.7 * smooth_random(rng, n, seconds, 2))[:, None] * 0.04
+    for _ in range(7):  # glass bells, placed around the loop
+        note = rng.choice((75, 79, 81, 86))
+        ping = bell(midi_hz(note), 3.0, rng, partials=((1.0, 1.0, 1.0), (2.0, 0.3, 0.6), (3.01, 0.12, 0.3)))
+        add_circular(out, int(rng.uniform(0, seconds) * SR), ping, pan=rng.uniform(-0.5, 0.5), gain=0.05)
+    out = spectral_filter(out, hi=6000.0, order=1)
+    out = reverb_circular(out, reverb_ir(rng, 3.0, 0.8, brightness=4500.0), wet=0.35)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def dream_gravity_cue(seed: int = 12002) -> np.ndarray:
+    """Gravity turns: a falling glide that stops and reverses into a rising air sweep, ending on a glass ping."""
+    rng = np.random.default_rng(seed)
+    seconds = 1.6
+    n = int(seconds * SR)
+    out = np.zeros(n)
+    m = int(0.55 * SR)
+    tt = np.arange(m) / SR
+    glide = np.sin(2 * np.pi * np.cumsum(520.0 * np.exp(-tt * 2.6)) / SR) * env_ar(m, 0.02, 0.2) * 0.35
+    add_linear(out, 0, glide)
+    m = int(0.7 * SR)
+    centre = np.geomspace(250.0, 2500.0, m)
+    sweep = band_noise_sweep(rng, m, centre) * env_ar(m, 0.25, 0.25) * 0.12
+    add_linear(out, int(0.45 * SR), sweep)
+    add_linear(out, int(1.0 * SR), bell(midi_hz(81), 0.6, rng) * 0.25)
+    out = reverb_linear(out, reverb_ir(rng, 1.2, 0.4, brightness=4000.0), wet=0.25)
+    return normalise(fade_edges(out, 0.002, 0.3), peak_dbfs=-10.0)
+
+
+def dream_time_cue(seed: int = 12003) -> np.ndarray:
+    """Time turns: a reversed glass swell that resolves into the same note played forward."""
+    rng = np.random.default_rng(seed)
+    seconds = 1.8
+    n = int(seconds * SR)
+    out = np.zeros(n)
+    swell = bell(midi_hz(74), 0.8, rng)[::-1] * np.linspace(0.0, 1.0, int(0.8 * SR)) * 0.3
+    add_linear(out, 0, swell)
+    add_linear(out, int(0.8 * SR), bell(midi_hz(74), 0.9, rng) * 0.3)
+    add_linear(out, int(0.8 * SR), bell(midi_hz(81), 0.7, rng) * 0.12)
+    out = reverb_linear(out, reverb_ir(rng, 1.4, 0.5, brightness=4000.0), wet=0.3)
+    return normalise(fade_edges(out, 0.01, 0.3), peak_dbfs=-10.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -955,6 +1019,13 @@ SOUNDS = [
      "Departure: two-tone whistle, brake release, accelerating wheel clacks"),
     ("SW_TrainCommand", train_command_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W06", "Ability",
      "Train Command: relay clunk and rising power hum"),
+    # Chapter 7
+    ("SW_DreamBed", dream_bed, True, "Ambience", "/Game/Core/Audio/W07", "W07", "Ambience bed",
+     "Floating sea: airy lydian pad with a slow breath, sparse glass bells, soft air"),
+    ("SW_DreamGravity", dream_gravity_cue, False, "Sfx", "/Game/Core/Audio/W07", "W07", "Dream rule",
+     "Gravity turns: falling glide reversing into a rising air sweep and a glass ping"),
+    ("SW_DreamTime", dream_time_cue, False, "Sfx", "/Game/Core/Audio/W07", "W07", "Dream rule",
+     "Time turns: reversed glass swell resolving into the same note played forward"),
 ]
 
 

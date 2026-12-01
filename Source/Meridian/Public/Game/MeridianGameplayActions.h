@@ -26,7 +26,9 @@ enum class EMeridianActionType : uint8
 	/** Couples carriage TrainId to the train (unlocks the train). */
 	TrainInstallCarriage,
 	/** Sets passenger TrainId's state to TrainValue (e.g. Passenger.Mara = Aboard). */
-	TrainSetPassenger
+	TrainSetPassenger,
+	/** Unlocks ability AbilityId at the moment it is taught (the quest that teaches it also lists it as a reward). */
+	UnlockAbility
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
@@ -71,6 +73,9 @@ struct MERIDIAN_API FMeridianGameplayAction
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action")
 	FName TrainValue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (Categories = "Ability", EditCondition = "Type == EMeridianActionType::UnlockAbility", EditConditionHides))
+	FGameplayTag AbilityId;
 
 	/**
 	 * If a required action fails, the remaining actions are skipped and the failure is reported to the player.

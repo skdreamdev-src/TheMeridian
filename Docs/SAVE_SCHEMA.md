@@ -79,6 +79,10 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 | `DeepBlue_Station_Status` | enum {Silent, Restored} / Silent | 5.4 completion | M5 (2026-11-30) |
 | `Train_Crew_Trust` | int 0–10 / 3 | Mara's conversation (6.2) | M6 (2026-11-30) |
 
+| `Dreamwalker_RuleMastery` | enum {Unproven, Mastered} / Unproven | 7.4 completion | M7 (2026-11-30) |
+
+Chapter 7 adds the choice flag `Choice.W07.Reflection` (Kept / Released), set in `Dialogue.W07.Reflection`. Dream field states (gravity, time, stabilised) are deliberately **not saved**: every field is at rest on arrival and each region has a reset stone (decision 0011, D5). Dream Rules is unlocked into the existing `Player.UnlockedAbilities` by the new `UnlockAbility` action. Schema v2 is unchanged.
+
 Chapter 6 also uses the existing `Train` section (schema v2, unchanged): `bUnlocked`, `InstalledCarriageIds` (known `Carriage.*` IDs), `PassengerStates` (`Passenger.*` → state) and `Resources["Power.Preset"]` (preset index; invalid values read as Balanced).
 
 Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<Kind>`), so they need no schema change; confidence is derived from them when needed.

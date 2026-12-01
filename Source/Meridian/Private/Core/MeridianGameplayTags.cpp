@@ -19,7 +19,8 @@ namespace MeridianTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W04_Entry, "Arrival.W04.Entry", "Wild Earth: forest edge (chapter 4).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W05_Entry, "Arrival.W05.Entry", "Project Deep Blue: research dock (chapter 5).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W06_Entry, "Arrival.W06.Entry", "The Last Train Home: rail yard (chapter 6).");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W07_Entry, "Arrival.W07.Entry", "Dreamwalker: entry point (gate locked until chapter 6 is complete; map built with chapter 7).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W07_Entry, "Arrival.W07.Entry", "Dreamwalker: the floating archipelago (chapter 7).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W08_Entry, "Arrival.W08.Entry", "Primeval: entry point (gate locked until chapter 7 is complete; map built with chapter 8).");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_MemoryVision, "Ability.MemoryVision", "World 1 signature ability.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SignalHijack, "Ability.SignalHijack", "World 2 signature ability.");

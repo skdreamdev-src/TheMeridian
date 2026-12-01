@@ -33,9 +33,10 @@ bool FMeridianContentSliceTest::RunTest(const FString& Parameters)
 	DumpReport(*this, Report);
 
 	TestEqual(TEXT("slice has no content errors"), Report.Errors.Num(), 0);
-	// The only expected gap: the next chapter's locked gate (Dreamwalker) has no audio state yet; its sounds come with chapter 7.
+	// The only expected gap: the next chapter's locked gate (Primeval) has no audio state yet; its sounds come with chapter 8.
 	TestEqual(TEXT("exactly one warning"), Report.Warnings.Num(), 1);
-	TestTrue(TEXT("warning is the silent W07"), AnyContains(Report.Warnings, TEXT("[World.W07.Dreamwalker] has no audio state")));
+	TestTrue(TEXT("warning is the silent W08"), AnyContains(Report.Warnings, TEXT("[World.W08.Primeval] has no audio state")));
+	TestTrue(TEXT("Dreamwalker has its world audio"), Slice.DreamwalkerAudio && Slice.DreamwalkerAudio->bWorldDefault);
 	TestTrue(TEXT("the Last Train has its world audio"), Slice.LastTrainAudio && Slice.LastTrainAudio->bWorldDefault);
 	TestTrue(TEXT("Deep Blue: dock default, underwater variant"), Slice.DeepBlueAudio && Slice.DeepBlueAudio->bWorldDefault && Slice.UnderwaterAudio && !Slice.UnderwaterAudio->bWorldDefault);
 	TestTrue(TEXT("Wild Earth has its world audio"), Slice.WildEarthAudio && Slice.WildEarthAudio->bWorldDefault);
@@ -130,10 +131,9 @@ bool FMeridianContentRulesTest::RunTest(const FString& Parameters)
 	// Coverage: a world nobody can unlock, and a world without audio.
 	{
 		FMeridianSliceFixture Slice;
+		Slice.ConvergenceInterface->UnlockWorldIds.RemoveTag(MeridianTags::World_W08_Primeval); // now no quest unlocks W08
 		FMeridianContentCatalog Catalog = Slice.MakeCatalog();
 		Catalog.AudioStates.Remove(Slice.EchoesAudio);
-		UMeridianWorldDefinition* Primeval = Slice.Keep(MeridianTest::MakeWorld(MeridianTags::World_W08_Primeval, 8, MeridianTags::Arrival_Hub_Main));
-		Catalog.Worlds.Add(Primeval); // no quest unlocks W08 yet
 		const FMeridianContentReport Report = MeridianContent::ValidateCatalog(Catalog);
 		TestTrue(TEXT("unreachable world warned"), AnyContains(Report.Warnings, TEXT("[World.W08.Primeval] no quest unlocks")));
 		TestTrue(TEXT("silent world warned"), AnyContains(Report.Warnings, TEXT("[World.W01.Echoes] has no audio state")));

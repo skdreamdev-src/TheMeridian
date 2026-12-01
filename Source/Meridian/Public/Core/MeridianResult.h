@@ -93,6 +93,13 @@ enum class EMeridianReason : uint8
 	TrainPowerShort,
 	TrainCarriageUnknown,
 	TrainCarriageInstalled,
+
+	// Dream Rules
+	/** A world system refused the ability here (it explains why; nothing was spent). */
+	AbilityRefusedHere,
+	DreamFieldAtRest,
+	DreamRuleNotHeld,
+	DreamChangeUnsafe,
 };
 
 /** Result of any Meridian system call: success flag, reason code and developer-facing detail. */

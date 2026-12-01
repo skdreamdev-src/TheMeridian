@@ -25,23 +25,25 @@ TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks,
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow,
-		TheYard, Passengers, BrokenInterchange, MovingSanctuary };
+		TheYard, Passengers, BrokenInterchange, MovingSanctuary,
+		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 {
 	FMeridianContentCatalog Catalog;
-	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue, LastTrain, Dreamwalker };
+	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue, LastTrain, Dreamwalker, Primeval };
 	Catalog.Items = { AnchorFragment, SurveyNotes, PowerCell };
 	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes,
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal,
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew,
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe,
-		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache };
-	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand };
-	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice };
-	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio })
+		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
+		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories };
+	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules };
+	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection };
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
 	}
@@ -56,6 +58,7 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew, DeepBlue,
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, LastTrain, PowerCell,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
+		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, DreamRules, Reflection, DreamwalkerAudio,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
 		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
 	Objects.Remove(nullptr);
@@ -276,6 +279,51 @@ namespace MeridianSlice
 		return Dialogue;
 	}
 
+	UMeridianDialogueDefinition* MakeReflection(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W07_Reflection"));
+		Dialogue->DialogueId = TEXT("Dialogue.W07.Reflection");
+		Dialogue->WorldId = MeridianTags::World_W07_Dreamwalker;
+		Dialogue->StartNodeId = TEXT("Greeting");
+		const TCHAR* Speaker = TEXT("Character.Reflection");
+		auto Answer = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+			Result.Text = FText::FromString(Text);
+			FMeridianDialogueConsequence Flag;
+			Flag.Type = EMeridianDialogueConsequenceType::SetChoiceFlag;
+			Flag.Key = TEXT("Choice.W07.Reflection");
+			Flag.FlagValue = Value;
+			Result.Consequences = { Flag };
+			return Result;
+		};
+		FMeridianDialogueNode Question = Line(TEXT("Question"), TEXT("Will you let me fade, now that you have the real memory?"), nullptr, Speaker);
+		Question.Choices = { Answer(TEXT("KeepReflection"), TEXT("Stay. You are part of the memory too."), TEXT("Kept"), TEXT("KeptAnswer")),
+			Answer(TEXT("ReleaseReflection"), TEXT("You can rest now."), TEXT("Released"), TEXT("ReleasedAnswer")) };
+		Dialogue->Nodes = {
+			Line(TEXT("Greeting"), TEXT("You found the original. Then you know what I am: the reflection it left behind."), TEXT("Question"), Speaker),
+			Question,
+			Line(TEXT("KeptAnswer"), TEXT("Then I will keep the door while you go on. Memories are not mistakes to be erased."), nullptr, Speaker),
+			Line(TEXT("ReleasedAnswer"), TEXT("Thank you. Remember the Cartographer kindly. I was only ever their reflection."), nullptr, Speaker)
+		};
+		return Dialogue;
+	}
+
+	UMeridianAbilityDefinition* MakeDreamRules(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_DreamRules"));
+		Def->AbilityId = MeridianTags::Ability_DreamRules;
+		Def->HomeWorldId = MeridianTags::World_W07_Dreamwalker;
+		Def->DisplayName = FText::FromString(TEXT("Dream Rules"));
+		Def->Description = FText::FromString(TEXT("Turn the local dream rule: gravity from a stable anchor, time at a time lens. Works only inside a rule field."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 0.75f;
+		Def->MaxCharges = 0;
+		Def->bRequiresTarget = false;
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W07_Dreamwalker);
+		return Def;
+	}
+
 	UMeridianAbilityDefinition* MakeTrainCommand(const FMeridianDefFactory* Factory)
 	{
 		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_TrainCommand"));
@@ -412,6 +460,8 @@ namespace MeridianSlice
 			MeridianTags::Arrival_W06_Entry, TEXT("A whistle, very far away. The gate needs the deep signal's pattern to lock onto the line."), Factory);
 		S.Dreamwalker = MakeWorldDef(MeridianTags::World_W07_Dreamwalker, 7, TEXT("Dreamwalker"), TEXT("/Game/Worlds/W07_Dreamwalker/L_W07_Dreamwalker.L_W07_Dreamwalker"),
 			MeridianTags::Arrival_W07_Entry, TEXT("Through the gate, the floor is the sky. The train has not found the line there yet."), Factory);
+		S.Primeval = MakeWorldDef(MeridianTags::World_W08_Primeval, 8, TEXT("Primeval: The Lost Kingdom"), TEXT("/Game/Worlds/W08_Primeval/L_W08_Primeval.L_W08_Primeval"),
+			MeridianTags::Arrival_W08_Entry, TEXT("Warm air and the smell of ferns through the gate. It needs the Convergence map to find a world this old."), Factory);
 
 		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
 		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
@@ -605,16 +655,53 @@ namespace MeridianSlice
 			Stage(TEXT("Search"), { Objective(TEXT("FindStationCache")), Objective(TEXT("RecoverSupplies")) }) }, Factory);
 		S.StationCache->RewardEvidenceIds = { TEXT("Evidence.W06.CacheManifest") };
 
+		// Chapter 7 — Dreamwalker (Docs/Design/W07_Dreamwalker_Data.md)
+		const FGameplayTag W07 = MeridianTags::World_W07_Dreamwalker;
+		S.FloatingSea = MakeQuestDef(TEXT("Quest.W07.FloatingSea"), W07, EMeridianQuestCategory::Main, { S.MovingSanctuary->QuestId }, {
+			Stage(TEXT("Learn"), { Objective(TEXT("EnterDreamSea")), Objective(TEXT("ReadTheRule")), Objective(TEXT("AttuneToAnchor")) }),
+			Stage(TEXT("Turn"), { Objective(TEXT("TurnGravity")), Objective(TEXT("CrossTheSky")), Objective(TEXT("StabilizeArchipelago")) }) }, Factory);
+		// The anchor pillar unlocks Dream Rules the moment the rule is taught (UnlockAbility); the quest lists it too, as its reward.
+		S.FloatingSea->RewardAbilities.AddTag(MeridianTags::Ability_DreamRules);
+
+		S.InvertedGarden = MakeQuestDef(TEXT("Quest.W07.InvertedGarden"), W07, EMeridianQuestCategory::Main, { S.FloatingSea->QuestId }, {
+			Stage(TEXT("Garden"), { Objective(TEXT("EnterGarden")), Objective(TEXT("ReadTheLens")), Objective(TEXT("CrossTheVine")),
+				Objective(TEXT("ReachInvertedGarden")), Objective(TEXT("OpenTheBloom")) }) }, Factory);
+		S.InvertedGarden->RewardEvidenceIds = { TEXT("Evidence.W07.GardenMemory") };
+
+		S.MirrorCity = MakeQuestDef(TEXT("Quest.W07.MirrorCity"), W07, EMeridianQuestCategory::Main, { S.InvertedGarden->QuestId }, {
+			Stage(TEXT("Compare"), { Objective(TEXT("EnterMirrorCity")), Objective(TEXT("StudyLowerCity")), Objective(TEXT("StudyUpperCity")) }),
+			Stage(TEXT("Claim"), { Objective(TEXT("ClaimTheOriginal")) }) }, Factory);
+		S.MirrorCity->RewardEvidenceIds = { TEXT("Evidence.W07.CartographerMemory") };
+
+		S.ConvergenceInterface = MakeQuestDef(TEXT("Quest.W07.ConvergenceInterface"), W07, EMeridianQuestCategory::Main, { S.MirrorCity->QuestId }, {
+			Stage(TEXT("Cathedral"), { Objective(TEXT("EnterCathedral")), Objective(TEXT("ReachTheVault")), Objective(TEXT("CrossTheBell")) }),
+			Stage(TEXT("Observatory"), { Objective(TEXT("ReadTheInterface")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("InstallInterface")) }) }, Factory);
+		FMeridianStateEffect Mastery;
+		Mastery.Key = TEXT("Dreamwalker_RuleMastery");
+		Mastery.Type = EMeridianStateType::Enum;
+		Mastery.EnumValue = TEXT("Mastered");
+		S.ConvergenceInterface->CompletionStateEffects = { Mastery };
+		S.ConvergenceInterface->UnlockHubRoomIds = { TEXT("Hub.NavigationGallery") };
+		S.ConvergenceInterface->RewardEvidenceIds = { TEXT("Evidence.W07.ConvergencePlan") };
+		S.ConvergenceInterface->UnlockWorldIds.AddTag(MeridianTags::World_W08_Primeval);
+
+		S.SymbolicMemories = MakeQuestDef(TEXT("Quest.W07.SymbolicMemories"), W07, EMeridianQuestCategory::Side, { S.FloatingSea->QuestId }, {
+			Stage(TEXT("Collect"), { Objective(TEXT("FindCompassMemory")), Objective(TEXT("FindMapMemory")) }) }, Factory);
+		S.SymbolicMemories->RewardEvidenceIds = { TEXT("Evidence.W07.SymbolicMemories") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
 		S.SpatialEcho = MakeSpatialEcho(Factory);
 		S.FieldEcology = MakeFieldEcology(Factory);
 		S.EchoPulse = MakeEchoPulse(Factory);
 		S.TrainCommand = MakeTrainCommand(Factory);
+		S.DreamRules = MakeDreamRules(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
 		S.MaraIntro = MakeMaraIntro(Factory);
 		S.RouteChoice = MakeRouteChoice(Factory);
-		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand })
+		S.Reflection = MakeReflection(Factory);
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand, S.DreamRules })
 		{
 			Ability->ActivateSound.Reset();
 			Ability->FailSound.Reset();
@@ -679,6 +766,12 @@ namespace MeridianSlice
 				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.35f) }, 3.0f, 2.0f, Factory);
 			S.LastTrainAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_YardBed"), TEXT("W06"))));
 			S.TrainCommand->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_TrainCommand"), TEXT("Abilities"))));
+			// Dreamwalker: an airy tonal bed under the theme. Dream Rules has no single cue: each rule's anchor plays its own.
+			S.DreamwalkerAudio = MakeAudioState(TEXT("Audio.W07.FloatingSea"), W07,
+				{ Layer(TEXT("Dream"), EMeridianAudioBus::Ambience, TEXT("SW_DreamBed"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.35f) }, 4.0f, 2.0f, Factory);
+			S.DreamwalkerAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_DreamBed"), TEXT("W07"))));
+			S.DreamRules->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

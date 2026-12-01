@@ -1,5 +1,6 @@
 #include "Game/MeridianGameplayActions.h"
 #include "Ability/MeridianAbilityComponent.h"
+#include "Core/MeridianGameplayTags.h"
 #include "Core/MeridianIds.h"
 #include "Core/MeridianProfileAccess.h"
 #include "Game/MeridianDialogueSubsystem.h"
@@ -187,6 +188,24 @@ namespace MeridianActions
 				return MeridianTrain::InstallCarriage(Profile->Train, Action.TrainId);
 			}
 			Profile->Train.PassengerStates.Add(Action.TrainId, Action.TrainValue);
+			return FMeridianResult::Ok();
+		}
+		case EMeridianActionType::UnlockAbility:
+		{
+			FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+			if (!Profile)
+			{
+				return FMeridianResult::Fail(EMeridianReason::NoActiveProfile);
+			}
+			if (!Action.AbilityId.IsValid() || !MeridianTags::GetAllAbilityIds().Contains(Action.AbilityId))
+			{
+				return FMeridianResult::Fail(EMeridianReason::AbilityUnknown, Action.AbilityId.ToString());
+			}
+			if (!Profile->Player.UnlockedAbilities.HasTagExact(Action.AbilityId))
+			{
+				Profile->Player.UnlockedAbilities.AddTag(Action.AbilityId);
+				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "AbilityLearned", "New ability learned. Use it with [Q]."), EMeridianFeedbackKind::Positive);
+			}
 			return FMeridianResult::Ok();
 		}
 		}

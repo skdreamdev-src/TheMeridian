@@ -17,6 +17,7 @@
 #include "Save/MeridianSaveTypes.h"
 #include "Dive/MeridianDiveActors.h"
 #include "Train/MeridianTrainTypes.h"
+#include "Dream/MeridianDreamActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianStealthSubsystem.h"
 
@@ -147,6 +148,17 @@ void AMeridianHUD::DrawHUD()
 	{
 		DrawLine(MeridianTrain::Describe(MeridianTrain::GetPreset(Profile->Train)).ToString(), Width - 520.0f * Scale, 40.0f + Line * 1.5f,
 			FLinearColor(1.0f, 0.75f, 0.45f), Scale);
+	}
+
+	// Dream field state (top right) while inside a rule field, so the current rule is never a guess.
+	if (const UMeridianDreamSubsystem* Dream = GetWorld()->GetSubsystem<UMeridianDreamSubsystem>(); Dream && Dream->HasFields() && Character)
+	{
+		const FName FieldId = Dream->FieldAt(Character->GetActorLocation());
+		if (const FMeridianDreamFieldState* Field = FieldId.IsNone() ? nullptr : Dream->GetField(FieldId))
+		{
+			DrawLine(FString::Printf(TEXT("Dream field: %s%s"), *MeridianDream::Describe(*Field).ToString(), Field->bStabilized ? TEXT(" (at rest)") : TEXT("")),
+				Width - 520.0f * Scale, 40.0f + Line * 1.5f, FLinearColor(0.8f, 0.7f, 1.0f), Scale);
+		}
 	}
 
 	// Feedback messages (upper centre).

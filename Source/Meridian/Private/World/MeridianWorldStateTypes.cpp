@@ -123,6 +123,14 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		const FMeridianResult TrustResult = R.Register(Trust);
 		check(TrustResult.IsOk());
 
+		FMeridianStateKeyDef Mastery;
+		Mastery.Key = TEXT("Dreamwalker_RuleMastery");
+		Mastery.Type = EMeridianStateType::Enum;
+		Mastery.EnumValues = { TEXT("Unproven"), TEXT("Mastered") };
+		Mastery.Description = TEXT("Set by the World 7 finale (7.4). Visible consequence: the Navigation Gallery opens in The Meridian and the final Convergence interaction becomes available.");
+		const FMeridianResult MasteryResult = R.Register(Mastery);
+		check(MasteryResult.IsOk());
+
 		return R;
 	}();
 	return Registry;

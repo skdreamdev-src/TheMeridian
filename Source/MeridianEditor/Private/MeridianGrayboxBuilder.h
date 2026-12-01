@@ -7,8 +7,11 @@
 #include "Game/MeridianInteractableActor.h"
 #include "Stealth/MeridianStealthTypes.h"
 #include "Ecology/MeridianEcologyTypes.h"
+#include "Dream/MeridianDreamTypes.h"
 
 class AMeridianArrivalPoint;
+class AMeridianDreamField;
+class AMeridianDreamMatter;
 class AMeridianHazardVolume;
 class AMeridianRoomStateActor;
 class AMeridianWildlife;
@@ -80,6 +83,12 @@ public:
 
 	AMeridianObjectiveVolume* Volume(const FString& Label, const FVector& Center, const FVector& Extent, TArray<FMeridianGameplayAction> Actions);
 
+	/** A Dream Rules field (no collision) holding gravity and/or time. */
+	AMeridianDreamField* DreamField(const FString& Label, FName FieldId, const FVector& Center, const FVector& Extent, bool bGravity, bool bTime);
+
+	/** Loose dream matter of field FieldId, placed by Rule (its resting state is applied at begin play). */
+	AMeridianDreamMatter* DreamMatter(const FString& Label, FName FieldId, const FString& DisplayName, const FMeridianDreamMatterRule& Rule);
+
 	AMeridianArrivalPoint* Arrival(const FVector& Location, float Yaw, FGameplayTag ArrivalId);
 
 	/** Saves the map package; returns false on failure. The world is destroyed afterwards. */
@@ -113,4 +122,6 @@ namespace MeridianGraybox
 	FMeridianGameplayAction MovePlayer(const FVector& Location, float Yaw);
 	FMeridianGameplayAction InstallCarriage(const TCHAR* CarriageId);
 	FMeridianGameplayAction SetPassenger(const TCHAR* PassengerId, const TCHAR* State);
+	FMeridianGameplayAction UnlockAbility(FGameplayTag AbilityId);
+	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value);
 }

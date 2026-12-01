@@ -120,7 +120,11 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	const FMeridianStateKeyDef* Trust = FMeridianWorldStateRegistry::Project().Find(TEXT("Train_Crew_Trust"));
 	TestTrue(TEXT("Train_Crew_Trust registered as an int 0-10 starting at 3 (chapter 6)"),
 		Trust && Trust->Type == EMeridianStateType::Int && Trust->MinInt == 0 && Trust->MaxInt == 10 && Trust->DefaultInt == 3);
-	TestEqual(TEXT("project registry key count (chapters 1-6)"), FMeridianWorldStateRegistry::Project().Num(), 6);
+	const FMeridianStateKeyDef* Mastery = FMeridianWorldStateRegistry::Project().Find(TEXT("Dreamwalker_RuleMastery"));
+	TestTrue(TEXT("Dreamwalker_RuleMastery registered as an enum starting Unproven (chapter 7)"),
+		Mastery && Mastery->Type == EMeridianStateType::Enum && Mastery->EnumValues.Num() == 2 && Mastery->EnumValues[0] == FName(TEXT("Unproven"))
+		&& Mastery->EnumValues[1] == FName(TEXT("Mastered")));
+	TestEqual(TEXT("project registry key count (chapters 1-7)"), FMeridianWorldStateRegistry::Project().Num(), 7);
 	return true;
 }
 

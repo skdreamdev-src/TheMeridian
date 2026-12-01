@@ -268,6 +268,19 @@ FMeridianResult AMeridianCharacter::UseWorldAbility()
 			return Ready;
 		}
 	}
+	if (UMeridianAbilityEventSubsystem* Events = GetWorld()->GetSubsystem<UMeridianAbilityEventSubsystem>())
+	{
+		FText Refusal;
+		if (!Events->CanUse(Ability->AbilityId, this, Target, Refusal))
+		{
+			// A world system explains why the ability cannot work here (Dream Rules outside a rule field); not spent.
+			if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
+			{
+				Feedback->PushMessage(Refusal, EMeridianFeedbackKind::Refusal);
+			}
+			return FMeridianResult::Fail(EMeridianReason::AbilityRefusedHere, Refusal.ToString());
+		}
+	}
 	const FMeridianResult Result = Abilities->TryActivateAbility(Ability->AbilityId, Target);
 	if (Result.IsOk())
 	{

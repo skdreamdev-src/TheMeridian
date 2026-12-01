@@ -5,6 +5,8 @@
 #include "Game/MeridianInteractableActor.h"
 #include "Dive/MeridianDiveActors.h"
 #include "Train/MeridianTrainActors.h"
+#include "Dream/MeridianDreamActors.h"
+#include "Game/MeridianObjectiveVolume.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
@@ -62,7 +64,19 @@ namespace
 		B.Interactable(TEXT("TrainGate"), FVector(1800, 1100, 200), FVector(60, 400, 400), TEXT("Activate"), TEXT("Last Train Gate"),
 			{ StartQuest(S.TheYard), Travel(MeridianTags::World_W06_LastTrain) });
 		B.Interactable(TEXT("DreamwalkerGate"), FVector(-1200, -1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Dreamwalker Gate"),
-			{ Travel(MeridianTags::World_W07_Dreamwalker) });
+			{ StartQuest(S.FloatingSea), Travel(MeridianTags::World_W07_Dreamwalker) });
+		B.Interactable(TEXT("PrimevalGate"), FVector(1200, -1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Primeval Gate"),
+			{ Travel(MeridianTags::World_W08_Primeval) });
+
+		// Chapter 7 finale in the hub: the Convergence map wakes the navigation table; the Navigation Gallery opens.
+		AMeridianInteractableActor* Socket = B.Interactable(TEXT("InterfaceSocket"), FVector(500, 300, 60), FVector(120, 120, 120), TEXT("Install"),
+			TEXT("Interface socket"), { Objective(S.ConvergenceInterface, TEXT("InstallInterface")), Save() });
+		Socket->Conditions = { ObjectiveDone(S.ConvergenceInterface, TEXT("ReturnThroughGate")) };
+		Socket->ConditionFailedMessage = FText::FromString(TEXT("A socket beside the navigation table, shaped for a map of more than one world."));
+		AMeridianInteractableActor* Gallery = B.Interactable(TEXT("NavigationGalleryDoor"), FVector(1950, -1000, 200), FVector(60, 400, 400), TEXT("Open"),
+			TEXT("Navigation gallery"), { Message(TEXT("The navigation gallery opens. Eight worlds turn slowly above the map table, and a ninth line runs through them all.")) });
+		Gallery->Conditions = { QuestDone(S.ConvergenceInterface) };
+		Gallery->ConditionFailedMessage = FText::FromString(TEXT("The navigation gallery is dark. Its map has nothing to show yet."));
 
 		// Chapter 6 finale in the hub: the train docks at a new rail platform.
 		AMeridianInteractableActor* Platform = B.Interactable(TEXT("RailPlatformConsole"), FVector(-900, 1150, 60), FVector(120, 120, 120), TEXT("Dock"),
@@ -792,6 +806,228 @@ namespace
 		return B.Save();
 	}
 
+	/** Chapter 7: four rule-field regions joined by light bridges (Docs/Design/W07_Dreamwalker_Data.md). */
+	bool BuildDreamwalker(const FMeridianSliceContent& S)
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Worlds/W07_Dreamwalker/L_W07_Dreamwalker"), -2000.0f);
+		B.Lighting();
+		const TSoftObjectPtr<USoundBase> GravityCue(FSoftObjectPath(TEXT("/Game/Core/Audio/W07/SW_DreamGravity.SW_DreamGravity")));
+		const TSoftObjectPtr<USoundBase> TimeCue(FSoftObjectPath(TEXT("/Game/Core/Audio/W07/SW_DreamTime.SW_DreamTime")));
+		const FName Archipelago(TEXT("Field.Archipelago"));
+		const FName Garden(TEXT("Field.Garden"));
+		const FName Mirror(TEXT("Field.Mirror"));
+		const FName Cathedral(TEXT("Field.Cathedral"));
+		const FVector Arrival(0, 0, 110);
+		const FVector GardenStart(5500, 0, 110);
+		const FVector MirrorStart(11800, 0, 110);
+		const FVector CathedralStart(16600, 0, 110);
+
+		auto GravityAnchor = [&B, &GravityCue](const TCHAR* Label, FName Field, const FVector& Center, const FVector& Twin, const TCHAR* Preview,
+			const TCHAR* TurnText)
+		{
+			AMeridianDreamAnchor* Anchor = B.InteractableOf<AMeridianDreamAnchor>(Label, Center, FVector(200, 200, 10), TEXT("Study"), TEXT("Stable anchor"),
+				{ Message(Preview) });
+			Anchor->FieldId = Field;
+			Anchor->Rule = EMeridianDreamRule::Gravity;
+			Anchor->TwinLocation = Twin;
+			Anchor->TurnMessage = FText::FromString(TurnText);
+			Anchor->TurnSound = GravityCue;
+			return Anchor;
+		};
+		auto TimeLens = [&B, &TimeCue](const TCHAR* Label, FName Field, const FVector& Center, const TCHAR* Preview, TArray<FMeridianGameplayAction> Extra = {})
+		{
+			Extra.Add(Message(Preview));
+			AMeridianDreamAnchor* Lens = B.InteractableOf<AMeridianDreamAnchor>(Label, Center, FVector(160, 160, 10), TEXT("Look through"), TEXT("Time lens"),
+				MoveTemp(Extra));
+			Lens->FieldId = Field;
+			Lens->Rule = EMeridianDreamRule::Time;
+			Lens->TurnMessage = FText::FromString(TEXT("The lens turns."));
+			Lens->TurnSound = TimeCue;
+			return Lens;
+		};
+		auto ResetStone = [&B](const TCHAR* Label, FName Field, const FVector& Center, const FVector& Return)
+		{
+			AMeridianDreamResetStone* Stone = B.InteractableOf<AMeridianDreamResetStone>(Label, Center, FVector(80, 80, 120), TEXT("Settle"), TEXT("Reset stone"));
+			Stone->FieldId = Field;
+			Stone->ReturnLocation = Return;
+		};
+		auto LightBridge = [&B](const TCHAR* Label, const FVector& Center, const TCHAR* Name, const FVector& Where, FMeridianDialogueCondition Condition,
+			TArray<FMeridianGameplayAction> Before = {})
+		{
+			Before.Add(MovePlayer(Where, 0.0f));
+			AMeridianInteractableActor* Bridge = B.Interactable(Label, Center, FVector(60, 60, 160), TEXT("Cross"), Name, MoveTemp(Before));
+			Bridge->Conditions = { Condition };
+			Bridge->ConditionFailedMessage = FText::FromString(TEXT("The light bridge has not formed yet."));
+		};
+		auto Matter = [](const FVector& Down, const FVector& Up, const FVector& Extent, bool bGravity, bool bPresent, bool bPast)
+		{
+			FMeridianDreamMatterRule Rule;
+			Rule.bFollowsGravity = bGravity;
+			Rule.DownLocation = Down;
+			Rule.UpLocation = Up;
+			Rule.Extent = Extent;
+			Rule.bExistsInPresent = bPresent;
+			Rule.bExistsInPast = bPast;
+			return Rule;
+		};
+
+		// --- Arrival island (outside every field): return gate, reset stone, waystones for a loaded save.
+		B.Box(TEXT("Arch_Arrival"), FVector(700, 0, -25), FVector(2200, 2000, 50));
+		B.Arrival(Arrival, 0.0f, MeridianTags::Arrival_W07_Entry);
+		B.Volume(TEXT("W07_ArrivalStart"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ StartQuest(S.FloatingSea), Message(TEXT("Dreamwalker. Islands hang in a sea of cloud, and down is not always down.")) });
+		AMeridianObjectiveVolume* SignalLine = B.Volume(TEXT("W07_ArrivalSignal"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("Mara's line held: far off, the train's whistle carries over the cloud sea.")) });
+		SignalLine->Conditions = { ChoiceIs(TEXT("Choice.W06.NextRoute"), TEXT("Signal")) };
+		AMeridianObjectiveVolume* TracksLine = B.Volume(TEXT("W07_ArrivalTracks"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("The train ran south after the deep-time tracks. Here there is only wind over the cloud sea.")) });
+		TracksLine->Conditions = { ChoiceIs(TEXT("Choice.W06.NextRoute"), TEXT("Tracks")) };
+		B.Interactable(TEXT("W07ReturnGate"), FVector(-350, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.ConvergenceInterface, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		ResetStone(TEXT("ArchResetStone"), Archipelago, FVector(-100, -600, 60), Arrival);
+		auto Waystone = [&B](const TCHAR* Label, float Y, const TCHAR* Name, const FVector& Where, UMeridianQuestDefinition* After)
+		{
+			AMeridianInteractableActor* Stone = B.Interactable(Label, FVector(-150, Y, 80), FVector(60, 60, 160), TEXT("Travel"), Name, { MovePlayer(Where, 0.0f) });
+			Stone->Conditions = { QuestDone(After) };
+			Stone->ConditionFailedMessage = FText::FromString(TEXT("The waystone is dark. Its light bridge has not formed yet."));
+		};
+		Waystone(TEXT("WaystoneGarden"), 450.0f, TEXT("Waystone: the Inverted Garden"), GardenStart, S.FloatingSea);
+		Waystone(TEXT("WaystoneMirror"), 650.0f, TEXT("Waystone: the Mirror City"), MirrorStart, S.InvertedGarden);
+		Waystone(TEXT("WaystoneCathedral"), 850.0f, TEXT("Waystone: the Cloud Cathedral"), CathedralStart, S.MirrorCity);
+
+		// --- Floating Archipelago (7.1): one gravity rule, one anchor pair, one bridge, one reset path.
+		B.DreamField(TEXT("Field_Archipelago"), Archipelago, FVector(1800, 0, 600), FVector(1600, 1700, 1300), true, false);
+		B.Volume(TEXT("EnterDreamSea"), FVector(450, 0, 100), FVector(150, 600, 200), { Objective(S.FloatingSea, TEXT("EnterDreamSea"), false) });
+		B.Interactable(TEXT("ArchRuleTablet"), FVector(700, 600, 90), FVector(120, 30, 160), TEXT("Read"), TEXT("Rule tablet"),
+			{ Objective(S.FloatingSea, TEXT("ReadTheRule")),
+			  Message(TEXT("'Within the field, down is wherever the gold anchors say. Stand in a ring and use Dream Rules: you fall to its twin, and loose dream matter falls with you.'")) });
+		AMeridianInteractableActor* Pillar = B.Interactable(TEXT("AnchorPillar"), FVector(300, -500, 90), FVector(80, 80, 180), TEXT("Attune"), TEXT("Anchor pillar"),
+			{ Objective(S.FloatingSea, TEXT("AttuneToAnchor")), UnlockAbility(MeridianTags::Ability_DreamRules),
+			  Message(TEXT("The pillar hums in your hands. Dream Rules [Q] turns the rule of the anchor you stand on.")) });
+		Pillar->Conditions = { ObjectiveDone(S.FloatingSea, TEXT("ReadTheRule")) };
+		Pillar->ConditionFailedMessage = FText::FromString(TEXT("The pillar is silent. Read the rule tablet first."));
+		GravityAnchor(TEXT("ArchAnchorLow"), Archipelago, FVector(1400, 0, 5), FVector(1400, 0, 1310),
+			TEXT("A gold ring, humming. Turn gravity here and you fall upward onto the island overhead; loose matter falls with you."),
+			TEXT("You fall upward and land on the island overhead."));
+		B.Box(TEXT("Arch_UpperLanding"), FVector(1400, 0, 1175), FVector(800, 800, 50));
+		GravityAnchor(TEXT("ArchAnchorHigh"), Archipelago, FVector(1400, 0, 1205), FVector(1400, 0, 110),
+			TEXT("The twin ring. Turn gravity here to fall back to the island below."), TEXT("You drop back to the island below."));
+		B.Volume(TEXT("TurnGravity"), FVector(1400, 0, 1300), FVector(380, 380, 150), { Objective(S.FloatingSea, TEXT("TurnGravity"), false) });
+		B.Box(TEXT("Arch_AnchorIsland"), FVector(2800, 0, 1175), FVector(800, 800, 50));
+		B.DreamMatter(TEXT("ArchFallenBridge"), Archipelago, TEXT("The fallen bridge"),
+			Matter(FVector(700, -750, 20), FVector(2100, 0, 1180), FVector(350, 150, 20), true, true, true));
+		B.Volume(TEXT("CrossTheSky"), FVector(2700, 0, 1300), FVector(250, 380, 150), { Objective(S.FloatingSea, TEXT("CrossTheSky"), false) });
+		AMeridianDreamRuleStone* ArchStone = B.InteractableOf<AMeridianDreamRuleStone>(TEXT("ArchRuleStone"), FVector(3000, 0, 1260), FVector(80, 80, 120),
+			TEXT("Restore"), TEXT("Rule stone"), { Objective(S.FloatingSea, TEXT("StabilizeArchipelago")), StartQuest(S.InvertedGarden),
+				Message(TEXT("The archipelago's rule settles. Far off, a garden hangs upside down.")) });
+		ArchStone->FieldId = Archipelago;
+		ArchStone->bRequireGravity = true;
+		ArchStone->RequiredGravity = EMeridianDreamGravity::Up;
+		ArchStone->UnsettledMessage = FText::FromString(TEXT("The stone remembers the bridge in the sky. Turn gravity so it falls back up."));
+		LightBridge(TEXT("PathToGarden"), FVector(3100, 300, 1290), TEXT("Light bridge: the Inverted Garden"), GardenStart,
+			ObjectiveDone(S.FloatingSea, TEXT("StabilizeArchipelago")));
+		B.Interactable(TEXT("ArchDescend"), FVector(3100, -300, 1290), FVector(60, 60, 160), TEXT("Descend"), TEXT("Light stair: the arrival island"),
+			{ MovePlayer(Arrival, 0.0f) });
+
+		// --- The Inverted Garden (7.2): the time lens alone, then time and gravity together.
+		B.DreamField(TEXT("Field_Garden"), Garden, FVector(7700, 0, 600), FVector(2500, 1300, 1300), true, true);
+		B.Box(TEXT("Garden_Terrace"), FVector(6000, 0, -25), FVector(1600, 1600, 50));
+		B.Volume(TEXT("EnterGarden"), FVector(5600, 0, 100), FVector(200, 500, 200), { Objective(S.InvertedGarden, TEXT("EnterGarden"), false) });
+		TimeLens(TEXT("GardenLensTerrace"), Garden, FVector(6300, 400, 5),
+			TEXT("A time lens: through it the garden is young. Use Dream Rules here to show the past; the vine across the gap was alive then."),
+			{ Objective(S.InvertedGarden, TEXT("ReadTheLens"), false) });
+		B.DreamMatter(TEXT("GardenVine"), Garden, TEXT("The living vine"),
+			Matter(FVector(7100, 0, -20), FVector(7100, 0, -20), FVector(350, 150, 20), false, false, true));
+		B.Box(TEXT("Garden_Orchard"), FVector(8000, 0, -25), FVector(1200, 1200, 50));
+		B.Volume(TEXT("CrossTheVine"), FVector(7700, 0, 100), FVector(200, 400, 200), { Objective(S.InvertedGarden, TEXT("CrossTheVine"), false) });
+		TimeLens(TEXT("GardenLensOrchard"), Garden, FVector(7800, -400, 5), TEXT("A second lens, on this side of the gap."));
+		GravityAnchor(TEXT("GardenAnchorLow"), Garden, FVector(8250, 250, 5), FVector(8250, 250, 1310),
+			TEXT("A gold ring under the hanging garden. Whatever lies loose here falls up with you."), TEXT("You fall upward into the inverted garden."));
+		B.DreamMatter(TEXT("GardenTree"), Garden, TEXT("The fallen tree"),
+			Matter(FVector(8050, -50, 20), FVector(8900, 250, 1180), FVector(350, 150, 20), true, true, false));
+		B.Box(TEXT("Garden_Inverted"), FVector(8250, 250, 1175), FVector(700, 700, 50));
+		GravityAnchor(TEXT("GardenAnchorHigh"), Garden, FVector(8250, 250, 1205), FVector(8250, 250, 110),
+			TEXT("The twin ring. Turn gravity here to drop back to the orchard."), TEXT("You drop back to the orchard."));
+		B.Volume(TEXT("ReachInvertedGarden"), FVector(8250, 250, 1300), FVector(330, 330, 150), { Objective(S.InvertedGarden, TEXT("ReachInvertedGarden"), false) });
+		B.Box(TEXT("Garden_Bloom"), FVector(9600, 250, 1175), FVector(800, 800, 50));
+		AMeridianDreamRuleStone* Bloom = B.InteractableOf<AMeridianDreamRuleStone>(TEXT("MemoryBloom"), FVector(9700, 250, 1260), FVector(100, 100, 120),
+			TEXT("Open"), TEXT("Memory bloom"), { Objective(S.InvertedGarden, TEXT("OpenTheBloom")), StartQuest(S.MirrorCity),
+				Message(TEXT("The bloom opens on a memory: a child planting a tree that would one day hang upside down.")) });
+		Bloom->FieldId = Garden;
+		Bloom->bRequireGravity = true;
+		Bloom->RequiredGravity = EMeridianDreamGravity::Up;
+		Bloom->bRequireTime = true;
+		Bloom->RequiredTime = EMeridianDreamTime::Present;
+		Bloom->UnsettledMessage = FText::FromString(TEXT("The bloom stays shut. It wants the garden as it is now, with its tree fallen into the sky."));
+		LightBridge(TEXT("PathToMirror"), FVector(9900, 550, 1290), TEXT("Light bridge: the Mirror City"), MirrorStart,
+			ObjectiveDone(S.InvertedGarden, TEXT("OpenTheBloom")));
+		ResetStone(TEXT("GardenResetStone"), Garden, FVector(5400, -500, 60), GardenStart);
+		B.Interactable(TEXT("CompassMemory"), FVector(8400, -450, 40), FVector(40, 40, 40), TEXT("Take"), TEXT("Symbolic memory"),
+			{ StartQuest(S.SymbolicMemories), Objective(S.SymbolicMemories, TEXT("FindCompassMemory"), false),
+			  Message(TEXT("A child's compass that points at whoever holds it.")) });
+
+		// --- The Mirror City (7.3): the city and its upside-down twin. The original matches what you carried here.
+		B.DreamField(TEXT("Field_Mirror"), Mirror, FVector(12900, 0, 600), FVector(1300, 1300, 1300), true, false);
+		B.Box(TEXT("Mirror_Lower"), FVector(12800, 0, -25), FVector(2400, 2000, 50));
+		B.Volume(TEXT("EnterMirrorCity"), FVector(11900, 0, 100), FVector(200, 500, 200), { Objective(S.MirrorCity, TEXT("EnterMirrorCity"), false) });
+		B.Interactable(TEXT("MirrorStudyLower"), FVector(12600, 600, 90), FVector(200, 40, 160), TEXT("Study"), TEXT("The Cartographer's study"),
+			{ Objective(S.MirrorCity, TEXT("StudyLowerCity"), false),
+			  Message(TEXT("The Cartographer's study. The route plate reads 3-7, right to left, and the compass rose names west as north.")) });
+		B.Interactable(TEXT("MirrorDoorLower"), FVector(13400, 0, 100), FVector(40, 200, 200), TEXT("Claim"), TEXT("Study door"),
+			{ Message(TEXT("The door is cold glass. Everything here is reversed: the plate reads backwards to the route you carried from the Last Signal. This city is the reflection.")) });
+		GravityAnchor(TEXT("MirrorAnchorLow"), Mirror, FVector(13000, -500, 5), FVector(13000, -500, 1310),
+			TEXT("A gold ring. Above, the same city hangs upside down."), TEXT("You fall upward into the hanging city."));
+		B.Box(TEXT("Mirror_Upper"), FVector(12800, 0, 1175), FVector(2000, 1600, 50));
+		GravityAnchor(TEXT("MirrorAnchorHigh"), Mirror, FVector(13000, -500, 1205), FVector(13000, -500, 110),
+			TEXT("The twin ring. Turn gravity here to drop back to the lower city."), TEXT("You drop back to the lower city."));
+		B.Interactable(TEXT("MirrorStudyUpper"), FVector(12600, 600, 1290), FVector(200, 40, 160), TEXT("Study"), TEXT("The Cartographer's study"),
+			{ Objective(S.MirrorCity, TEXT("StudyUpperCity"), false),
+			  Message(TEXT("The same study, hanging upside down. Here the route plate reads 7-3, as the Last Signal route did, and the compass points true. A reflection reverses; a memory does not.")) });
+		AMeridianInteractableActor* Claim = B.Interactable(TEXT("MirrorDoorUpper"), FVector(13400, 0, 1300), FVector(40, 200, 200), TEXT("Claim"), TEXT("Study door"),
+			{ Objective(S.MirrorCity, TEXT("ClaimTheOriginal")), Dialogue(S.Reflection) });
+		Claim->Conditions = { ObjectiveDone(S.MirrorCity, TEXT("StudyLowerCity")), ObjectiveDone(S.MirrorCity, TEXT("StudyUpperCity")),
+			HasEvidence(TEXT("Evidence.W02.TrainRoute")) };
+		Claim->ConditionFailedMessage = FText::FromString(TEXT("Compare both studies first. The original is the one that matches what you carried here."));
+		LightBridge(TEXT("PathToCathedral"), FVector(13600, 600, 1290), TEXT("Light bridge: the Cloud Cathedral"), CathedralStart, QuestDone(S.MirrorCity),
+			{ StartQuest(S.ConvergenceInterface) });
+		ResetStone(TEXT("MirrorResetStone"), Mirror, FVector(11700, -600, 60), MirrorStart);
+
+		// --- The Cloud Cathedral and the Fractured Observatory (7.4): both rules together, then the Convergence interface.
+		B.DreamField(TEXT("Field_Cathedral"), Cathedral, FVector(18200, 0, 600), FVector(2000, 1300, 1300), true, true);
+		B.Box(TEXT("Cathedral_Nave"), FVector(17600, 0, -25), FVector(2400, 2000, 50));
+		B.Volume(TEXT("EnterCathedral"), FVector(16700, 0, 100), FVector(200, 500, 200), { Objective(S.ConvergenceInterface, TEXT("EnterCathedral"), false) });
+		TimeLens(TEXT("CathedralLensNave"), Cathedral, FVector(17000, 500, 5),
+			TEXT("A time lens. Through it the scaffold still stands, before it fell across the anchor, and the great bell is not yet cast."));
+		B.Interactable(TEXT("CathedralPlaque"), FVector(18000, -500, 90), FVector(100, 30, 120), TEXT("Read"), TEXT("Plaque"),
+			{ Message(TEXT("A gold ring lies buried under the fallen scaffold. Before the scaffold fell, the ring was clear.")) });
+		GravityAnchor(TEXT("CathedralAnchorLow"), Cathedral, FVector(18000, 0, 5), FVector(18000, 0, 1310),
+			TEXT("A gold ring. Turn gravity here to fall up into the vault."), TEXT("You fall upward into the vault."));
+		B.DreamMatter(TEXT("CathedralScaffold"), Cathedral, TEXT("The fallen scaffold"),
+			Matter(FVector(18000, 0, 60), FVector(18000, 0, 60), FVector(200, 200, 60), false, true, false));
+		B.DreamMatter(TEXT("CathedralScaffoldStanding"), Cathedral, TEXT("The standing scaffold"),
+			Matter(FVector(18000, 900, 300), FVector(18000, 900, 300), FVector(150, 50, 300), false, false, true));
+		B.DreamMatter(TEXT("CathedralBell"), Cathedral, TEXT("The great bell's beam"),
+			Matter(FVector(17200, -600, 20), FVector(18850, 0, 1180), FVector(450, 150, 20), true, true, false));
+		B.Box(TEXT("Cathedral_Vault"), FVector(18000, 0, 1175), FVector(900, 900, 50));
+		GravityAnchor(TEXT("CathedralAnchorHigh"), Cathedral, FVector(18000, 0, 1205), FVector(18000, 0, 110),
+			TEXT("The twin ring. Below, the anchor it answers to."), TEXT("You drop back into the nave."));
+		TimeLens(TEXT("CathedralLensVault"), Cathedral, FVector(18200, 300, 1205), TEXT("A lens in the vault. In the present, the great bell hangs across the gap."));
+		B.Volume(TEXT("ReachTheVault"), FVector(18000, 0, 1300), FVector(430, 430, 150), { Objective(S.ConvergenceInterface, TEXT("ReachTheVault"), false) });
+		B.Box(TEXT("Observatory_Floor"), FVector(19700, 0, 1175), FVector(1000, 1000, 50));
+		B.Volume(TEXT("CrossTheBell"), FVector(19500, 0, 1300), FVector(250, 450, 150), { Objective(S.ConvergenceInterface, TEXT("CrossTheBell"), false) });
+		B.Interactable(TEXT("ConvergenceInterface"), FVector(19950, 0, 1300), FVector(100, 300, 200), TEXT("Read"), TEXT("Convergence interface"),
+			{ Objective(S.ConvergenceInterface, TEXT("ReadTheInterface")),
+			  Message(TEXT("The interface maps eight worlds held apart by eight Anchors. Every fracture runs back to one event, the Convergence Attempt, which tried to pull the worlds into one. Beneath it, fainter, is an older crack the interface cannot date.")) });
+		B.Interactable(TEXT("ObservatoryGate"), FVector(19700, -700, 1400), FVector(400, 60, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.ConvergenceInterface, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		ResetStone(TEXT("CathedralResetStone"), Cathedral, FVector(16500, -700, 60), CathedralStart);
+		B.Interactable(TEXT("MapMemory"), FVector(16800, 800, 40), FVector(40, 40, 40), TEXT("Take"), TEXT("Symbolic memory"),
+			{ StartQuest(S.SymbolicMemories), Objective(S.SymbolicMemories, TEXT("FindMapMemory"), false),
+			  Message(TEXT("A folded map of a coastline that does not exist, in a child's hand.")) });
+
+		return B.Save();
+	}
+
 	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
 	bool BuildMainMenu()
 	{
@@ -820,6 +1056,7 @@ namespace MeridianSliceMaps
 		const bool bWildEarth = BuildWildEarth(Slice);
 		const bool bDeepBlue = BuildDeepBlue(Slice);
 		const bool bLastTrain = BuildLastTrain(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain;
+		const bool bDreamwalker = BuildDreamwalker(Slice);
+		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain && bDreamwalker;
 	}
 }

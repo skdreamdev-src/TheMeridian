@@ -17,6 +17,7 @@
 #include "Misc/PackageName.h"
 #include "Quest/MeridianQuestDefinition.h"
 #include "Dive/MeridianDiveActors.h"
+#include "Dream/MeridianDreamActors.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
@@ -233,6 +234,29 @@ AMeridianObjectiveVolume* FMeridianGrayboxBuilder::Volume(const FString& Name, c
 	return Actor;
 }
 
+AMeridianDreamField* FMeridianGrayboxBuilder::DreamField(const FString& Name, FName FieldId, const FVector& Center, const FVector& Extent,
+	bool bGravity, bool bTime)
+{
+	AMeridianDreamField* Actor = World->SpawnActor<AMeridianDreamField>(AMeridianDreamField::StaticClass(), FTransform(Center));
+	Actor->Bounds->SetBoxExtent(Extent);
+	Actor->FieldId = FieldId;
+	Actor->Rules.bHoldsGravity = bGravity;
+	Actor->Rules.bHoldsTime = bTime;
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianDreamMatter* FMeridianGrayboxBuilder::DreamMatter(const FString& Name, FName FieldId, const FString& DisplayName, const FMeridianDreamMatterRule& Rule)
+{
+	AMeridianDreamMatter* Actor = World->SpawnActor<AMeridianDreamMatter>(AMeridianDreamMatter::StaticClass(),
+		FTransform(FRotator::ZeroRotator, Rule.DownLocation, Rule.Extent / 50.0f));
+	Actor->FieldId = FieldId;
+	Actor->DisplayName = FText::FromString(DisplayName);
+	Actor->Rule = Rule;
+	Label(Actor, Name);
+	return Actor;
+}
+
 AMeridianArrivalPoint* FMeridianGrayboxBuilder::Arrival(const FVector& Location, float Yaw, FGameplayTag ArrivalId)
 {
 	AMeridianArrivalPoint* Actor = World->SpawnActor<AMeridianArrivalPoint>(AMeridianArrivalPoint::StaticClass(), FTransform(FRotator(0, Yaw, 0), Location));
@@ -376,6 +400,23 @@ namespace MeridianGraybox
 		Action.Type = EMeridianActionType::GrantEvidence;
 		Action.EvidenceId = EvidenceId;
 		return Action;
+	}
+
+	FMeridianGameplayAction UnlockAbility(FGameplayTag AbilityId)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::UnlockAbility;
+		Action.AbilityId = AbilityId;
+		return Action;
+	}
+
+	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::ChoiceFlagEquals;
+		Condition.Key = Key;
+		Condition.FlagValue = Value;
+		return Condition;
 	}
 
 	FMeridianDialogueCondition WorldStateTrue(const TCHAR* Key)

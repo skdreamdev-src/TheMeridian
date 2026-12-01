@@ -2,6 +2,8 @@
 #include "Ability/MeridianAbilityComponent.h"
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Dive/MeridianDiveActors.h"
+#include "Dream/MeridianDreamActors.h"
+#include "Components/CapsuleComponent.h"
 #include "Train/MeridianTrainTypes.h"
 #include "Ecology/MeridianEcologyTypes.h"
 #include "Ecology/MeridianWildlifeActors.h"
@@ -1424,9 +1426,290 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W07_Dreamwalker)
 			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.RouteLedger"))); }));
 	Steps.Add(Act(TEXT("Rail platform opens"), TEXT("RailPlatformDoor"), Interact, [this]() { return SawMessage(TEXT("rail platform opens")); }));
+
+	// --- Chapter 7: Dreamwalker ---
+	auto Dream = [this]() { return GetGameWorld() ? GetGameWorld()->GetSubsystem<UMeridianDreamSubsystem>() : nullptr; };
+	auto FieldIs = [Dream](const TCHAR* FieldId, EMeridianDreamGravity Gravity, EMeridianDreamTime Time)
+	{
+		const UMeridianDreamSubsystem* Subsystem = Dream();
+		const FMeridianDreamFieldState* Field = Subsystem ? Subsystem->GetField(FieldId) : nullptr;
+		return Field && Field->Gravity == Gravity && Field->Time == Time;
+	};
+	auto FieldAtRest = [Dream](const TCHAR* FieldId)
+	{
+		const FMeridianDreamFieldState* Field = Dream() ? Dream()->GetField(FieldId) : nullptr;
+		return Field && Field->bStabilized;
+	};
+	auto MatterSolid = [this](const TCHAR* Tag) { const AActor* Piece = FindTagged(Tag); return Piece && !Piece->IsHidden() && Piece->GetActorEnableCollision(); };
+	auto MatterAt = [this](const TCHAR* Tag, const FVector& Where) { const AActor* Piece = FindTagged(Tag); return Piece && Piece->GetActorLocation().Equals(Where, 1.0f); };
+	auto PlayerAbove = [this](float Z) { return GetPlayer() && GetPlayer()->GetActorLocation().Z > Z; };
+	auto QuestActive = [this](const TCHAR* QuestId) { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(QuestId) == EMeridianQuestState::Active; };
+	// Stands on an anchor or lens (on top of it, not beside it), waits for the cooldown, then presses Dream Rules [Q].
+	auto TurnAt = [this](const FString& Name, const TCHAR* Tag, TFunction<bool(const FString&)> Check)
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<double> PhaseStart = MakeShared<double>(0.0);
+		TSharedRef<FString> Result = MakeShared<FString>();
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [this, Tag, Check, Phase, PhaseStart, Result](double Elapsed, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			const AActor* Anchor = FindTagged(Tag);
+			if (!Player || !Anchor)
+			{
+				Note = FString::Printf(TEXT("missing %s"), Tag);
+				return EStepStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				const FVector Centre = Anchor->GetActorLocation();
+				const float Top = Anchor->GetComponentsBoundingBox().Max.Z;
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(Centre.X, Centre.Y, Top + Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0f), false, nullptr,
+					ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				*PhaseStart = Elapsed;
+				return EStepStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				if (Elapsed - *PhaseStart < AutoplaySettleSeconds || Player->Abilities->GetCooldownRemaining(MeridianTags::Ability_DreamRules) > 0.0f)
+				{
+					return EStepStatus::Running;
+				}
+				*Result = Player->UseWorldAbility().ToString();
+				*Phase = 2;
+			}
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("%s at (%.0f, %.0f, %.0f)"), **Result, Where.X, Where.Y, Where.Z);
+			return Check(*Result) ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
+	// Walks the real character (movement input, real collision) through Waypoints; fails at once if it drops below MinZ.
+	auto WalkTo = [this](const FString& Name, TArray<FVector> Waypoints, float MinZ, TFunction<bool()> Check)
+	{
+		TSharedRef<int32> Next = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = Name;
+		Step.TimeoutSeconds = 30.0f;
+		Step.Run = [this, Waypoints, MinZ, Check, Next](double, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStepStatus::Running;
+			}
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("at (%.0f, %.0f, %.0f), waypoint %d of %d"), Where.X, Where.Y, Where.Z, *Next, Waypoints.Num());
+			if (Where.Z < MinZ)
+			{
+				Note += TEXT(" - fell");
+				return EStepStatus::Failed;
+			}
+			if (*Next < Waypoints.Num())
+			{
+				const FVector Target = Waypoints[*Next];
+				if (FVector::Dist2D(Where, Target) < 50.0f)
+				{
+					++*Next;
+					return EStepStatus::Running;
+				}
+				Player->AddMovementInput((Target - Where).GetSafeNormal2D(), 1.0f);
+				return EStepStatus::Running;
+			}
+			Player->GetCharacterMovement()->StopMovementImmediately();
+			return Check() ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
+	const TCHAR* FloatingSea = TEXT("Quest.W07.FloatingSea");
+	const TCHAR* InvertedGarden = TEXT("Quest.W07.InvertedGarden");
+	const TCHAR* MirrorCity = TEXT("Quest.W07.MirrorCity");
+	const TCHAR* Convergence = TEXT("Quest.W07.ConvergenceInterface");
+	using EGravity = EMeridianDreamGravity;
+	using ETime = EMeridianDreamTime;
+
+	Steps.Add(Act(TEXT("Activate the Dreamwalker gate (7.1 starts)"), TEXT("DreamwalkerGate"), Interact, [QuestActive, FloatingSea]() { return QuestActive(FloatingSea); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: the floating archipelago loaded, arrival completed"), TEXT("L_W07_Dreamwalker"), MeridianTags::World_W07_Dreamwalker));
+	{
+		FStep Step;
+		Step.Name = TEXT("Dream-sea audio: the airy bed fades in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W07.FloatingSea"), TEXT("Dream"));
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("The route chosen on the train is remembered on arrival (the signal line, not the tracks)");
+		Step.Run = [this](double, FString&) { return SawMessage(TEXT("Mara's line held")) && !SawMessage(TEXT("The train ran south")) ? EStatus::Passed : EStatus::Running; };
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Garden waystone is dark before 7.1"), TEXT("WaystoneGarden"), Interact, [this]() { return SawMessage(TEXT("The waystone is dark")); }));
+	Steps.Add(Enter(TEXT("Step into the dream sea"), TEXT("EnterDreamSea"), [this, FloatingSea]() { return ObjectiveDone(FloatingSea, TEXT("EnterDreamSea")); }));
+	Steps.Add(Act(TEXT("The anchor pillar is silent until the rule is read"), TEXT("AnchorPillar"), Interact,
+		[this, Profile]() { return SawMessage(TEXT("Read the rule tablet first")) && !Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_DreamRules); }));
+	Steps.Add(Act(TEXT("Read the rule tablet"), TEXT("ArchRuleTablet"), Interact, [this, FloatingSea]() { return ObjectiveDone(FloatingSea, TEXT("ReadTheRule")); }));
+	Steps.Add(Act(TEXT("Attune to the anchor pillar: Dream Rules learned the moment it is taught"), TEXT("AnchorPillar"), Interact,
+		[this, Profile, FloatingSea]() { return ObjectiveDone(FloatingSea, TEXT("AttuneToAnchor")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_DreamRules); }));
 	{
 		TSharedRef<FString> Result = MakeShared<FString>();
-		Steps.Add(Act(TEXT("Dreamwalker gate: unlocked, but chapter 7's map is not built: refused safely, player stays in the hub"), TEXT("DreamwalkerGate"), InteractInto(Result),
+		Steps.Add(Act(TEXT("Dream Rules outside any rule field: refused and explained, nothing spent"), TEXT("ArchResetStone"), AbilityInto(Result),
+			[this, Result]() { return Result->Contains(TEXT("AbilityRefusedHere")) && SawMessage(TEXT("No dream rule holds here"))
+				&& GetPlayer()->Abilities->GetCooldownRemaining(MeridianTags::Ability_DreamRules) <= 0.0f; }));
+	}
+	Steps.Add(Act(TEXT("Study the low anchor: the preview says where you will fall"), TEXT("ArchAnchorLow"), Interact,
+		[this]() { return SawMessage(TEXT("you fall upward onto the island overhead")); }));
+	{
+		TSharedRef<FString> Result = MakeShared<FString>();
+		Steps.Add(Act(TEXT("Dream Rules beside the ring, not in it: refused (stand in the ring)"), TEXT("ArchAnchorLow"), AbilityInto(Result),
+			[this, Result]() { return Result->Contains(TEXT("AbilityRefusedHere")) && SawMessage(TEXT("Stand in a gold anchor ring")); }));
+	}
+	Steps.Add(TurnAt(TEXT("Turn gravity in the ring: fall up onto the island overhead, and the bridge falls with you"), TEXT("ArchAnchorLow"),
+		[this, FieldIs, PlayerAbove, PlayedCue, MatterAt, FloatingSea](const FString&) { return FieldIs(TEXT("Field.Archipelago"), EGravity::Up, ETime::Present)
+			&& PlayerAbove(1150.0f) && ObjectiveDone(FloatingSea, TEXT("TurnGravity")) && PlayedCue(TEXT("SW_DreamGravity"))
+			&& MatterAt(TEXT("ArchFallenBridge"), FVector(2100, 0, 1180)); }));
+	Steps.Add(WalkTo(TEXT("Walk across the fallen bridge to the anchor island (real movement and collision)"), { FVector(2700, 0, 0) }, 1100.0f,
+		[this, FloatingSea]() { return ObjectiveDone(FloatingSea, TEXT("CrossTheSky")); }));
+	Steps.Add(Act(TEXT("Restore the rule stone (7.1 complete)"), TEXT("ArchRuleStone"), Interact,
+		[this, FieldAtRest, FloatingSea]() { return QuestDone(FloatingSea) && FieldAtRest(TEXT("Field.Archipelago")); }));
+	Steps.Add(TurnAt(TEXT("The archipelago is at rest: its anchor no longer turns"), TEXT("ArchAnchorHigh"),
+		[this](const FString& Result) { return Result.Contains(TEXT("AbilityRefusedHere")) && Result.Contains(TEXT("at rest now")) && SawMessage(TEXT("at rest now")); }));
+	Steps.Add(Act(TEXT("Cross the light bridge to the Inverted Garden"), TEXT("PathToGarden"), Interact, [PlayerNear]() { return PlayerNear(FVector(5500, 0, 0), 200.0f); }));
+
+	Steps.Add(Enter(TEXT("Enter the garden"), TEXT("EnterGarden"), [this, InvertedGarden]() { return ObjectiveDone(InvertedGarden, TEXT("EnterGarden")); }));
+	Steps.Add(Act(TEXT("Look through the time lens (the preview)"), TEXT("GardenLensTerrace"), Interact,
+		[this, InvertedGarden]() { return ObjectiveDone(InvertedGarden, TEXT("ReadTheLens")) && SawMessage(TEXT("the vine across the gap was alive then")); }));
+	Steps.Add(TurnAt(TEXT("Turn time at the lens: the past, and the living vine spans the gap"), TEXT("GardenLensTerrace"),
+		[FieldIs, MatterSolid, PlayedCue](const FString&) { return FieldIs(TEXT("Field.Garden"), EGravity::Down, ETime::Past) && MatterSolid(TEXT("GardenVine"))
+			&& PlayedCue(TEXT("SW_DreamTime")); }));
+	Steps.Add(Act(TEXT("Settle the field at the reset stone: back to the present and the garden's start"), TEXT("GardenResetStone"), Interact,
+		[this, FieldIs, MatterSolid, PlayerNear]() { return FieldIs(TEXT("Field.Garden"), EGravity::Down, ETime::Present) && !MatterSolid(TEXT("GardenVine"))
+			&& PlayerNear(FVector(5500, 0, 0), 150.0f) && SawMessage(TEXT("settles back")); }));
+	{
+		// Negative control for the walks: without the vine the same walk drops into the gap, and fall recovery returns the player.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> RecoveredBefore = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Without the vine, the same walk falls into the gap; the player recovers to the terrace (no softlock)");
+		Step.TimeoutSeconds = 30.0f;
+		Step.Run = [this, Phase, RecoveredBefore](double, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStepStatus::Running;
+			}
+			auto Recoveries = [this]()
+			{
+				int32 Count = 0;
+				for (const FString& Message : GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>()->GetHistory())
+				{
+					Count += Message.Contains(TEXT("You recover your footing")) ? 1 : 0;
+				}
+				return Count;
+			};
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("phase %d at (%.0f, %.0f, %.0f)"), *Phase, Where.X, Where.Y, Where.Z);
+			if (*Phase == 0)
+			{
+				*RecoveredBefore = Recoveries();
+				*Phase = 1;
+			}
+			if (*Phase == 1)
+			{
+				if (Where.Z < -300.0f)
+				{
+					*Phase = 2; // fell into the gap
+					return EStepStatus::Running;
+				}
+				const FVector Target = FVector::Dist2D(Where, FVector(6700, 0, 0)) > 50.0f && Where.X < 6700.0f ? FVector(6700, 0, 0) : FVector(7700, 0, 0);
+				Player->AddMovementInput((Target - Where).GetSafeNormal2D(), 1.0f);
+				return FVector::Dist2D(Where, FVector(7700, 0, 0)) < 50.0f ? EStepStatus::Failed : EStepStatus::Running; // reaching the orchard = the gap held
+			}
+			return Recoveries() > *RecoveredBefore && Where.Z > -50.0f && Where.X > 5200.0f && Where.X < 6850.0f ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(TurnAt(TEXT("Turn time again at the lens"), TEXT("GardenLensTerrace"),
+		[FieldIs, MatterSolid](const FString&) { return FieldIs(TEXT("Field.Garden"), EGravity::Down, ETime::Past) && MatterSolid(TEXT("GardenVine")); }));
+	Steps.Add(WalkTo(TEXT("Walk across the living vine to the orchard"), { FVector(6700, 0, 0), FVector(7700, 0, 0) }, -100.0f,
+		[this, InvertedGarden]() { return ObjectiveDone(InvertedGarden, TEXT("CrossTheVine")); }));
+	Steps.Add(TurnAt(TEXT("Turn gravity in the past: up into the inverted garden, but the tree is only a sapling"), TEXT("GardenAnchorLow"),
+		[this, FieldIs, MatterSolid, PlayerAbove, InvertedGarden](const FString&) { return FieldIs(TEXT("Field.Garden"), EGravity::Up, ETime::Past) && PlayerAbove(1150.0f)
+			&& !MatterSolid(TEXT("GardenTree")) && ObjectiveDone(InvertedGarden, TEXT("ReachInvertedGarden")); }));
+	Steps.Add(TurnAt(TEXT("No way across yet: turn gravity back down (nothing is lost)"), TEXT("GardenAnchorHigh"),
+		[FieldIs, PlayerAbove](const FString&) { return FieldIs(TEXT("Field.Garden"), EGravity::Down, ETime::Past) && !PlayerAbove(500.0f); }));
+	Steps.Add(TurnAt(TEXT("Turn time at the orchard lens: the present (the vine fades behind you, the grown tree lies here)"), TEXT("GardenLensOrchard"),
+		[FieldIs, MatterSolid](const FString&) { return FieldIs(TEXT("Field.Garden"), EGravity::Down, ETime::Present) && MatterSolid(TEXT("GardenTree"))
+			&& !MatterSolid(TEXT("GardenVine")); }));
+	Steps.Add(Act(TEXT("Take the compass memory (side quest starts)"), TEXT("CompassMemory"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W07.SymbolicMemories"), TEXT("FindCompassMemory")); }));
+	Steps.Add(TurnAt(TEXT("Turn gravity in the present: the tree falls up and bridges the inverted garden"), TEXT("GardenAnchorLow"),
+		[FieldIs, PlayerAbove, MatterAt](const FString&) { return FieldIs(TEXT("Field.Garden"), EGravity::Up, ETime::Present) && PlayerAbove(1150.0f)
+			&& MatterAt(TEXT("GardenTree"), FVector(8900, 250, 1180)); }));
+	Steps.Add(WalkTo(TEXT("Walk across the fallen tree to the memory bloom"), { FVector(9450, 250, 0) }, 1100.0f,
+		[PlayerNear]() { return PlayerNear(FVector(9450, 250, 0), 80.0f); }));
+	Steps.Add(Act(TEXT("Open the memory bloom (7.2 complete)"), TEXT("MemoryBloom"), Interact,
+		[this, Profile, InvertedGarden]() { return QuestDone(InvertedGarden) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.GardenMemory"))); }));
+	Steps.Add(Act(TEXT("Cross the light bridge to the Mirror City"), TEXT("PathToMirror"), Interact, [PlayerNear]() { return PlayerNear(FVector(11800, 0, 0), 200.0f); }));
+
+	Steps.Add(Enter(TEXT("Enter the Mirror City"), TEXT("EnterMirrorCity"), [this, MirrorCity]() { return ObjectiveDone(MirrorCity, TEXT("EnterMirrorCity")); }));
+	Steps.Add(Act(TEXT("Study the Cartographer's study in the city"), TEXT("MirrorStudyLower"), Interact, [this, MirrorCity]() { return ObjectiveDone(MirrorCity, TEXT("StudyLowerCity")); }));
+	Steps.Add(Act(TEXT("Try to claim this city's door: it is the reflection, and the plate says why"), TEXT("MirrorDoorLower"), Interact,
+		[this, MirrorCity]() { return SawMessage(TEXT("This city is the reflection")) && !ObjectiveDone(MirrorCity, TEXT("ClaimTheOriginal")); }));
+	Steps.Add(TurnAt(TEXT("Turn gravity: up into the hanging city"), TEXT("MirrorAnchorLow"),
+		[FieldIs, PlayerAbove](const FString&) { return FieldIs(TEXT("Field.Mirror"), EGravity::Up, ETime::Present) && PlayerAbove(1150.0f); }));
+	Steps.Add(Act(TEXT("Claim before comparing both studies: refused"), TEXT("MirrorDoorUpper"), Interact,
+		[this, MirrorCity]() { return SawMessage(TEXT("Compare both studies first")) && !ObjectiveDone(MirrorCity, TEXT("ClaimTheOriginal")); }));
+	Steps.Add(Act(TEXT("Study the hanging city's study: its plate matches the Last Signal route"), TEXT("MirrorStudyUpper"), Interact,
+		[this, MirrorCity]() { return ObjectiveDone(MirrorCity, TEXT("StudyUpperCity")); }));
+	Steps.Add(Act(TEXT("Claim the original (7.3 complete) and meet the reflection"), TEXT("MirrorDoorUpper"), Interact,
+		[this, Dialogue, Profile, MirrorCity]() { return QuestDone(MirrorCity) && Dialogue()->IsRunning()
+			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.CartographerMemory"))); }));
+	Steps.Add(TalkThrough(TEXT("Keep the reflection: memories are not errors (a choice the finale remembers)"), TEXT("KeepReflection"),
+		[Profile]() { const FName* Kept = Profile()->Narrative.ChoiceFlags.Find(TEXT("Choice.W07.Reflection")); return Kept && *Kept == FName(TEXT("Kept")); }));
+	Steps.Add(Act(TEXT("Cross the light bridge to the Cloud Cathedral (7.4 starts)"), TEXT("PathToCathedral"), Interact,
+		[PlayerNear, QuestActive, Convergence]() { return PlayerNear(FVector(16600, 0, 0), 200.0f) && QuestActive(Convergence); }));
+
+	Steps.Add(Enter(TEXT("Enter the Cloud Cathedral"), TEXT("EnterCathedral"), [this, Convergence]() { return ObjectiveDone(Convergence, TEXT("EnterCathedral")); }));
+	Steps.Add(Act(TEXT("Take the map memory (side quest complete)"), TEXT("MapMemory"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W07.SymbolicMemories")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.SymbolicMemories"))); }));
+	Steps.Add(Act(TEXT("Read the plaque: the anchor is buried under the fallen scaffold"), TEXT("CathedralPlaque"), Interact,
+		[this]() { return SawMessage(TEXT("buried under the fallen scaffold")); }));
+	Steps.Add(TurnAt(TEXT("Turn time at the nave lens: the past (the scaffold stands clear, the bell is not yet cast)"), TEXT("CathedralLensNave"),
+		[FieldIs, MatterSolid](const FString&) { return FieldIs(TEXT("Field.Cathedral"), EGravity::Down, ETime::Past) && !MatterSolid(TEXT("CathedralScaffold"))
+			&& MatterSolid(TEXT("CathedralScaffoldStanding")) && !MatterSolid(TEXT("CathedralBell")); }));
+	Steps.Add(TurnAt(TEXT("Turn gravity at the cleared anchor: up into the vault"), TEXT("CathedralAnchorLow"),
+		[this, FieldIs, PlayerAbove, Convergence](const FString&) { return FieldIs(TEXT("Field.Cathedral"), EGravity::Up, ETime::Past) && PlayerAbove(1150.0f)
+			&& ObjectiveDone(Convergence, TEXT("ReachTheVault")); }));
+	Steps.Add(TurnAt(TEXT("Turn time at the vault lens: the present, and the great bell hangs across the gap"), TEXT("CathedralLensVault"),
+		[FieldIs, MatterSolid, MatterAt](const FString&) { return FieldIs(TEXT("Field.Cathedral"), EGravity::Up, ETime::Present) && MatterSolid(TEXT("CathedralBell"))
+			&& MatterAt(TEXT("CathedralBell"), FVector(18850, 0, 1180)) && MatterSolid(TEXT("CathedralScaffold")); }));
+	Steps.Add(TurnAt(TEXT("Try to drop back down now: refused, the fallen scaffold blocks the landing (no collision trap)"), TEXT("CathedralAnchorHigh"),
+		[this, FieldIs, PlayerAbove](const FString& Result) { return Result.Contains(TEXT("AbilityRefusedHere")) && Result.Contains(TEXT("blocks your landing")) && SawMessage(TEXT("blocks your landing"))
+			&& FieldIs(TEXT("Field.Cathedral"), EGravity::Up, ETime::Present) && PlayerAbove(1150.0f); }));
+	Steps.Add(WalkTo(TEXT("Walk across the bell's beam to the observatory"), { FVector(18300, 0, 0), FVector(19500, 0, 0) }, 1100.0f,
+		[this, Convergence]() { return ObjectiveDone(Convergence, TEXT("CrossTheBell")); }));
+	Steps.Add(Act(TEXT("Read the Convergence interface"), TEXT("ConvergenceInterface"), Interact,
+		[this, Convergence]() { return ObjectiveDone(Convergence, TEXT("ReadTheInterface")) && SawMessage(TEXT("an older crack")); }));
+	Steps.Add(Act(TEXT("Step through the observatory's return gate"), TEXT("ObservatoryGate"), Interact,
+		[this, Convergence]() { return ObjectiveDone(Convergence, TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Dreamwalker"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Navigation gallery still dark"), TEXT("NavigationGalleryDoor"), Interact, [this]() { return SawMessage(TEXT("navigation gallery is dark")); }));
+	Steps.Add(Act(TEXT("Install the interface by the navigation table (chapter 7 complete, rule mastery recorded)"), TEXT("InterfaceSocket"), Interact,
+		[this, Profile, Convergence]()
+		{
+			FName Mastery;
+			GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetEnum(TEXT("Dreamwalker_RuleMastery"), Mastery);
+			return QuestDone(Convergence) && Mastery == FName(TEXT("Mastered")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.NavigationGallery")))
+				&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W08_Primeval)
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.ConvergencePlan")));
+		}));
+	Steps.Add(Act(TEXT("Navigation gallery opens"), TEXT("NavigationGalleryDoor"), Interact, [this]() { return SawMessage(TEXT("navigation gallery opens")); }));
+	{
+		TSharedRef<FString> Result = MakeShared<FString>();
+		Steps.Add(Act(TEXT("Primeval gate: unlocked, but chapter 8's map is not built: refused safely, player stays in the hub"), TEXT("PrimevalGate"), InteractInto(Result),
 			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
 				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
 				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));
