@@ -183,6 +183,7 @@ M3 evidence:
 | `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `5 imported`; `33 asset(s) in the slice, 9 written (9 new), 24 unchanged`; `Saved map .../L_W03_House.umap (result 0)`; 1 expected warning (`World.W04.WildEarth has no audio state`) |
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label M3_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 46 passed, 0 failed, 46 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| Package (`Build.bat Meridian` + `BuildCookRun -nocompileeditor`) and `RunAutoplay.ps1 -GameExe ...` | `BUILD SUCCESSFUL`, 0 warnings; packaged autoplay **106/106, exit 0** |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 106/106 steps, all steps passed (exit 0)`, first run. Chapter 3 steps:<br>• reduced intensity on; House gate; room-tone mix with the theme continuing;<br>• front hall; floor plan (journaled); window (3.1, Spatial Echo); cylinder;<br>• echo before the clues gives a hint; three clues; echo reveals the doorway; step through by choice (3.2);<br>• **the presence:** warning, caught, heartbeat mix, front hall; then calm;<br>• clock, photograph, music box (3.3, the stair appears with its cue); second cylinder (side);<br>• attic plan; return; crew quarters locked → coordinates filed (chapter 3 complete, enum `Resolved`, W04 unlocked) → crew quarters open;<br>• Wild Earth gate refuses safely |
 
 M2 evidence:
