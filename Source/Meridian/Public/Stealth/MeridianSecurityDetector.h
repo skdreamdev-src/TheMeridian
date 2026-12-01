@@ -122,6 +122,49 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth", meta = (ClampMin = "0"))
 	float ApproachStopCm = 500.0f;
 
+	/**
+	 * Pursuit (decision 0018 P1): fully alerted, it chases the player at PursuitSpeed (slower than walking) instead of
+	 * recovering them at once. Within CatchRadiusCm it catches them (the usual recovery: position, never progress).
+	 * The player escapes by reaching a safe zone or by staying out of its sight for GiveUpSeconds; then it forgets
+	 * them and goes back to its patrol. Reduced intensity: slower, and it gives up sooner.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	bool bPursues = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit", meta = (ClampMin = "10"))
+	float PursuitSpeed = 330.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit", meta = (ClampMin = "10"))
+	float CatchRadiusCm = 120.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit", meta = (ClampMin = "0.5"))
+	float GiveUpSeconds = 4.0f;
+
+	/** A creature is stopped by rock and walls (it can be outrun through a gap too narrow for it); a presence is not. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	bool bPursuitBlockedByWalls = true;
+
+	/** World-space boxes it never follows into (a threshold it will not cross, a gap too narrow for it). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	TArray<FVector> SafeZoneCentres;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	TArray<FVector> SafeZoneExtents;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	FText PursuitMessage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	FText EscapedMessage;
+
+	/** Played when the chase starts and every few seconds while it lasts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth|Pursuit")
+	TSoftObjectPtr<USoundBase> PursuitSound;
+
+	bool IsPursuing() const { return bPursuing; }
+	int32 GetPursuits() const { return Pursuits; }
+	int32 GetEscapes() const { return Escapes; }
+
 	/** Dormant: ActiveWhen fails (subclasses may add their own reasons, e.g. a dream sentinel in the wrong time). */
 	virtual bool IsDormant() const;
 
@@ -153,6 +196,12 @@ protected:
 private:
 	void UpdatePose(float DeltaSeconds);
 	void HandleAlerted();
+	void StartPursuit();
+	/** Moves toward the player; catches or lets them go. True while the pursuit goes on. */
+	bool UpdatePursuit(float DeltaSeconds, const APawn* Pawn);
+	void EndPursuit(bool bEscaped);
+	bool InSafeZone(const FVector& Location) const;
+	bool HasLineOfSight(const AActor* Target) const;
 	void HandleWorldAbility(FGameplayTag AbilityId, AActor* User, AActor* Target);
 	void SetDormantVisuals(bool bDormant);
 
@@ -167,6 +216,11 @@ private:
 	int32 PatrolDirection = 1;
 	int32 AlertCount = 0;
 	bool bRecoveryPending = false;
+	bool bPursuing = false;
+	double LastSeenTime = 0.0;
+	double NextPursuitCue = 0.0;
+	int32 Pursuits = 0;
+	int32 Escapes = 0;
 	bool bReducedIntensity = false;
 	bool bWarnOnSuspicious = false;
 	double NextMovementCue = 0.0;

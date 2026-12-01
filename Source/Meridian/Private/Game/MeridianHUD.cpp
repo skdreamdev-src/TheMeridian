@@ -17,6 +17,8 @@
 #include "Save/MeridianSaveTypes.h"
 #include "Dive/MeridianDiveActors.h"
 #include "Vehicle/MeridianVehicle.h"
+#include "Dream/MeridianGravityRoom.h"
+#include "EngineUtils.h"
 #include "Train/MeridianTrainTypes.h"
 #include "Game/MeridianControls.h"
 #include "Dream/MeridianDreamActors.h"
@@ -163,6 +165,15 @@ void AMeridianHUD::DrawHUD()
 		const bool bTooDeep = DiveState.DepthMetres > DiveParams.SafeDepthMetres;
 		DrawLine(FString::Printf(TEXT("Depth: %.0f m (suit %.0f m)"), DiveState.DepthMetres, DiveParams.SafeDepthMetres), X, Y,
 			bTooDeep ? Signal(EMeridianHudSignal::Danger) : FLinearColor::White, Scale);
+	}
+
+	// A running time trial (top centre): the clock against the limit and the next gate.
+	for (TActorIterator<AMeridianTimeTrial> It(GetWorld()); It; ++It)
+	{
+		if (It->IsRunning())
+		{
+			DrawLine(It->GetStatusText().ToString(), Width * 0.40f, 40.0f, FLinearColor(1.0f, 0.9f, 0.5f), Scale);
+		}
 	}
 
 	// Vehicle readout (lower left) while driving: speed, limits, depth, tether.

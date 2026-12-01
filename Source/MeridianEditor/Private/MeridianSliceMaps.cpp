@@ -6,6 +6,8 @@
 #include "Dive/MeridianDiveActors.h"
 #include "Train/MeridianTrainActors.h"
 #include "Dream/MeridianDreamActors.h"
+#include "Dream/MeridianGravityRoom.h"
+#include "Components/BoxComponent.h"
 #include "Game/MeridianObjectiveVolume.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
@@ -559,6 +561,18 @@ namespace
 		Presence->ReadoutLabel = FText::FromString(TEXT("Presence"));
 		Presence->MovementCueSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W03/SW_PresenceSteps.SW_PresenceSteps")));
 		Presence->MovementCueInterval = 3.0f;
+		// The pursuit (decision 0018 P2): noticed, it follows down the family wing, slower than you walk and through the
+		// walls. The way out is the one you came in: through the hidden doorway into the library, a room it never enters.
+		Presence->bPursues = true;
+		Presence->PursuitSpeed = 330.0f;
+		Presence->CatchRadiusCm = 100.0f;
+		Presence->GiveUpSeconds = 4.0f;
+		Presence->bPursuitBlockedByWalls = false;
+		Presence->SafeZoneCentres = { FVector(3000, 0, 200) };
+		Presence->SafeZoneExtents = { FVector(580, 580, 300) };
+		Presence->PursuitMessage = FText::FromString(TEXT("The footsteps start again, faster, coming your way. Get back to the library."));
+		Presence->EscapedMessage = FText::FromString(TEXT("The footsteps stop at the library door. Whatever walks the family wing does not come into the old house."));
+		Presence->PursuitSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W03/SW_PresenceRush.SW_PresenceRush")));
 		B.Interactable(TEXT("FamilyClock"), FVector(4600, 1000, 150), FVector(80, 60, 220), TEXT("Stop"), TEXT("Family clock"),
 			{ Objective(S.MissingOccupant, TEXT("StopTheClock")), StartQuest(S.PlanBeneathThePlan),
 			  Message(TEXT("The clock stops at ten past four. Every clock in the house stops with it.")) });
@@ -1107,6 +1121,53 @@ namespace
 		Waystone(TEXT("WaystoneGarden"), 450.0f, TEXT("Waystone: the Inverted Garden"), GardenStart, S.FloatingSea);
 		Waystone(TEXT("WaystoneMirror"), 650.0f, TEXT("Waystone: the Mirror City"), MirrorStart, S.InvertedGarden);
 		Waystone(TEXT("WaystoneCathedral"), 850.0f, TEXT("Waystone: the Cloud Cathedral"), CathedralStart, S.MirrorCity);
+		Waystone(TEXT("WaystoneTurningRoom"), -850.0f, TEXT("Waystone: the Turning Room"), FVector(150, -4000, 110), S.FloatingSea);
+
+		// --- The Turning Room (decision 0018 G1-G4): an optional challenge room with real gravity. Two floors with a pit
+		// between them and one long ceiling. The floor plate turns your own gravity up (you fall to the ceiling and walk on
+		// it, upside down, over the pit); the ceiling plate turns it back down onto the far floor. Fall into the pit and you
+		// recover your footing; fall "up" past the ceiling's end and the room sets you back at the door. The plinth runs
+		// the same route as a time trial (Timed challenges: standard, relaxed or untimed).
+		const FVector RoomStart(150, -4000, 110);
+		B.Box(TEXT("Turning_FloorA"), FVector(400, -4000, -25), FVector(800, 800, 50));
+		B.Box(TEXT("Turning_FloorB"), FVector(2000, -4000, -25), FVector(800, 800, 50));
+		B.Box(TEXT("Turning_Ceiling"), FVector(1000, -4000, 625), FVector(2000, 800, 50));
+		B.Box(TEXT("Turning_WallN"), FVector(1200, -3580, 300), FVector(2400, 40, 700));
+		B.Box(TEXT("Turning_WallS"), FVector(1200, -4420, 300), FVector(2400, 40, 700));
+		B.Box(TEXT("Turning_WallW"), FVector(-20, -4000, 300), FVector(40, 800, 700));
+		B.Box(TEXT("Turning_WallE"), FVector(2420, -4000, 300), FVector(40, 800, 700));
+		AMeridianGravityRoom* Room = B.ActorOf<AMeridianGravityRoom>(TEXT("TurningRoomBounds"), FVector(1200, -4000, 300));
+		Room->Bounds->SetBoxExtent(FVector(1250, 450, 450));
+		Room->ResetLocation = RoomStart;
+		Room->ResetYaw = 0.0f;
+		Room->ResetMessage = FText::FromString(TEXT("You fall up past the end of the ceiling, and the room turns you the right way up at the door."));
+		AMeridianGravityPlate* PlateUp = B.ActorOf<AMeridianGravityPlate>(TEXT("TurningPlateUp"), FVector(500, -4000, 1), FVector(2.0f, 2.0f, 0.02f));
+		PlateUp->NewGravity = FVector(0, 0, 1);
+		PlateUp->TurnMessage = FText::FromString(TEXT("The plate hums. Down swings over your head and you fall upward, onto the ceiling."));
+		PlateUp->TurnSound = GravityCue;
+		AMeridianGravityPlate* PlateDown = B.ActorOf<AMeridianGravityPlate>(TEXT("TurningPlateDown"), FVector(1800, -4000, 599), FVector(2.0f, 2.0f, 0.02f));
+		PlateDown->NewGravity = FVector(0, 0, -1);
+		PlateDown->TurnMessage = FText::FromString(TEXT("The ceiling plate hums: the floor is down again, and you drop onto it."));
+		PlateDown->TurnSound = GravityCue;
+		B.Volume(TEXT("EnterTurningRoom"), FVector(150, -4000, 100), FVector(150, 400, 100),
+			{ StartQuest(S.TurningRoom, /*bRequired*/ true),
+			  Message(TEXT("The Turning Room. Plates in the floor and the ceiling turn your own gravity. Cross to the far floor.")) });
+		B.Volume(TEXT("TurningRoomFar"), FVector(2200, -4000, 100), FVector(150, 400, 100),
+			{ Objective(S.TurningRoom, TEXT("CrossTheRoom"), false),
+			  Message(TEXT("Across. The plinth by the door keeps time for anyone who wants to run the room again.")) });
+		AMeridianTimeTrial* Trial = B.InteractableOf<AMeridianTimeTrial>(TEXT("TrialPlinth"), FVector(150, -3700, 60), FVector(60, 60, 120), TEXT("Start the trial"),
+			TEXT("Trial plinth"));
+		Trial->BaseTimeLimitSeconds = 14.0f;
+		Trial->StartLocation = RoomStart;
+		Trial->StartYaw = 0.0f;
+		Trial->GateCentres = { FVector(1200, -4000, 500), FVector(2200, -4000, 100) };
+		Trial->GateExtents = { FVector(150, 400, 130), FVector(150, 400, 120) };
+		Trial->BestTimeKey = TEXT("Dream_TrialBestTenths");
+		Trial->RewardActions = { Objective(S.TurningRoom, TEXT("BeatTheTrial"), false) };
+		Trial->GateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W07/SW_TrialCheckpoint.SW_TrialCheckpoint")));
+		Trial->FinishSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W07/SW_TrialFinish.SW_TrialFinish")));
+		B.Interactable(TEXT("WaystoneFromTurningRoom"), FVector(150, -4300, 80), FVector(60, 60, 160), TEXT("Travel"), TEXT("Waystone: the arrival island"),
+			{ MovePlayer(Arrival, 0.0f) });
 
 		// --- Floating Archipelago (7.1): one gravity rule, one anchor pair, one bridge, one reset path.
 		B.DreamField(TEXT("Field_Archipelago"), Archipelago, FVector(1800, 0, 600), FVector(1600, 1700, 1300), true, false);
@@ -1442,7 +1503,22 @@ namespace
 		Guardian->AlertSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W08/SW_GuardianRumble.SW_GuardianRumble")));
 		Guardian->MovementCueSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W08/SW_GuardianSteps.SW_GuardianSteps")));
 		Guardian->MovementCueInterval = 1.8f;
-		B.Volume(TEXT("CrossTheTerritory"), FVector(18200, 0, 100), FVector(300, 700, 200), { Objective(S.GuardianOfTheBasin, TEXT("CrossTheTerritory"), false) });
+		// The chase (decision 0018 P3): fully alerted, it charges, a little slower than you run. The authored escape is the
+		// rock gap at the east edge of the ash field, two metres wide: you fit, it does not. Beyond it, it gives up.
+		Guardian->bPursues = true;
+		Guardian->bRespectsReducedIntensity = true;
+		Guardian->PursuitSpeed = 380.0f;
+		Guardian->CatchRadiusCm = 250.0f;
+		Guardian->GiveUpSeconds = 5.0f;
+		Guardian->bPursuitBlockedByWalls = true;
+		Guardian->SafeZoneCentres = { FVector(18175, 0, 200) };
+		Guardian->SafeZoneExtents = { FVector(125, 800, 400) };
+		Guardian->PursuitMessage = FText::FromString(TEXT("The tyrannosaur commits: it charges. Run for the rock gap to the east; it is too narrow for it."));
+		Guardian->EscapedMessage = FText::FromString(TEXT("It slams against the rocks, too broad for the gap, and turns away with a low rumble."));
+		Guardian->PursuitSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W08/SW_GuardianCharge.SW_GuardianCharge")));
+		B.Box(TEXT("RockGapNorth"), FVector(17900, 400, 300), FVector(300, 600, 600));
+		B.Box(TEXT("RockGapSouth"), FVector(17900, -400, 300), FVector(300, 600, 600));
+		B.Volume(TEXT("CrossTheTerritory"), FVector(18500, 0, 100), FVector(200, 700, 200), { Objective(S.GuardianOfTheBasin, TEXT("CrossTheTerritory"), false) });
 		B.Interactable(TEXT("GuardianGate"), FVector(18750, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
 			{ Objective(S.GuardianOfTheBasin, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
 

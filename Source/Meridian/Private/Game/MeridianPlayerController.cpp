@@ -20,8 +20,8 @@ void AMeridianPlayerController::BeginPlay()
 
 void AMeridianPlayerController::UpdateRotation(float DeltaTime)
 {
-	const ACharacter* Character = Cast<ACharacter>(GetPawn());
-	const UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	const ACharacter* Walker = Cast<ACharacter>(GetPawn());
+	const UCharacterMovementComponent* Movement = Walker ? Walker->GetCharacterMovement() : nullptr;
 	const FVector Gravity = Movement ? Movement->GetGravityDirection() : FVector::DownVector;
 	if (Gravity.Equals(FVector::DownVector, 0.001f) && LastGravity.Equals(FVector::DownVector, 0.001f))
 	{

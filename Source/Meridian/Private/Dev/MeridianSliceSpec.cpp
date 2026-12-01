@@ -936,6 +936,12 @@ namespace MeridianSlice
 			Stage(TEXT("Collect"), { Objective(TEXT("FindCompassMemory")), Objective(TEXT("FindMapMemory")) }) }, Factory);
 		S.SymbolicMemories->RewardEvidenceIds = { TEXT("Evidence.W07.SymbolicMemories") };
 
+		// The Turning Room (decision 0018 G1-G4): an optional challenge room with real gravity, and a time trial over it.
+		S.TurningRoom = MakeQuestDef(TEXT("Quest.W07.TurningRoom"), W07, EMeridianQuestCategory::Side, { S.FloatingSea->QuestId }, {
+			Stage(TEXT("Room"), { Objective(TEXT("CrossTheRoom")) }),
+			Stage(TEXT("Trial"), { Objective(TEXT("BeatTheTrial")) }) }, Factory);
+		S.TurningRoom->RewardEvidenceIds = { TEXT("Evidence.W07.TurningShard") };
+
 		// Chapter 8 — Primeval: The Lost Kingdom (Docs/Design/W08_Primeval_Data.md)
 		const FGameplayTag W08 = MeridianTags::World_W08_Primeval;
 		S.BeforeTheMap = MakeQuestDef(TEXT("Quest.W08.BeforeTheMap"), W08, EMeridianQuestCategory::Main, { S.ConvergenceInterface->QuestId }, {

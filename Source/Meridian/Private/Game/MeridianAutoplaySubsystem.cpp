@@ -3,6 +3,7 @@
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Dive/MeridianDiveActors.h"
 #include "Dream/MeridianDreamActors.h"
+#include "Dream/MeridianGravityRoom.h"
 #include "Game/MeridianControls.h"
 #include "Game/MeridianInputConfig.h"
 #include "Ability/MeridianAbilityDefinition.h"
@@ -2057,6 +2058,218 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, FieldAtRest, FloatingSea]() { return QuestDone(FloatingSea) && FieldAtRest(TEXT("Field.Archipelago")); }));
 	Steps.Add(TurnAt(TEXT("The archipelago is at rest: its anchor no longer turns"), TEXT("ArchAnchorHigh"),
 		[this](const FString& Result) { return Result.Contains(TEXT("AbilityRefusedHere")) && Result.Contains(TEXT("at rest now")) && SawMessage(TEXT("at rest now")); }));
+
+	// --- The Turning Room (decision 0018 G1-G4): real gravity, a ceiling walk, the safety nets and a time trial ---
+	auto Plate = [this](const TCHAR* Tag) { return Cast<AMeridianGravityPlate>(FindTagged(Tag)); };
+	auto RoomBounds = [this]() { return Cast<AMeridianGravityRoom>(FindTagged(TEXT("TurningRoomBounds"))); };
+	auto TrialActor = [this]() { return Cast<AMeridianTimeTrial>(FindTagged(TEXT("TrialPlinth"))); };
+	auto GravityIs = [this](float Z) { const AMeridianCharacter* Player = GetPlayer(); return Player && FMath::IsNearlyEqual(Player->GetCharacterMovement()->GetGravityDirection().Z, Z, 0.01f); };
+	auto OnCeiling = [this, GravityIs]() { const AMeridianCharacter* Player = GetPlayer(); return Player && GravityIs(1.0f) && Player->GetCharacterMovement()->IsMovingOnGround()
+		&& Player->GetActorLocation().Z > 450.0f; };
+	auto OnFloor = [this, GravityIs]() { const AMeridianCharacter* Player = GetPlayer(); return Player && GravityIs(-1.0f) && Player->GetCharacterMovement()->IsMovingOnGround()
+		&& Player->GetActorLocation().Z < 150.0f; };
+	auto SetTiming = [FrontEnd](EMeridianTimingAssist Assist, bool bInstantGravity)
+	{
+		FMeridianSettingsData Settings = FrontEnd()->GetSettings();
+		Settings.Accessibility.TimingAssist = Assist;
+		Settings.Accessibility.bInstantGravityTurns = bInstantGravity;
+		FrontEnd()->ApplySettings(Settings, true);
+	};
+	// Real movement through Waypoints (2D, any gravity), then Check. Unlike WalkTo it never stops the character, so a
+	// gravity turn can carry them to the ceiling or back while the step waits.
+	auto WalkOn = [this](const FString& Name, TArray<FVector> Waypoints, TFunction<bool()> Check, float Timeout = 30.0f)
+	{
+		TSharedRef<int32> Next = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = Name;
+		Step.TimeoutSeconds = Timeout;
+		Step.Run = [this, Waypoints, Check, Next](double, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStepStatus::Running;
+			}
+			const FVector Where = Player->GetActorLocation();
+			const FVector Gravity = Player->GetCharacterMovement()->GetGravityDirection();
+			Note = FString::Printf(TEXT("at (%.0f, %.0f, %.0f) gravity z %.2f ground %d waypoint %d of %d"), Where.X, Where.Y, Where.Z, Gravity.Z,
+				Player->GetCharacterMovement()->IsMovingOnGround() ? 1 : 0, *Next, Waypoints.Num());
+			if (*Next < Waypoints.Num())
+			{
+				const FVector Target = Waypoints[*Next];
+				if (FVector::Dist2D(Where, Target) < 50.0f)
+				{
+					++*Next;
+					return EStepStatus::Running;
+				}
+				Player->AddMovementInput((Target - Where).GetSafeNormal2D(), 1.0f);
+				return EStepStatus::Running;
+			}
+			return Check() ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
+	Steps.Add(Act(TEXT("Waystone to the Turning Room (open after 7.1): the side quest starts"), TEXT("WaystoneTurningRoom"), Interact,
+		[this, PlayerNear]() { return PlayerNear(FVector(150, -4000, 0), 200.0f) && SawMessage(TEXT("The Turning Room. Plates in the floor"))
+			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W07.TurningRoom")) == EMeridianQuestState::Active; }));
+	{
+		TSharedRef<bool> bRolled = MakeShared<bool>(false);
+		Steps.Add(WalkOn(TEXT("Step onto the floor plate (real movement): your own gravity turns, the view rolls over, you land on the ceiling"),
+			{ FVector(500, -4000, 0) }, [this, OnCeiling, PlayedCue, bRolled]()
+			{
+				const APlayerController* Controller = Cast<APlayerController>(GetPlayer()->GetController());
+				*bRolled |= Controller && FMath::Abs(Controller->GetControlRotation().Roll) > 150.0f; // the camera turned over with the floor
+				return OnCeiling() && *bRolled && SawMessage(TEXT("you fall upward, onto the ceiling")) && PlayedCue(TEXT("SW_DreamGravity"));
+			}));
+	}
+	Steps.Add(WalkOn(TEXT("Walk the ceiling upside down over the pit (real movement) to the ceiling plate: down again, onto the far floor"),
+		{ FVector(1200, -4000, 0), FVector(1800, -4000, 0) }, [this, OnFloor]() { return OnFloor() && GetPlayer()->GetActorLocation().X > 1600.0f
+			&& SawMessage(TEXT("the floor is down again")); }));
+	Steps.Add(WalkOn(TEXT("Walk to the far floor (the room is crossed)"), { FVector(2200, -4000, 0) },
+		[this]() { return ObjectiveDone(TEXT("Quest.W07.TurningRoom"), TEXT("CrossTheRoom")) && SawMessage(TEXT("The plinth by the door keeps time")); }));
+	{
+		// Safety net, with the comfort option on: gravity turns instantly (no roll); walking off the ceiling's end, the
+		// player falls "up" out of the room and is set back at the door the right way up.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> Before = MakeShared<int32>(0);
+		TSharedRef<bool> bInstant = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Comfort option on (gravity turns cut instantly); walk off the ceiling's end: you fall up out of the room and are set back at the door, the right way up");
+		Step.TimeoutSeconds = 40.0f;
+		Step.Run = [this, Phase, Before, bInstant, RoomBounds, SetTiming, GravityIs, OnCeiling, PlayerNear](double, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			const AMeridianGravityRoom* Room = RoomBounds();
+			if (!Player || !Room)
+			{
+				return EStatus::Running;
+			}
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("phase %d at (%.0f, %.0f, %.0f) resets %d"), *Phase, Where.X, Where.Y, Where.Z, Room->GetResets());
+			if (*Phase == 0)
+			{
+				SetTiming(EMeridianTimingAssist::Standard, true);
+				*Before = Room->GetResets();
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(300, -4000, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				// Onto the plate: with the option on, gravity is up in the same moment.
+				if (Player->HasTurnedGravity())
+				{
+					*bInstant = GravityIs(1.0f);
+					*Phase = 2;
+					return EStatus::Running;
+				}
+				Player->AddMovementInput((FVector(500, -4000, 0) - Where).GetSafeNormal2D(), 1.0f);
+				return EStatus::Running;
+			}
+			if (*Phase == 2)
+			{
+				if (OnCeiling())
+				{
+					*Phase = 3;
+				}
+				return EStatus::Running;
+			}
+			if (Room->GetResets() == *Before)
+			{
+				// Along the north side of the ceiling (clear of the ceiling plate) and on past its end.
+				const FVector Goal = Where.X < 1400.0f ? FVector(1400, -3750, 0) : FVector(2300, -3750, 0);
+				Player->AddMovementInput((Goal - Where).GetSafeNormal2D(), 1.0f);
+				return EStatus::Running;
+			}
+			SetTiming(EMeridianTimingAssist::Standard, false);
+			return *bInstant && GravityIs(-1.0f) && PlayerNear(FVector(150, -4000, 0), 150.0f) && SawMessage(TEXT("the room turns you the right way up"))
+				? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		// The trial's clock, standard timing: start it and stand still; time runs out and you are set back at the start.
+		TSharedRef<int32> Before = MakeShared<int32>(0);
+		Steps.Add(Act(TEXT("Start the trial at the plinth (standard timing: 14 s)"), TEXT("TrialPlinth"), Interact,
+			[this, TrialActor, Before]() { const AMeridianTimeTrial* Trial = TrialActor(); *Before = Trial ? Trial->GetTimeouts() : 0;
+				return Trial && Trial->IsRunning() && FMath::IsNearlyEqual(Trial->GetLimit(), 14.0f) && SawMessage(TEXT("14 seconds. Go!")); }));
+		FStep Step;
+		Step.Name = TEXT("Stand still: time runs out, the room sets you back at the start (nothing lost)");
+		Step.TimeoutSeconds = 25.0f;
+		Step.Run = [this, TrialActor, Before, PlayerNear](double, FString& Note) -> EStatus
+		{
+			const AMeridianTimeTrial* Trial = TrialActor();
+			Note = Trial ? FString::Printf(TEXT("elapsed %.1f running %d timeouts %d"), Trial->GetElapsed(), Trial->IsRunning() ? 1 : 0, Trial->GetTimeouts()) : TEXT("no trial");
+			return Trial && !Trial->IsRunning() && Trial->GetTimeouts() == *Before + 1 && SawMessage(TEXT("Time. The room settles"))
+				&& PlayerNear(FVector(150, -4000, 0), 150.0f) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	// Run the route against the clock (real movement): plate, ceiling gate, plate, finish.
+	auto RunTrialRoute = [this, WalkOn, TrialActor](const FString& Name, TFunction<bool()> Check)
+	{
+		return WalkOn(Name, { FVector(500, -4000, 0), FVector(1200, -4000, 0), FVector(1800, -4000, 0), FVector(2250, -4000, 0) }, Check, 45.0f);
+	};
+	Steps.Add(Act(TEXT("Start the trial again"), TEXT("TrialPlinth"), Interact, [TrialActor]() { const AMeridianTimeTrial* Trial = TrialActor(); return Trial && Trial->IsRunning(); }));
+	Steps.Add(RunTrialRoute(TEXT("Run the trial (real movement): floor plate, the ceiling gate, ceiling plate, the finish, inside 14 s (side quest complete, best time kept)"),
+		[this, TrialActor, Profile, PlayedCue]()
+		{
+			const AMeridianTimeTrial* Trial = TrialActor();
+			int32 Best = 0;
+			GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetInt(TEXT("Dream_TrialBestTenths"), Best);
+			return Trial && Trial->GetFinishes() == 1 && Trial->GetLastTime() < 14.0f && Best == MeridianTrial::ToTenths(Trial->GetLastTime())
+				&& SawMessage(TEXT("Trial complete")) && SawMessage(TEXT("Your best time")) && SawMessage(TEXT("Gate 1 of 2"))
+				&& PlayedCue(TEXT("SW_TrialCheckpoint")) && PlayedCue(TEXT("SW_TrialFinish")) && QuestDone(TEXT("Quest.W07.TurningRoom"))
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.TurningShard")));
+		}));
+	{
+		// Timing assist: untimed. The clock never runs out (well past the standard 14 s), then finish at leisure.
+		TSharedRef<int32> BestBefore = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Timed challenges set to Untimed: start the trial and wait well past 14 s; it keeps running");
+		Step.TimeoutSeconds = 30.0f;
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		Step.Run = [this, Phase, BestBefore, TrialActor, SetTiming](double, FString& Note) -> EStatus
+		{
+			AMeridianTimeTrial* Trial = TrialActor();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Trial || !Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				SetTiming(EMeridianTimingAssist::Untimed, false);
+				GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetInt(TEXT("Dream_TrialBestTenths"), *BestBefore);
+				Note = Trial->Interact_Implementation(Player).ToString();
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("limit %.1f elapsed %.1f running %d"), Trial->GetLimit(), Trial->GetElapsed(), Trial->IsRunning() ? 1 : 0);
+			if (!Trial->IsRunning() || Trial->GetLimit() != 0.0f || !SawMessage(TEXT("untimed")))
+			{
+				return EStatus::Failed;
+			}
+			return Trial->GetElapsed() > 16.0f ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+		Steps.Add(RunTrialRoute(TEXT("Finish the untimed run at leisure (a slower time does not replace the best)"),
+			[this, TrialActor, BestBefore, SetTiming]()
+			{
+				const AMeridianTimeTrial* Trial = TrialActor();
+				int32 Best = 0;
+				GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetInt(TEXT("Dream_TrialBestTenths"), Best);
+				if (Trial && Trial->GetFinishes() == 2)
+				{
+					SetTiming(EMeridianTimingAssist::Standard, false);
+					return Best == *BestBefore && Trial->GetLastTime() > 16.0f;
+				}
+				return false;
+			}));
+	}
+	Steps.Add(Act(TEXT("Waystone back to the arrival island (normal gravity)"), TEXT("WaystoneFromTurningRoom"), Interact,
+		[this, PlayerNear, GravityIs]() { return PlayerNear(FVector(0, 0, 0), 200.0f) && GravityIs(-1.0f); }));
 	Steps.Add(Act(TEXT("Cross the light bridge to the Inverted Garden"), TEXT("PathToGarden"), Interact, [PlayerNear]() { return PlayerNear(FVector(5500, 0, 0), 200.0f); }));
 
 	Steps.Add(Enter(TEXT("Enter the garden"), TEXT("EnterGarden"), [this, InvertedGarden]() { return ObjectiveDone(InvertedGarden, TEXT("EnterGarden")); }));

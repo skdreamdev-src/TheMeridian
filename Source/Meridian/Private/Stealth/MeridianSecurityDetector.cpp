@@ -44,6 +44,13 @@ void AMeridianSecurityDetector::BeginPlay()
 		bWarnOnSuspicious = true;
 		Params.SecondsToAlert *= 2.0f;
 		PatrolSpeed *= 0.6f;
+		PursuitSpeed *= 0.7f;   // decision 0018 P4: slower pursuit ...
+		GiveUpSeconds *= 0.5f;  // ... and a quicker give-up
+	}
+	if (bPursues && bPursuitBlockedByWalls)
+	{
+		// It is stopped by rock, not by the player's body (it catches by reach, CatchRadiusCm).
+		Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	}
 	if (UMeridianStealthSubsystem* Stealth = GetWorld()->GetSubsystem<UMeridianStealthSubsystem>())
 	{
@@ -213,12 +220,23 @@ void AMeridianSecurityDetector::Tick(float DeltaSeconds)
 		DetectorState = FMeridianDetectorState(); // wakes unaware
 		return;
 	}
-	UpdatePose(DeltaSeconds);
-
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	const AMeridianCharacter* Character = Cast<AMeridianCharacter>(Pawn);
 	const bool bInVehicle = Character && Character->IsInVehicle(); // a hull, not a swimmer: creatures and cameras ignore it
+	if (bPursuing)
+	{
+		if (Pawn && !bInVehicle && UpdatePursuit(DeltaSeconds, Pawn))
+		{
+			return;
+		}
+		if (bPursuing)
+		{
+			EndPursuit(true); // the player boarded something or vanished: it loses them
+		}
+	}
+	UpdatePose(DeltaSeconds);
+
 	const bool bSeen = Pawn && !bInVehicle && !IsBlind() && !bRecoveryPending && CanSee(Pawn);
 	const float Distance = Pawn ? FVector::Dist(GetSensorLocation(), Pawn->GetActorLocation()) : Params.RangeCm;
 
@@ -226,7 +244,14 @@ void AMeridianSecurityDetector::Tick(float DeltaSeconds)
 	MeridianStealth::Update(DetectorState, bSeen, Distance, DeltaSeconds, Params);
 	if (Before != EMeridianAlertState::Alerted && DetectorState.State == EMeridianAlertState::Alerted)
 	{
-		HandleAlerted();
+		if (bPursues)
+		{
+			StartPursuit();
+		}
+		else
+		{
+			HandleAlerted();
+		}
 	}
 	else if (bWarnOnSuspicious && Before == EMeridianAlertState::Unaware && DetectorState.State == EMeridianAlertState::Suspicious && !SuspiciousWarning.IsEmpty())
 	{
@@ -245,6 +270,118 @@ void AMeridianSecurityDetector::Tick(float DeltaSeconds)
 		{
 			Audio->PlayOneShot(MovementCueSound, EMeridianAudioBus::Creature);
 		}
+	}
+}
+
+bool AMeridianSecurityDetector::InSafeZone(const FVector& Location) const
+{
+	for (int32 Index = 0; Index < SafeZoneCentres.Num() && Index < SafeZoneExtents.Num(); ++Index)
+	{
+		if (FBox::BuildAABB(SafeZoneCentres[Index], SafeZoneExtents[Index]).IsInside(Location))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AMeridianSecurityDetector::HasLineOfSight(const AActor* Target) const
+{
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(MeridianPursuitSight), false, this);
+	FHitResult Hit;
+	const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, GetSensorLocation(), Target->GetActorLocation(), ECC_Visibility, Query);
+	return !bBlocked || Hit.GetActor() == Target;
+}
+
+void AMeridianSecurityDetector::StartPursuit()
+{
+	bPursuing = true;
+	++Pursuits;
+	const double Now = GetWorld()->GetTimeSeconds();
+	LastSeenTime = Now;
+	NextPursuitCue = Now + 2.5;
+	UE_LOG(LogMeridian, Log, TEXT("Stealth: %s gives chase (%d)"), *GetName(), Pursuits);
+	UGameInstance* GameInstance = GetGameInstance();
+	if (UMeridianAudioSubsystem* Audio = GameInstance ? GameInstance->GetSubsystem<UMeridianAudioSubsystem>() : nullptr)
+	{
+		Audio->PlayOneShot(PursuitSound, EMeridianAudioBus::Creature);
+	}
+	if (UMeridianFeedbackSubsystem* Feedback = GameInstance && !PursuitMessage.IsEmpty() ? GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr)
+	{
+		Feedback->PushMessage(PursuitMessage, EMeridianFeedbackKind::Refusal, 4.0f);
+	}
+}
+
+bool AMeridianSecurityDetector::UpdatePursuit(float DeltaSeconds, const APawn* Pawn)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const FVector Target = Pawn->GetActorLocation();
+	FVector To = Target - GetActorLocation();
+	To.Z = 0.0f;
+	const float Distance = To.Size();
+	if (Distance <= CatchRadiusCm)
+	{
+		bPursuing = false;
+		HandleAlerted(); // caught: the usual recovery
+		return true;
+	}
+	if (InSafeZone(Target))
+	{
+		EndPursuit(true);
+		return true;
+	}
+	if (HasLineOfSight(Pawn))
+	{
+		LastSeenTime = Now;
+	}
+	else if (Now - LastSeenTime > GiveUpSeconds)
+	{
+		EndPursuit(true);
+		return true;
+	}
+
+	const FVector Step = To.GetSafeNormal() * FMath::Min(PursuitSpeed * DeltaSeconds, Distance);
+	SetActorRotation(FRotator(0.0f, To.Rotation().Yaw, 0.0f));
+	if (bPursuitBlockedByWalls)
+	{
+		FHitResult Hit;
+		SetActorLocation(GetActorLocation() + Step, true, &Hit);
+		if (Hit.bBlockingHit && !Hit.bStartPenetrating)
+		{
+			// Rock in the way: slide along it (it cannot squeeze through a gap narrower than it is).
+			FVector Slide = FVector::VectorPlaneProject(Step * (1.0f - Hit.Time), Hit.Normal);
+			Slide.Z = 0.0f;
+			SetActorLocation(GetActorLocation() + Slide, true);
+		}
+	}
+	else
+	{
+		SetActorLocation(GetActorLocation() + Step); // a presence passes through walls
+	}
+	if (Now >= NextPursuitCue)
+	{
+		NextPursuitCue = Now + 2.5;
+		if (UMeridianAudioSubsystem* Audio = GetGameInstance() ? GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>() : nullptr)
+		{
+			Audio->PlayOneShot(MovementCueSound.IsNull() ? PursuitSound : MovementCueSound, EMeridianAudioBus::Creature);
+		}
+	}
+	return true;
+}
+
+void AMeridianSecurityDetector::EndPursuit(bool bEscaped)
+{
+	bPursuing = false;
+	DetectorState = FMeridianDetectorState(); // it forgets you and goes back to its patrol
+	if (!bEscaped)
+	{
+		return;
+	}
+	++Escapes;
+	UE_LOG(LogMeridian, Log, TEXT("Stealth: %s lost the player (%d escapes)"), *GetName(), Escapes);
+	if (UMeridianFeedbackSubsystem* Feedback = GetGameInstance() && !EscapedMessage.IsEmpty() ? GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr)
+	{
+		Feedback->PushMessage(EscapedMessage, EMeridianFeedbackKind::Info, 5.0f);
 	}
 }
 

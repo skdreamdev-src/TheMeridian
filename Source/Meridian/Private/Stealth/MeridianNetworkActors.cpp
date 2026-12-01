@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Game/MeridianCharacter.h"
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Character.h"
