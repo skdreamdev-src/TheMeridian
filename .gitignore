@@ -4,6 +4,7 @@ DerivedDataCache/
 Intermediate/
 Saved/
 Build/Packaged/
+Build/*/FileOpenOrder/
 Plugins/**/Binaries/
 Plugins/**/Intermediate/
 
