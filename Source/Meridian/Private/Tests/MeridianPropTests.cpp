@@ -74,12 +74,16 @@ bool FMeridianImportedPropsTest::RunTest(const FString& Parameters)
 #if WITH_EDITORONLY_DATA
 	if (TestNotNull(TEXT("vase uses M_CeramicVase04"), VaseMaterial))
 	{
-		int32 Samples = 0;
-		for (const TObjectPtr<UMaterialExpression>& Expression : VaseMaterial->GetExpressions())
+		TestEqual(TEXT("the material holds exactly its three samples (no stale nodes from a rebuild)"), VaseMaterial->GetExpressions().Num(), 3);
+		const UMaterialEditorOnlyData* Inputs = VaseMaterial->GetEditorOnlyData();
+		auto SampledTexture = [](const UMaterialExpression* Expression) -> FString
 		{
-			Samples += Cast<UMaterialExpressionTextureSample>(Expression.Get()) ? 1 : 0;
-		}
-		TestEqual(TEXT("colour, normal and roughness are sampled"), Samples, 3);
+			const UMaterialExpressionTextureSample* Sample = Cast<UMaterialExpressionTextureSample>(Expression);
+			return Sample && Sample->Texture ? Sample->Texture->GetName() : FString();
+		};
+		TestEqual(TEXT("base colour samples the colour map"), SampledTexture(Inputs->BaseColor.Expression), FString(TEXT("T_CeramicVase04_BC")));
+		TestEqual(TEXT("normal samples the normal map"), SampledTexture(Inputs->Normal.Expression), FString(TEXT("T_CeramicVase04_N")));
+		TestEqual(TEXT("roughness samples the roughness map"), SampledTexture(Inputs->Roughness.Expression), FString(TEXT("T_CeramicVase04_R")));
 	}
 #else
 	TestNotNull(TEXT("vase uses M_CeramicVase04"), VaseMaterial);

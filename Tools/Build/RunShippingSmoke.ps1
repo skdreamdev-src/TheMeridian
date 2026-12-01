@@ -24,6 +24,7 @@ Remove-Item $Marker -ErrorAction SilentlyContinue
 $Arguments = @('-nullrhi', '-nosound', '-unattended', '-nosplash', '-MeridianSmokeQuit', "-MeridianSmokeFile=`"$Marker`"")
 $Started = Get-Date
 $Process = Start-Process -FilePath $GameExe -ArgumentList $Arguments -PassThru -NoNewWindow
+$null = $Process.Handle  # PowerShell 5.1 keeps ExitCode only if the handle was opened while the process ran
 if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) {
     $Process.Kill()
     Write-Host "Shipping smoke: FAILED (no exit within $TimeoutSeconds s)"

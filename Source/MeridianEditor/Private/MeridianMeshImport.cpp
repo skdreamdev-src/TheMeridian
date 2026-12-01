@@ -217,7 +217,17 @@ namespace
 				RF_Public | RF_Standalone, nullptr, GWarn));
 			FAssetRegistryModule::AssetCreated(Material);
 		}
-		UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material);
+		// Not UMaterialEditingLibrary::DeleteAllMaterialExpressions: it removes from the array it iterates and skips every
+		// other node (a rebuilt material kept a stale sample). Copy first, then delete.
+		TArray<UMaterialExpression*> Old;
+		for (UMaterialExpression* Expression : Material->GetExpressions())
+		{
+			Old.Add(Expression);
+		}
+		for (UMaterialExpression* Expression : Old)
+		{
+			UMaterialEditingLibrary::DeleteMaterialExpression(Material, Expression);
+		}
 		auto Sample = [Material](UTexture2D* Texture, int32 Y, EMaterialProperty Property, const FString& Output)
 		{
 			UMaterialExpressionTextureSample* Node = Cast<UMaterialExpressionTextureSample>(
