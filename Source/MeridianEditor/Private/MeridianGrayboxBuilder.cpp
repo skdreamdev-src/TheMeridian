@@ -410,6 +410,23 @@ namespace MeridianGraybox
 		return Action;
 	}
 
+	FMeridianDialogueCondition WorldStateIs(const TCHAR* Key, const TCHAR* Value, bool bNegate)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::WorldStateEnumIs;
+		Condition.Key = Key;
+		Condition.FlagValue = Value;
+		Condition.bNegate = bNegate;
+		return Condition;
+	}
+
+	FMeridianGameplayAction ShowEpilogue()
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::ShowEpilogue;
+		return Action;
+	}
+
 	FMeridianDialogueCondition QuestActive(UMeridianQuestDefinition* Quest)
 	{
 		FMeridianDialogueCondition Condition;

@@ -125,4 +125,6 @@ namespace MeridianGraybox
 	FMeridianGameplayAction UnlockAbility(FGameplayTag AbilityId);
 	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value);
 	FMeridianDialogueCondition QuestActive(UMeridianQuestDefinition* Quest);
+	FMeridianDialogueCondition WorldStateIs(const TCHAR* Key, const TCHAR* Value, bool bNegate = false);
+	FMeridianGameplayAction ShowEpilogue();
 }

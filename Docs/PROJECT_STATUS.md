@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home) and **M7 chapter 7 Dreamwalker (Dream Rules: gravity anchors and time lenses in rule fields, moving dream matter, trap-proof changes, reset stones; quests 7.1–7.4 + side quest)** done, verified headless. Next: chapter 8 (Primeval) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker) and **M8 chapter 8 Primeval (Field Study on the shared observation rules, a migrating herd, the basin choice, the oldest Anchor, the guardian predator; quests 8.1–8.5 + side quest)** done, verified headless. Next: the finale (the Convergence choice) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **54/54 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 254/254 steps** from the main menu through chapters 1–7 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **55/55 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 294/294 steps** from the main menu through chapters 1–8 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Chapter 8 (Primeval: The Lost Kingdom): Field Study through tracks, calls and feeding signs, a herd migration, the field station, the oldest Anchor, quests 8.1–8.4 |
+| Next task | The finale (The Convergence): the worlds overlap, a final network decision informed by world state, and three ending families (Separate Paths, Shared Threshold, Unified Control) |
 
 ---
 
@@ -160,6 +160,15 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Content | Worlds W07 (map) and W08 (locked gate); quests 7.1–7.4 + side quest; ability `Ability.DreamRules`; dialogue `Dialogue.W07.Reflection`; key `Dreamwalker_RuleMastery`; audio state; generated sounds: dream bed, gravity cue, time cue. The hub gains the interface socket, the Navigation Gallery and the Primeval gate | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
 | Graybox map | `/Game/Worlds/W07_Dreamwalker/L_W07_Dreamwalker`: arrival island → archipelago → inverted garden → mirror city → cloud cathedral and observatory | Autoplay |
 
+### M8 — Chapter 8, Primeval: The Lost Kingdom (decision 0012, verified headless; design data `Docs/Design/W08_Primeval_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Field Study | `MeridianEcology::IsObservationAbility` (Field Ecology and Field Study), signs filed per world (`Evidence.W08.Sign.*`), confidence read across worlds; ability `Ability.FieldStudy` unlocked by the field kit | `Meridian.Ecology.FieldStudySharesTheRules` + autoplay |
+| Predator | `AMeridianSecurityDetector` gains `bAlwaysWarnWhenSuspicious` and `ReadoutLabel` (HUD "Predator: …"; the House presence now reads "Presence: …"). The guardian patrols the ash field with footfalls, a warning, a rumble and recovery to the edge | Autoplay |
+| Room states | `AMeridianRoomStateActor` also refreshes when a conversation ends, so a choice changes the world at once | Autoplay (the nest cordon) |
+| Content | World W08 (map); quests 8.1–8.5 + side quest; dialogue `Dialogue.W08.StationChoice` (`Choice.W08.BasinPriority`); audio state; generated sounds: basin bed, Field Study cue, Triceratops call, guardian footfalls and rumble. The hub gains the Primeval research archive, the Workshop door, and the Primeval gate now starts 8.1 | `Meridian.Content.*` (no warnings left) |
+| Graybox map | `/Game/Worlds/W08_Primeval/L_W08_Primeval`: floodplain → river delta → field station → fossil corridor → the guardian's ash field | Autoplay |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -211,6 +220,18 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M8 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` | 36 sounds, 0 problems. The earlier 31 are byte-identical; 5 new |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `5 imported or updated`; `79 asset(s) in the slice, 9 written (9 new), 70 unchanged, 0 failure(s), 0 warning(s)`; `Saved map .../L_W08_Primeval.umap (result 0)` |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M8_2` | `Result: Succeeded`, 0 compiler warnings; `Tests: 55 passed, 0 failed, 55 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `Build.bat Meridian Win64 Development` + `RunUAT BuildCookRun ... -nocompileeditor -cook -stage -pak -archive` | `BUILD SUCCESSFUL` (ExitCode=0), cook `0 error(s), 0 warning(s)` |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m8` | `Autoplay: 294/294 steps, all steps passed (exit 0)` on the packaged build |
+| `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_w08_2` | `Autoplay: 294/294 steps, all steps passed (exit 0)`. Run 1 timed out waiting for the camera-trap photo: the autoplay stood beside the trap on the herd's route, and the herd stopped to watch it. The step now withdraws to the blind first (as a researcher would), and run 2 passed. Chapter 8 steps:<br>• gate; basin mix; the kept reflection remembered on arrival; the kit waits for the ground to be read; tracks (possible); browsed cycads; Field Study learned at the kit; the dossier refused on two signs; Field Study at the camp hears the herd behind the ferns (call, no sighting); dossier filed, probable (8.1);<br>• the log waits for a sighting; a sighting from the blind with no disturbance; migration logged; trap placed; withdraw, the herd is photographed (8.2); drone and log (side);<br>• the column needs the scanner; crate; column (alloy older than the Meridian); radio (8.3); protect the nests: the cordon appears and nothing else changes;<br>• the small dromaeosaur sighted and labelled "turkey-sized"; the Anchor waits for the strata; strata; the oldest Anchor (8.4);<br>• huge tracks; walk into the guardian's view: it stops to listen, notices, rumbles, and the player is back at the edge unharmed; wait until it walks north and is calm; **real walk** across the ash field behind it (7.6 s) with no new alert; far gate;<br>• hub: workshop locked → research archived (chapter 8 complete) → workshop opens |
 
 M7 evidence:
 
@@ -317,8 +338,7 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **Chapter 8, Primeval: The Lost Kingdom (W08):** Field Study (tracks, calls, feeding signs), a herd migration, the field station and the oldest Anchor, quests 8.1–8.4, autoplay. The W08 world definition and locked gate already exist.
-- The finale (the Convergence choice), in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- **The finale, The Convergence:** in The Meridian, a final network decision informed by world state (Anchors restored, `Dreamwalker_RuleMastery`, choices such as the reflection and the basin), with three ending families and an epilogue that reflects the save. Then the full campaign autoplay (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
 - Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).

@@ -24,7 +24,9 @@ enum class EMeridianDialogueConditionType : uint8
 	/** Ability tag is unlocked. */
 	AbilityUnlocked,
 	/** Objective FlagValue of quest Key is Completed (or Skipped). Used by interactables to gate actions. */
-	ObjectiveCompleted
+	ObjectiveCompleted,
+	/** Enum world-state key Key currently equals FlagValue (e.g. Dreamwalker_RuleMastery = Mastered). */
+	WorldStateEnumIs
 };
 
 /** A condition on a choice. All conditions on a choice must pass for it to be offered. */
@@ -40,7 +42,7 @@ struct MERIDIAN_API FMeridianDialogueCondition
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue")
 	FName Key;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue", meta = (EditCondition = "Type == EMeridianDialogueConditionType::ChoiceFlagEquals", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue", meta = (EditCondition = "Type == EMeridianDialogueConditionType::ChoiceFlagEquals || Type == EMeridianDialogueConditionType::ObjectiveCompleted || Type == EMeridianDialogueConditionType::WorldStateEnumIs", EditConditionHides))
 	FName FlagValue;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue", meta = (EditCondition = "Type == EMeridianDialogueConditionType::QuestStateIs", EditConditionHides))

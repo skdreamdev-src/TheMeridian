@@ -14,7 +14,9 @@ enum class EMeridianMenuScreen : uint8
 	ConfirmNewGame,
 	Pause,
 	ConfirmReturnToMenu,
-	Settings
+	Settings,
+	/** The finale's epilogue: the ending and what the player changed; Continue returns to the Meridian. */
+	Epilogue
 };
 
 /**
@@ -52,6 +54,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
 	void CloseMenus();
 
+	/** Pauses and shows the finale epilogue (MeridianEpilogue::Compose). */
+	void ShowEpilogue(const TArray<FText>& Lines);
+	const TArray<FText>& GetEpilogueLines() const { return EpilogueLines; }
+
 	/** Escape / B: one step back (settings -> previous screen, confirmation -> its menu, pause -> resume). */
 	void GoBack();
 
@@ -80,5 +86,6 @@ private:
 	TSharedPtr<SWidget> Widget;
 	TWeakObjectPtr<class UGameViewportClient> WidgetViewport;
 	FText StatusText;
+	TArray<FText> EpilogueLines;
 	FDelegateHandle PreLoadMapHandle;
 };

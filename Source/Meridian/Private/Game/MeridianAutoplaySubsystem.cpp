@@ -1804,11 +1804,34 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Herds]() { const AMeridianCameraTrap* Trap = Cast<AMeridianCameraTrap>(FindTagged(TEXT("RiverCameraTrap")));
 			return Trap && Trap->IsPlaced() && ObjectiveDone(Herds, TEXT("PlaceCameraTrap")); }));
 	{
+		// Place it and withdraw: a herd that notices someone standing on its route stops to watch them (and never reaches the trap).
+		TSharedRef<bool> bWithdrawn = MakeShared<bool>(false);
 		FStep Step;
-		Step.Name = TEXT("The herd walks past the trap: photographed (8.2 complete)");
+		Step.Name = TEXT("Withdraw to the blind; the herd walks past the trap and is photographed (8.2 complete)");
 		Step.TimeoutSeconds = 90.0f;
-		Step.Run = [this, HasW08Sign, Profile, Herds](double, FString&) -> EStatus
+		Step.Run = [this, HasW08Sign, Profile, Herds, bWithdrawn](double, FString& Note) -> EStatus
 		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStatus::Running;
+			}
+			if (!*bWithdrawn)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(5000, -1400, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*bWithdrawn = true;
+				return EStatus::Running;
+			}
+			Note.Reset();
+			for (const TCHAR* Tag : { TEXT("TriceratopsA"), TEXT("TriceratopsB") })
+			{
+				if (const AMeridianWildlife* Trike = Cast<AMeridianWildlife>(FindTagged(Tag)))
+				{
+					Note += FString::Printf(TEXT("%s at (%.0f, %.0f) state %d disturbed %d; "), Tag, Trike->GetActorLocation().X, Trike->GetActorLocation().Y,
+						static_cast<int32>(Trike->GetAwareness().State), Trike->GetAwareness().Disturbances);
+				}
+			}
 			return HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::CameraTrap) && QuestDone(Herds)
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.MigrationRoute"))) ? EStatus::Passed : EStatus::Running;
 		};

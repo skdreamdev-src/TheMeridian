@@ -29,6 +29,7 @@ using FMeridianDefFactory = TFunction<UObject*(UClass* Class, const FString& Ass
  *  - Chapter 6, The Last Train Home: Docs/Design/W06_LastTrain_Data.md
  *  - Chapter 7, Dreamwalker: Docs/Design/W07_Dreamwalker_Data.md
  *  - Chapter 8, Primeval: Docs/Design/W08_Primeval_Data.md
+ *  - The finale, The Convergence: Docs/Design/Finale_Convergence_Data.md
  */
 struct MERIDIAN_API FMeridianSliceContent
 {
@@ -106,6 +107,8 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* OldestAnchor = nullptr;            // 8.4
 	UMeridianQuestDefinition* GuardianOfTheBasin = nullptr;      // 8.5
 	UMeridianQuestDefinition* ResearchDrone = nullptr;           // side
+	// Finale — The Convergence (in The Meridian)
+	UMeridianQuestDefinition* Convergence = nullptr;
 
 	UMeridianAbilityDefinition* MemoryVision = nullptr;
 	UMeridianAbilityDefinition* SignalHijack = nullptr;
@@ -120,6 +123,7 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianDialogueDefinition* RouteChoice = nullptr;
 	UMeridianDialogueDefinition* Reflection = nullptr;
 	UMeridianDialogueDefinition* StationChoice = nullptr;
+	UMeridianDialogueDefinition* ConvergenceDecision = nullptr;
 
 	/** Audio states are only built when their sounds exist (see BuildSlice). */
 	UMeridianAudioStateDefinition* HubAudio = nullptr;

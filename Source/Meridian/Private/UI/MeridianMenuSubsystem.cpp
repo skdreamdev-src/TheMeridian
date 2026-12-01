@@ -164,6 +164,23 @@ namespace
 		return Panel(Rows, 0.65f);
 	}
 
+	TSharedRef<SWidget> MakeEpilogue(const FMenuWeak& Menu, const FFrontEndWeak& FrontEnd, const TArray<FText>& Lines, TSharedPtr<SWidget>& OutFocus)
+	{
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (const FText& Text : Lines)
+		{
+			AddRow(List, Label(FrontEnd, Text, 19.0f), 10.0f);
+		}
+		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "EpilogueTitle", "The Convergence"), 40.0f, MenuText, true), 0.0f);
+		Rows->AddSlot().MaxHeight(560.0f).Padding(0.0f, 8.0f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
+		TSharedRef<SButton> Continue = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "EpilogueContinue", "Continue in the Meridian"),
+			[Menu]() { if (Menu.IsValid()) { Menu->CloseMenus(); } });
+		AddRow(Rows, Continue, 12.0f);
+		OutFocus = Continue;
+		return Panel(Rows, 0.92f, 820.0f);
+	}
+
 	TSharedRef<SWidget> MakeSettings(const FMenuWeak& Menu, const FFrontEndWeak& FrontEnd, TSharedPtr<SWidget>& OutFocus)
 	{
 		TSharedRef<FMeridianSettingsData> Working = MakeShared<FMeridianSettingsData>(FrontEnd->GetSettings());
@@ -341,6 +358,16 @@ void UMeridianMenuSubsystem::CloseMenus()
 	}
 }
 
+void UMeridianMenuSubsystem::ShowEpilogue(const TArray<FText>& Lines)
+{
+	EpilogueLines = Lines;
+	if (UWorld* World = GetGameInstance()->GetWorld())
+	{
+		UGameplayStatics::SetGamePaused(World, true);
+	}
+	SetScreen(EMeridianMenuScreen::Epilogue);
+}
+
 void UMeridianMenuSubsystem::GoBack()
 {
 	switch (Screen)
@@ -359,6 +386,7 @@ void UMeridianMenuSubsystem::GoBack()
 		SetScreen(EMeridianMenuScreen::Pause);
 		break;
 	case EMeridianMenuScreen::Pause:
+	case EMeridianMenuScreen::Epilogue:
 		CloseMenus();
 		break;
 	case EMeridianMenuScreen::Main:
@@ -472,6 +500,9 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 		break;
 	case EMeridianMenuScreen::Settings:
 		Content = MakeSettings(WeakMenu, WeakFrontEnd, Focus);
+		break;
+	case EMeridianMenuScreen::Epilogue:
+		Content = MakeEpilogue(WeakMenu, WeakFrontEnd, EpilogueLines, Focus);
 		break;
 	case EMeridianMenuScreen::None:
 		break;

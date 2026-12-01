@@ -27,7 +27,7 @@ TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary,
 		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface,
-		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin };
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, Convergence };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
@@ -42,9 +42,9 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
 		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories,
-		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone };
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, Convergence };
 	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
-	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice };
+	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision };
 	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio, PrimevalAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
@@ -62,6 +62,7 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
 		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, DreamRules, Reflection, DreamwalkerAudio,
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, FieldStudy, StationChoice, PrimevalAudio,
+		Convergence, ConvergenceDecision,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
 		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
 	Objects.Remove(nullptr);
@@ -308,6 +309,43 @@ namespace MeridianSlice
 			Question,
 			Line(TEXT("KeptAnswer"), TEXT("Then I will keep the door while you go on. Memories are not mistakes to be erased."), nullptr, Speaker),
 			Line(TEXT("ReleasedAnswer"), TEXT("Thank you. Remember the Cartographer kindly. I was only ever their reflection."), nullptr, Speaker)
+		};
+		return Dialogue;
+	}
+
+	UMeridianDialogueDefinition* MakeConvergenceDecision(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W00_Convergence"));
+		Dialogue->DialogueId = TEXT("Dialogue.W00.Convergence");
+		Dialogue->WorldId = MeridianTags::World_W00_Meridian;
+		Dialogue->StartNodeId = TEXT("Greeting");
+		auto Decide = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+			Result.Text = FText::FromString(Text);
+			FMeridianDialogueConsequence Set;
+			Set.Type = EMeridianDialogueConsequenceType::SetWorldState;
+			Set.StateEffect.Key = TEXT("Convergence_Choice");
+			Set.StateEffect.Type = EMeridianStateType::Enum;
+			Set.StateEffect.EnumValue = Value;
+			Result.Consequences = { Set };
+			return Result;
+		};
+		FMeridianDialogueChoice NotYet = Choice(TEXT("NotYet"));
+		NotYet.Text = FText::FromString(TEXT("Not yet. I need to think."));
+		FMeridianDialogueNode Question = Line(TEXT("Question"),
+			TEXT("Whatever we choose, something is kept and something is given up. What should the Meridian become?"));
+		Question.Choices = {
+			Decide(TEXT("SeparatePaths"), TEXT("Let each world keep its own shape. Travel stays possible, but rare and careful."), TEXT("SeparatePaths"), TEXT("SeparateAnswer")),
+			Decide(TEXT("SharedThreshold"), TEXT("Open a threshold between them, only where both sides agree."), TEXT("SharedThreshold"), TEXT("SharedAnswer")),
+			Decide(TEXT("UnifiedControl"), TEXT("Hold the network steady from here, as the Cartographer planned."), TEXT("UnifiedControl"), TEXT("UnifiedAnswer")),
+			NotYet };
+		Dialogue->Nodes = {
+			Line(TEXT("Greeting"), TEXT("Every gate is open at once. The worlds are leaning into each other, and the network will settle whichever way we push it."), TEXT("Question")),
+			Question,
+			Line(TEXT("SeparateAnswer"), TEXT("Then the gates go quiet, one by one. Safer. Lonelier. Commit it at the core when you are sure.")),
+			Line(TEXT("SharedAnswer"), TEXT("A door both sides must agree to open. Slower, and it will need tending. Commit it at the core when you are sure.")),
+			Line(TEXT("UnifiedAnswer"), TEXT("Stable, and ours to steer. Every world will feel our hand on the wheel. Commit it at the core when you are sure."))
 		};
 		return Dialogue;
 	}
@@ -775,6 +813,12 @@ namespace MeridianSlice
 			Stage(TEXT("Drone"), { Objective(TEXT("FindDrone")), Objective(TEXT("RecoverDroneLog")) }) }, Factory);
 		S.ResearchDrone->RewardEvidenceIds = { TEXT("Evidence.W08.DroneLog") };
 
+		// Finale — The Convergence (Docs/Design/Finale_Convergence_Data.md): in The Meridian, after chapters 7 and 8.
+		S.Convergence = MakeQuestDef(TEXT("Quest.W00.Convergence"), W00, EMeridianQuestCategory::Main,
+			{ S.ConvergenceInterface->QuestId, S.GuardianOfTheBasin->QuestId }, {
+			Stage(TEXT("Overlap"), { Objective(TEXT("SeeTheOverlap")) }),
+			Stage(TEXT("Decide"), { Objective(TEXT("OpenTheConvergence")), Objective(TEXT("CommitTheChoice")) }) }, Factory);
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
 		S.SpatialEcho = MakeSpatialEcho(Factory);
@@ -788,6 +832,7 @@ namespace MeridianSlice
 		S.RouteChoice = MakeRouteChoice(Factory);
 		S.Reflection = MakeReflection(Factory);
 		S.StationChoice = MakeStationChoice(Factory);
+		S.ConvergenceDecision = MakeConvergenceDecision(Factory);
 		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand, S.DreamRules, S.FieldStudy })
 		{
 			Ability->ActivateSound.Reset();

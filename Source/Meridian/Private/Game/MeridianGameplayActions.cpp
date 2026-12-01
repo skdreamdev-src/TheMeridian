@@ -1,6 +1,8 @@
 #include "Game/MeridianGameplayActions.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Core/MeridianGameplayTags.h"
+#include "Game/MeridianEpilogue.h"
+#include "UI/MeridianMenuSubsystem.h"
 #include "Core/MeridianIds.h"
 #include "Core/MeridianProfileAccess.h"
 #include "Game/MeridianDialogueSubsystem.h"
@@ -188,6 +190,21 @@ namespace MeridianActions
 				return MeridianTrain::InstallCarriage(Profile->Train, Action.TrainId);
 			}
 			Profile->Train.PassengerStates.Add(Action.TrainId, Action.TrainValue);
+			return FMeridianResult::Ok();
+		}
+		case EMeridianActionType::ShowEpilogue:
+		{
+			const FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+			if (!Profile)
+			{
+				return FMeridianResult::Fail(EMeridianReason::NoActiveProfile);
+			}
+			const TArray<FText> Lines = MeridianEpilogue::Compose(*Profile);
+			if (Lines.Num() == 0)
+			{
+				return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("no ending chosen yet"));
+			}
+			GameInstance->GetSubsystem<UMeridianMenuSubsystem>()->ShowEpilogue(Lines);
 			return FMeridianResult::Ok();
 		}
 		case EMeridianActionType::UnlockAbility:

@@ -88,6 +88,12 @@ namespace MeridianDialogue
 		case EMeridianDialogueConditionType::HasEvidence:
 			bPass = Profile.Journal.EvidenceIds.Contains(Condition.Key);
 			break;
+		case EMeridianDialogueConditionType::WorldStateEnumIs:
+		{
+			FName Value;
+			bPass = Profile.WorldProgress.WorldState.GetEnum(Registry, Condition.Key, Value).IsOk() && Value == Condition.FlagValue;
+			break;
+		}
 		case EMeridianDialogueConditionType::AbilityUnlocked:
 			bPass = Profile.Player.UnlockedAbilities.HasTagExact(Condition.Ability);
 			break;

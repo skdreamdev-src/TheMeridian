@@ -28,7 +28,9 @@ enum class EMeridianActionType : uint8
 	/** Sets passenger TrainId's state to TrainValue (e.g. Passenger.Mara = Aboard). */
 	TrainSetPassenger,
 	/** Unlocks ability AbilityId at the moment it is taught (the quest that teaches it also lists it as a reward). */
-	UnlockAbility
+	UnlockAbility,
+	/** Shows the finale's epilogue, composed from the active profile's world state (MeridianEpilogue). */
+	ShowEpilogue
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */

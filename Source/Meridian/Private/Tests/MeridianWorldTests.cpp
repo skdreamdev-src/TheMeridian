@@ -124,7 +124,10 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Dreamwalker_RuleMastery registered as an enum starting Unproven (chapter 7)"),
 		Mastery && Mastery->Type == EMeridianStateType::Enum && Mastery->EnumValues.Num() == 2 && Mastery->EnumValues[0] == FName(TEXT("Unproven"))
 		&& Mastery->EnumValues[1] == FName(TEXT("Mastered")));
-	TestEqual(TEXT("project registry key count (chapters 1-7)"), FMeridianWorldStateRegistry::Project().Num(), 7);
+	const FMeridianStateKeyDef* Convergence = FMeridianWorldStateRegistry::Project().Find(TEXT("Convergence_Choice"));
+	TestTrue(TEXT("Convergence_Choice registered as an enum starting Undecided, with the three ending families (finale)"),
+		Convergence && Convergence->Type == EMeridianStateType::Enum && Convergence->EnumValues.Num() == 4 && Convergence->EnumValues[0] == FName(TEXT("Undecided")));
+	TestEqual(TEXT("project registry key count (chapters 1-7 and the finale; Primeval's evidence set lives in the journal)"), FMeridianWorldStateRegistry::Project().Num(), 8);
 	return true;
 }
 

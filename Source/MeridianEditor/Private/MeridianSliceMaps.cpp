@@ -70,13 +70,38 @@ namespace
 
 		// Chapter 8 finale in the hub: archive the basin's research; the Workshop opens with the field equipment.
 		AMeridianInteractableActor* Archive8 = B.Interactable(TEXT("PrimevalArchiveDesk"), FVector(-1700, -1100, 60), FVector(200, 100, 120), TEXT("Archive"),
-			TEXT("Primeval research archive"), { Objective(S.GuardianOfTheBasin, TEXT("ArchiveTheBasin")), Save() });
+			TEXT("Primeval research archive"), { Objective(S.GuardianOfTheBasin, TEXT("ArchiveTheBasin")), StartQuest(S.Convergence), Save() });
 		Archive8->Conditions = { ObjectiveDone(S.GuardianOfTheBasin, TEXT("ReturnThroughGate")) };
 		Archive8->ConditionFailedMessage = FText::FromString(TEXT("Empty drawers, labelled in a hand you don't know: 'Basin. Before the map.'"));
 		AMeridianInteractableActor* WorkshopDoor = B.Interactable(TEXT("WorkshopDoor"), FVector(600, -1950, 200), FVector(400, 60, 400), TEXT("Open"),
 			TEXT("Workshop"), { Message(TEXT("The workshop opens. The basin's field kit hangs by the bench, ready for the next survey.")) });
 		WorkshopDoor->Conditions = { QuestDone(S.GuardianOfTheBasin) };
 		WorkshopDoor->ConditionFailedMessage = FText::FromString(TEXT("The workshop is locked. Its tools wait for the last expedition's kit."));
+
+		// The finale: the worlds overlap inside the Meridian; decide at the table, commit at the core, then the epilogue.
+		AMeridianObjectiveVolume* Overlap = B.Volume(TEXT("SeeTheOverlap"), FVector(0, -300, 100), FVector(500, 200, 200),
+			{ Objective(S.Convergence, TEXT("SeeTheOverlap"), false),
+			  Message(TEXT("Roots through the concourse floor, rain falling from nowhere, a rail line running into the wall. The worlds are overlapping.")) });
+		Overlap->Conditions = { QuestActive(S.Convergence) };
+		Overlap->bOnce = false;
+		B.RoomState(TEXT("OverlapRoots"), FVector(-900, -600, 40), FVector(500, 80, 80), { QuestActive(S.Convergence) }, false);
+		B.RoomState(TEXT("OverlapRail"), FVector(900, -300, 10), FVector(80, 900, 20), { QuestActive(S.Convergence) }, false);
+		B.RoomState(TEXT("OverlapRain"), FVector(300, -1000, 300), FVector(100, 100, 600), { QuestActive(S.Convergence) }, false);
+		AMeridianInteractableActor* Table = B.Interactable(TEXT("ConvergenceTable"), FVector(1600, -700, 60), FVector(200, 120, 120), TEXT("Decide"),
+			TEXT("Convergence table"), { Objective(S.Convergence, TEXT("OpenTheConvergence"), false), Dialogue(S.ConvergenceDecision) });
+		Table->Conditions = { WorldStateIs(TEXT("Dreamwalker_RuleMastery"), TEXT("Mastered")), QuestActive(S.Convergence) };
+		Table->ConditionFailedMessage = FText::FromString(TEXT("The table shows the network holding its breath. It is not time yet."));
+		AMeridianInteractableActor* Core = B.Interactable(TEXT("ConvergenceCore"), FVector(1600, -1000, 60), FVector(120, 120, 120), TEXT("Commit"),
+			TEXT("Convergence core"), { Objective(S.Convergence, TEXT("CommitTheChoice"), false), Save(), ShowEpilogue() });
+		Core->Conditions = { ObjectiveDone(S.Convergence, TEXT("OpenTheConvergence")), WorldStateIs(TEXT("Convergence_Choice"), TEXT("Undecided"), true) };
+		Core->ConditionFailedMessage = FText::FromString(TEXT("The core waits for a decision at the table."));
+		auto Ending = [&B, &S](const TCHAR* Label, const FVector& Center, const FVector& Size, const TCHAR* Family)
+		{
+			B.RoomState(Label, Center, Size, { QuestDone(S.Convergence), WorldStateIs(TEXT("Convergence_Choice"), Family) }, false);
+		};
+		Ending(TEXT("GateSeals"), FVector(0, 1700, 50), FVector(2000, 40, 100), TEXT("SeparatePaths"));
+		Ending(TEXT("ThresholdArch"), FVector(0, 1200, 300), FVector(600, 60, 600), TEXT("SharedThreshold"));
+		Ending(TEXT("ControlSpire"), FVector(0, 650, 400), FVector(100, 100, 800), TEXT("UnifiedControl"));
 
 		// Chapter 7 finale in the hub: the Convergence map wakes the navigation table; the Navigation Gallery opens.
 		AMeridianInteractableActor* Socket = B.Interactable(TEXT("InterfaceSocket"), FVector(500, 300, 60), FVector(120, 120, 120), TEXT("Install"),

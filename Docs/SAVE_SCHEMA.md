@@ -81,6 +81,8 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 
 | `Dreamwalker_RuleMastery` | enum {Unproven, Mastered} / Unproven | 7.4 completion | M7 (2026-11-30) |
 
+Chapter 8 adds no world-state key. `Primeval_Evidence_Set` (World State Matrix type "set") is the set of `Evidence.W08.*` IDs in `Journal.EvidenceIds`; it is saved, versioned and migrated with the journal (decision 0012, P4). Field Study signs are journal evidence `Evidence.W08.Sign.<Species>.<Kind>`. Wild Earth's signs keep `Evidence.W04.Sign.*`, and confidence reads both. Chapter 8 also adds the choice flag `Choice.W08.BasinPriority` (Nests / Station / Artifact). Schema v2 is unchanged.
+
 Chapter 7 adds the choice flag `Choice.W07.Reflection` (Kept / Released), set in `Dialogue.W07.Reflection`. Dream field states (gravity, time, stabilised) are deliberately **not saved**: every field is at rest on arrival and each region has a reset stone (decision 0011, D5). Dream Rules is unlocked into the existing `Player.UnlockedAbilities` by the new `UnlockAbility` action. Schema v2 is unchanged.
 
 Chapter 6 also uses the existing `Train` section (schema v2, unchanged): `bUnlocked`, `InstalledCarriageIds` (known `Carriage.*` IDs), `PassengerStates` (`Passenger.*` → state) and `Resources["Power.Preset"]` (preset index; invalid values read as Balanced).

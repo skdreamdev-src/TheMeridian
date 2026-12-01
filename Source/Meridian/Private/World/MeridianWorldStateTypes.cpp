@@ -131,6 +131,14 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		const FMeridianResult MasteryResult = R.Register(Mastery);
 		check(MasteryResult.IsOk());
 
+		FMeridianStateKeyDef Convergence;
+		Convergence.Key = TEXT("Convergence_Choice");
+		Convergence.Type = EMeridianStateType::Enum;
+		Convergence.EnumValues = { TEXT("Undecided"), TEXT("SeparatePaths"), TEXT("SharedThreshold"), TEXT("UnifiedControl") };
+		Convergence.Description = TEXT("Set in the finale's Convergence decision. Visible consequence: selects the ending family, the epilogue and the hub's final shape.");
+		const FMeridianResult ConvergenceResult = R.Register(Convergence);
+		check(ConvergenceResult.IsOk());
+
 		return R;
 	}();
 	return Registry;

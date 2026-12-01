@@ -36,6 +36,12 @@ namespace
 		case EMeridianDialogueConditionType::ObjectiveCompleted:
 			bValid = MeridianIds::IsValidNamespacedId(Condition.Key, TEXT("Quest")) && MeridianIds::IsValidLocalId(Condition.FlagValue);
 			break;
+		case EMeridianDialogueConditionType::WorldStateEnumIs:
+		{
+			const FMeridianStateKeyDef* Def = FMeridianWorldStateRegistry::Project().Find(Condition.Key);
+			bValid = Def && Def->Type == EMeridianStateType::Enum && Def->EnumValues.Contains(Condition.FlagValue);
+			break;
+		}
 		}
 		if (!bValid)
 		{
