@@ -32,11 +32,14 @@ $AudioMode = $(if ($NoSound) { '-nosound' } else { '-DeterministicAudio' })
 $Common = @('-nullrhi', $AudioMode, '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
     '-MeridianProfile=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
 if ($GameExe) {
-    & $GameExe @Common *> $null
+    # A packaged game is a GUI-subsystem program: PowerShell does not wait for it with the call operator.
+    $Quoted = $Common | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+    $Process = Start-Process -FilePath $GameExe -ArgumentList $Quoted -Wait -PassThru -NoNewWindow
+    $Exit = $Process.ExitCode
 } else {
     & (Join-Path $EngineRoot 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') $Project '-game' @Common *> $null
+    $Exit = $LASTEXITCODE
 }
-$Exit = $LASTEXITCODE
 
 if (-not (Test-Path $Report)) { Write-Host "NO AUTOPLAY REPORT (exit $Exit) - see $Log"; exit 2 }
 $Data = Get-Content $Report -Raw -Encoding UTF8 | ConvertFrom-Json

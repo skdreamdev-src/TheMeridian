@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b, M1c (playable graybox vertical slice) and **M1.9 (world audio with generated placeholder sounds)** done; next: UI/menus, packaged build smoke test |
-| Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds) |
+| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b, M1c (playable graybox vertical slice), M1.9 (world audio with generated placeholder sounds) and the **packaged-build smoke test** done; next: main menu, pause and settings UI |
+| Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
 | Automated tests | **41/41 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 40/40 steps** playing the real game with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Main menu/settings/pause UI, packaged Development build + packaged autoplay |
+| Next task | Main menu, pause and settings UI (then the packaged autoplay again through the menus) |
 
 ---
 
@@ -84,6 +84,13 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | World-audio runtime | `UMeridianAudioSubsystem`:<br>• persistent 2D layers driven by `FMeridianAudioCrossfader`;<br>• the crossfade starts when the gate opens; shared layers never restart;<br>• a map opened directly enters its state in `AMeridianGameMode::BeginPlay`;<br>• the profile's bus sliders are applied every frame;<br>• works without an audio device | `Meridian.Integration.WorldAudio`; autoplay |
 | Interface cues | `EMeridianFeedbackKind` on `PushMessage` (Positive / Refusal / Saved / Info); interact click on success; ability Activate/Fail cues; gate cue; 0.15 s de-duplication. Cue sounds are configured in `DefaultGame.ini` (`UMeridianAudioConfig`); `/Game/Core/Audio` is always cooked | Same |
 | Headless audio verification | `RunAutoplay.ps1` uses `-DeterministicAudio` (non-realtime renderer: real components, nothing sent to the speakers); `-NoSound` covers the no-device path | Autoplay **40/40** with each |
+
+### Packaged build smoke test ("launch packaged build" acceptance)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Win64 Development package | `RunUAT BuildCookRun -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=D:\Builds\Meridian` (outside the repository) | `BUILD SUCCESSFUL`, 4 min 18 s, 0 warnings, 0 errors |
+| Packaged autoplay | `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe`: the same 40-step playthrough on the cooked, packaged game. The non-realtime audio renderer is linked into non-Shipping game builds, so the packaged run has real audio components too | **40/40 steps, exit 0** (`Saved/Autoplay/autoplay_packaged_m19b.json`; `audioDevice: true`) |
+| Fix found | `RunAutoplay.ps1` did not wait for the packaged exe (a GUI-subsystem program), so it reported "no report" while the game was still running. It now waits with `Start-Process -Wait` and uses the process exit code | Re-run above |
 
 ## 2. Evidence (commands actually run, exact outcomes)
 
