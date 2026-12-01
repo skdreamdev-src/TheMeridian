@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b, M1c (playable graybox vertical slice), M1.9 (world audio with generated placeholder sounds) and the **packaged-build smoke test** done; next: main menu, pause and settings UI |
+| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b, M1c (playable graybox vertical slice), M1.9 (world audio), the packaged-build smoke test and **M1.11 front end (main menu, pause, settings)** done. The Echoes vertical slice is functionally complete end to end; next: chapter 2 (Last Signal) systems and content |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **41/41 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 40/40 steps** playing the real game with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **42/42 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 49/49 steps** from the main menu through the whole slice and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Main menu, pause and settings UI (then the packaged autoplay again through the menus) |
+| Next task | Chapter 2 (Last Signal): world definition, audio state, stealth/hacking rules, graybox map, quests (campaign order) |
 
 ---
 
@@ -92,6 +92,14 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Packaged autoplay | `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe`: the same 40-step playthrough on the cooked, packaged game. The non-realtime audio renderer is linked into non-Shipping game builds, so the packaged run has real audio components too | **40/40 steps, exit 0** (`Saved/Autoplay/autoplay_packaged_m19b.json`; `audioDevice: true`) |
 | Fix found | `RunAutoplay.ps1` did not wait for the packaged exe (a GUI-subsystem program), so it reported "no report" while the game was still running. It now waits with `Start-Process -Wait` and uses the process exit code | Re-run above |
 
+### M1.11 — Front end: main menu, pause, settings (decision 0005, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Main-menu map | `/Game/UI/L_MainMenu` (generated graybox backdrop), `AMeridianMenuGameMode` (spectator, hub audio state, main menu); `GameDefaultMap` points here | Autoplay starts here |
+| Game flow | `UMeridianFrontEndSubsystem`:<br>• Continue (summary: world + save time);<br>• New Game (confirmation over an existing save);<br>• Return to Main Menu (saves first);<br>• Quit;<br>• settings (pending before a profile exists; clamped; applied live; saved on leaving the screen);<br>• backup-restore notice | `Meridian.Integration.FrontEndFlow`; autoplay |
+| Menus | `UMeridianMenuSubsystem` (Slate from code):<br>• main, pause, settings and two confirmations;<br>• keyboard, mouse and gamepad; Escape/B goes back; Escape/Start toggles pause (`IA_Pause`, works while paused);<br>• fonts follow the text-size setting | Autoplay (`widget=1`: the widgets are built and added to the viewport even headless) |
+| Settings screen | 8 audio sliders; subtitles, speaker names, subtitle size and background; text size; camera shake; motion blur; reduce flashing; interact hold/toggle; reset to defaults | Autoplay: subtitle size Large, text 1.25×, music 60 % → applied live (theme 0.349 = gain × 0.6) and on disk after Back |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -135,6 +143,15 @@ M1.9 evidence:
 | `powershell -File Tools\Build\RunAutoplay.ps1 -NoSound` | `Autoplay: 40/40 steps, all steps passed (exit 0)` (logical mix only) |
 | `python -I Tools/Validation/validate_registers.py --self-test` / without flag | `Self-test: PASS`; `Registers: 0 error(s), 0 warning(s)` (10 `GEN-AUD-*` rows) |
 
+M1.11 evidence:
+
+| Command | Outcome |
+|---|---|
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `0 written, 15 unchanged`; `Saved map .../UI/L_MainMenu.umap (result 0)` (the hub and Echoes maps were restored to their committed bytes: their builder code did not change) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
 Issues found and fixed during the work:
 - Every content-build save rewrote all 15 data assets (a new byte layout each save), churning Git LFS. The build now saves only changed assets.
 - A byte-level snapshot comparison flagged every asset with text, because a regenerated `FText::FromString` has no localization key yet. The comparison is now per property, matching the editor's own rule.
@@ -149,7 +166,7 @@ Issues found and fixed during the work:
 | Blueprint exposure of the APIs | Compiles; not opened in the editor UI (no usable GPU session) | GPU machine |
 | Interaction implementers | Engine-generated defaults return `false`, so implementers **must** implement `CanInteract` | Documented in `MeridianInteractable.h` |
 | How the audio sounds | The placeholders and the mix have never been heard. Checked so far: generator measurements, spectrograms, and real components on the non-realtime renderer. Not done: LUFS loudness, spatial 3D sound, occlusion/reverb zones, MetaSounds | Listening tests (owner / D1), then real sound design |
-| Dialogue/subtitle UI | Runner and subtitle rules tested; no widgets | UI milestone |
+| How the menus and HUD look and read | Built and driven headless; never seen on a screen | GPU machine (D1) |
 | What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay teleports next to targets instead of walking, so no human has proven the routes and jumps walkable | GPU machine (D1) |
 | A real engine-side portal travel *failure* | Only simulated in `Meridian.Integration.*` | Packaged-build test with a missing map |
 | Input bindings with real devices | The autoplay calls the same functions the bindings call, but the key and gamepad mappings themselves are unexercised | GPU machine |
@@ -170,9 +187,9 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **UI:** main menu (continue / new game), pause, settings (audio sliders, accessibility), and the "save restored from backup" notice.
-- **Packaging:** a Win64 Development package, then the autoplay run against the packaged build (the "launch packaged build" acceptance test).
-- Then chapter 2+ systems and content, in campaign order.
+- **Chapter 2, Last Signal (W02):** world definition and audio state (the validator already flags its missing audio), stealth/detection and hacking rules as tested logic, graybox map, chapter quests, then the W02 entries in the autoplay.
+- Chapters 3–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).
 

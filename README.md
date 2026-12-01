@@ -40,10 +40,11 @@ powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
 - The content build imports changed sounds, saves only the data assets the spec changed, and rebuilds both maps. Add `-NoMaps` when the map code is unchanged, so the map files are not rewritten.
 - The autoplay mixes audio on the engine's silent non-realtime renderer (`-DeterministicAudio`), so nothing plays aloud. Add `-NoSound` to run without an audio device.
 
-Play it yourself (needs a GPU): open the project in the editor (the hub map loads) and press Play, or run `UnrealEditor.exe Meridian.uproject -game`. Controls:
+Play it yourself (needs a GPU): run `UnrealEditor.exe Meridian.uproject -game` (starts at the main menu: Continue / New Game / Settings / Quit), or open the project in the editor (the hub map loads) and press Play. A packaged build is made with `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=D:\Builds\Meridian`, and `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe` plays it headless. Controls:
 - **Move:** WASD / left stick. **Look:** mouse / right stick. **Jump:** Space / A.
 - **Interact or continue dialogue:** E / X. **Dialogue choices:** 1–4 / D-pad.
 - **World ability (Memory Vision in Echoes):** Q / Y. **Quick save:** F5.
+- **Pause menu:** Escape / Start. In menus: arrows / stick / mouse to move, Enter / A to choose, Escape / B to go back.
 
 The same steps by hand:
 
