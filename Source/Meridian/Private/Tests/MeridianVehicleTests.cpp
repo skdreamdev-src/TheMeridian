@@ -68,21 +68,34 @@ bool FMeridianSubmersibleTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("no tether, no limit"), MeridianSubmersible::ClampToTether(Far, FVector::ZeroVector, 0.0f));
 
 	// Autopilot (vehicle assist) flies the authored canyon route (the map's AssistRoute) to the dock with no help.
-	const TArray<FVector> Route = { FVector(5900, -300, -1390), FVector(6150, 300, -2700), FVector(6550, 300, -3900), FVector(6880, 0, -4250) };
+	const TArray<FVector> Route = { FVector(5900, -300, -1390), FVector(6150, 450, -2200), FVector(6550, 450, -3900), FVector(6880, 0, -4250) };
 	FMeridianSubmersibleState Auto;
 	FVector Location(5400.0f, -650.0f, -1390.0f);
 	int32 Waypoint = 0;
 	bool bDocked = false;
+	float WidestInCanyon = 0.0f;
 	for (int32 Frame = 0; Frame < 60 * 90 && !bDocked; ++Frame)
 	{
 		if (Waypoint < Route.Num() - 1 && FVector::Dist(Location, Route[Waypoint]) < 150.0f)
 		{
 			++Waypoint;
 		}
-		Location += MeridianSubmersible::Step(Auto, MeridianSubmersible::Autopilot(Location, Auto.Yaw, Route[Waypoint]), Params, Dt);
+		Location += MeridianSubmersible::Step(Auto, MeridianSubmersible::Autopilot(Location, Auto, Route[Waypoint], Params), Params, Dt);
 		bDocked = FVector::Dist(Location, Route.Last()) <= 250.0f;
+		if (Location.X > 5600.0f)
+		{
+			WidestInCanyon = FMath::Max(WidestInCanyon, FMath::Abs(static_cast<float>(Location.Y)));
+		}
 	}
 	TestTrue(TEXT("the autopilot reaches the dock within 90 s"), bDocked);
+	// The canyon walls stand at |Y| = 800 and the hull is up to 150 cm from its centre: it must stay well inside.
+	TestTrue(*FString::Printf(TEXT("the autopilot stays clear of the canyon walls (widest |Y| %.0f cm)"), WidestInCanyon), WidestInCanyon < 600.0f);
+
+	// It brakes into a waypoint rather than coasting past it.
+	FMeridianSubmersibleState Fast;
+	Fast.Speed = Params.MaxSpeed;
+	const FMeridianPilotInput Approach = MeridianSubmersible::Autopilot(FVector::ZeroVector, Fast, FVector(300.0f, 0.0f, 0.0f), Params);
+	TestTrue(TEXT("at top speed three metres out, the autopilot brakes"), Approach.Throttle < 0.0f);
 	return true;
 }
 

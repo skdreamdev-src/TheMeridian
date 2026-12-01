@@ -44,17 +44,31 @@ namespace MeridianSubmersible
 		return true;
 	}
 
-	FMeridianPilotInput Autopilot(const FVector& Location, float Yaw, const FVector& Waypoint)
+	FMeridianPilotInput Autopilot(const FVector& Location, const FMeridianSubmersibleState& State, const FVector& Waypoint,
+		const FMeridianSubmersibleParams& Params)
 	{
+		constexpr float Arrived = 40.0f;
 		FMeridianPilotInput Input;
 		const FVector To = Waypoint - Location;
 		const float Distance2D = To.Size2D();
-		if (Distance2D > 40.0f)
+		float Desired = 0.0f;
+		if (Distance2D > Arrived)
 		{
-			const float Delta = FRotator::NormalizeAxis(To.Rotation().Yaw - Yaw);
+			const float Delta = FRotator::NormalizeAxis(To.Rotation().Yaw - State.Yaw);
 			Input.Turn = FMath::Clamp(Delta / 25.0f, -1.0f, 1.0f);
-			// Turn on the spot first, then go: a careful pilot never sweeps sideways into a wall.
-			Input.Throttle = FMath::Abs(Delta) < 30.0f ? FMath::Clamp(Distance2D / 400.0f, 0.25f, 1.0f) : 0.0f;
+			if (FMath::Abs(Delta) < 30.0f)
+			{
+				// Turn on the spot first, then go, and never faster than the brakes can stop it at the waypoint.
+				Desired = FMath::Min(Params.MaxSpeed, 0.7f * FMath::Sqrt(2.0f * Params.BrakeDeceleration * (Distance2D - Arrived)));
+			}
+		}
+		if (State.Speed > Desired + 15.0f)
+		{
+			Input.Throttle = -1.0f; // against the motion: the brake
+		}
+		else if (State.Speed < Desired - 15.0f)
+		{
+			Input.Throttle = 1.0f;
 		}
 		Input.Vertical = FMath::Clamp(To.Z / 150.0f, -1.0f, 1.0f);
 		return Input;

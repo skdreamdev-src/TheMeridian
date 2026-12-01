@@ -80,8 +80,13 @@ namespace MeridianSubmersible
 	/** Keeps Location inside the tether sphere around Anchor. True if it had to be held back. */
 	MERIDIAN_API bool ClampToTether(FVector& Location, const FVector& Anchor, float LengthCm);
 
-	/** Vehicle assist (autopilot): the input that steers a craft at Location heading Yaw toward Waypoint. */
-	MERIDIAN_API FMeridianPilotInput Autopilot(const FVector& Location, float Yaw, const FVector& Waypoint);
+	/**
+	 * Vehicle assist (autopilot): the input a careful pilot gives a craft at Location (heading and speed in State) to
+	 * reach Waypoint: turn on the spot before going, never faster than it can brake to a stop at the waypoint, and hold
+	 * there while the depth catches up.
+	 */
+	MERIDIAN_API FMeridianPilotInput Autopilot(const FVector& Location, const FMeridianSubmersibleState& State, const FVector& Waypoint,
+		const FMeridianSubmersibleParams& Params);
 }
 
 /**

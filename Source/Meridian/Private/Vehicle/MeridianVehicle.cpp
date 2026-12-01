@@ -200,7 +200,7 @@ void AMeridianSubmersible::Tick(float DeltaSeconds)
 		{
 			++AssistWaypoint;
 		}
-		Input = MeridianSubmersible::Autopilot(GetActorLocation(), HandlingState.Yaw, AssistRoute[AssistWaypoint]);
+		Input = MeridianSubmersible::Autopilot(GetActorLocation(), HandlingState, AssistRoute[AssistWaypoint], Handling);
 	}
 	else
 	{
