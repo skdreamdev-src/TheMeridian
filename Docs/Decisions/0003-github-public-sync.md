@@ -16,7 +16,7 @@
 ## Consequences the owner accepted by asking for a public repository
 - The complete design package (`ProjectBrief/`, including the story bible and concept images) and all session transcripts are publicly readable.
 - Auto-sync commits can contain work in progress (the build may not pass at that commit). Milestone commits are the verified ones, and their messages state the test results.
-- Commits keep the author identity from the global Git config (`justindreamdev-sketch` no-reply address). This was not changed.
+- **Commit author (the owner's choice, 2026-12-01):** every commit is signed as `skdreamdev-src` with its GitHub no-reply address, set in this repository's own Git config. The 51 commits made before the first push were re-signed the same way, with file contents and dates unchanged, before anything was published. The old history stays on the local branch `backup/before-author-rewrite-2026-12-01`, which the sync never pushes (it pushes only `main`).
 
 ## Clean-up done before the first public push
 - The Android file-server plugin is disabled in `Meridian.uproject` (Windows-only project), and its editor-generated `SecurityToken` was removed from `Config/DefaultEngine.ini`. The old token remains in the first commit's history. It only authorises connections to an Android development file server, which this project never builds.

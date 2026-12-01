@@ -6,7 +6,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-11-30 |
-| Repository path | `D:\Dev\TheMeridian` (local Git + LFS, branch `main`; first commit `e7d2afa`, 2026-11-30) |
+| Repository path | `D:\Dev\TheMeridian` (local Git + LFS, branch `main`; first commit `322df82`, 2026-11-30) |
 | Unreal project file | `Meridian.uproject` (C++ module `Meridian`) |
 | Unreal Engine version | 5.8.3 (CL 58210709), launcher install `C:\Program Files\Epic Games\UE_5.8` |
 | Compiler | MSVC 14.44.35229 (VS Build Tools 2022 17.14), Windows SDK 10.0.22621.0; accepted by UBT |
