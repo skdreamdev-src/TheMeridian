@@ -687,6 +687,71 @@ def presence_steps(seed: int = 8005) -> np.ndarray:
     return normalise(fade_edges(out, 0.005, 0.3), peak_dbfs=-10.0)
 
 
+# ------------------------------------------------------------------------------------------ Wild Earth (W04)
+
+def forest_bed(seed: int = 9001, seconds: float = 40.0) -> np.ndarray:
+    """Temperate forest edge: wind in broadleaf trees, a different set of songbirds, a distant stream, a woodpecker."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    out = np.zeros((n, 2))
+    gust = 0.35 + 0.65 * smooth_random(rng, n, seconds, 5)
+    leaves = spectral_filter(noise(rng, n, 2), lo=300.0, hi=5000.0, tilt=-0.4)
+    out += leaves / np.std(leaves) * gust[:, None] * 0.28
+    stream = spectral_filter(noise(rng, n, 2), lo=500.0, hi=4000.0, tilt=-0.2)
+    out += stream / np.std(stream) * 0.05
+    # Songbirds: warbling phrases (rapid alternating pitches) and a two-note "tee-oo".
+    for _ in range(14):
+        if rng.uniform() < 0.6:
+            parts = []
+            base = rng.uniform(3000.0, 4200.0)
+            for k in range(rng.integers(5, 10)):
+                f = base * (1.0 + 0.15 * np.sin(k * 1.7))
+                parts += [chirp(f, f * rng.uniform(0.9, 1.1), rng.uniform(0.04, 0.07), harmonic2=0.08), np.zeros(int(0.015 * SR))]
+            sig = np.concatenate(parts)
+        else:
+            sig = np.concatenate([chirp(3600.0, 3500.0, 0.18), np.zeros(int(0.08 * SR)), chirp(2700.0, 2600.0, 0.25)])
+        add_circular(out, int(rng.uniform(0, seconds) * SR), sig, pan=rng.uniform(-0.9, 0.9), gain=rng.uniform(0.06, 0.14))
+    # A woodpecker drumming twice per loop, far off.
+    for start_s in (12.0, 31.0):
+        for k in range(14):
+            m = int(0.02 * SR)
+            tt = np.arange(m) / SR
+            knock = np.sin(2 * np.pi * 900.0 * tt) * np.exp(-tt / 0.004)
+            add_circular(out, int((start_s + k * 0.055) * SR), knock, pan=-0.6, gain=0.04 * (1.0 - k / 20.0))
+    out = reverb_circular(out, reverb_ir(rng, 2.0, 0.4, brightness=8000.0), wet=0.18)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def field_ecology_cue(seed: int = 9002) -> np.ndarray:
+    """Field Ecology: a soft camera shutter and a pencil note."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(0.9 * SR))
+    for start, f in ((0.0, 3800.0), (0.06, 2600.0)):  # shutter: two quick mechanical clicks
+        m = int(0.03 * SR)
+        tt = np.arange(m) / SR
+        click = spectral_filter(noise(rng, m), lo=1500.0, hi=7000.0) * np.exp(-tt / 0.006)
+        add_linear(out, int(start * SR), click / np.std(click) * 0.4 + np.sin(2 * np.pi * f * tt) * np.exp(-tt / 0.004) * 0.3)
+    m = int(0.45 * SR)
+    tt = np.arange(m) / SR
+    scratch = spectral_filter(noise(rng, m), lo=2500.0, hi=9000.0) * (0.5 + 0.5 * np.sin(2 * np.pi * 9.0 * tt)) ** 2 * env_ar(m, 0.02, 0.1)
+    add_linear(out, int(0.3 * SR), scratch / np.std(scratch) * 0.12)
+    return normalise(fade_edges(out, 0.001, 0.1), peak_dbfs=-12.0)
+
+
+def lynx_call(seed: int = 9003) -> np.ndarray:
+    """A lynx's low, wavering moan, heard from a distance (an original synthetic impression, not a recording)."""
+    rng = np.random.default_rng(seed)
+    n = int(1.8 * SR)
+    t = np.arange(n) / SR
+    f = 260.0 + 90.0 * np.sin(np.pi * t / t[-1]) + 12.0 * np.sin(2 * np.pi * 6.0 * t)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    voice = sum(np.sin(k * phase) / (k ** 1.3) for k in range(1, 7)) * np.sin(np.pi * t / t[-1]) ** 1.5
+    breath = spectral_filter(noise(rng, n), lo=400.0, hi=2500.0) * np.sin(np.pi * t / t[-1]) ** 2
+    out = spectral_filter(voice + breath / np.std(breath) * 0.08, hi=2200.0, order=1)  # distance
+    out = reverb_linear(out, reverb_ir(rng, 2.0, 0.5, brightness=4000.0), wet=0.35)
+    return normalise(fade_edges(out, 0.05, 0.3), peak_dbfs=-10.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -726,6 +791,13 @@ SOUNDS = [
      "Room-state change: subtle wood settling and a low exhale"),
     ("SW_PresenceSteps", presence_steps, False, "Creature", "/Game/Core/Audio/W03", "W03", "Presence",
      "The presence: four slow heavy footsteps, heard through a wall"),
+    # Chapter 4
+    ("SW_ForestBed", forest_bed, True, "Ambience", "/Game/Core/Audio/W04", "W04", "Ambience bed",
+     "Wild Earth forest edge: leaf wind, songbirds, distant stream, woodpecker"),
+    ("SW_FieldEcology", field_ecology_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W04", "Ability",
+     "Field Ecology: soft camera shutter and pencil note"),
+    ("SW_CallLynx", lynx_call, False, "Creature", "/Game/Core/Audio/W04", "W04", "Wildlife call",
+     "Lynx call impression: low wavering moan at a distance (synthetic)"),
 ]
 
 

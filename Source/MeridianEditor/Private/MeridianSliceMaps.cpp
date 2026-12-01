@@ -3,6 +3,7 @@
 #include "Core/MeridianGameplayTags.h"
 #include "Dev/MeridianSliceSpec.h"
 #include "Game/MeridianInteractableActor.h"
+#include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
@@ -53,7 +54,19 @@ namespace
 		B.Interactable(TEXT("HouseGate"), FVector(1300, 1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("House Gate"),
 			{ StartQuest(S.TheInheritance), Travel(MeridianTags::World_W03_House) });
 		B.Interactable(TEXT("WildEarthGate"), FVector(-1300, 1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Wild Earth Gate"),
-			{ Travel(MeridianTags::World_W04_WildEarth) });
+			{ StartQuest(S.BrokenCorridor), Travel(MeridianTags::World_W04_WildEarth) });
+		B.Interactable(TEXT("DeepBlueGate"), FVector(-1800, 1100, 200), FVector(60, 400, 400), TEXT("Activate"), TEXT("Deep Blue Gate"),
+			{ Travel(MeridianTags::World_W05_DeepBlue) });
+
+		// Chapter 4 finale in the hub: report the findings; the Research Lab opens.
+		AMeridianInteractableActor* Bench = B.Interactable(TEXT("ResearchBench"), FVector(-1500, 900, 60), FVector(200, 100, 120), TEXT("Report"),
+			TEXT("Research bench"), { Objective(S.PatternInTracks, TEXT("ReportFindings")), Save() });
+		Bench->Conditions = { ObjectiveDone(S.PatternInTracks, TEXT("ReturnThroughGate")) };
+		Bench->ConditionFailedMessage = FText::FromString(TEXT("The bench is set for field data you have not brought back yet."));
+		AMeridianInteractableActor* Lab = B.Interactable(TEXT("ResearchLabDoor"), FVector(-1950, -1000, 200), FVector(60, 400, 400), TEXT("Open"),
+			TEXT("Research lab"), { Message(TEXT("The research lab opens. Specimen drawers line the walls, most still empty.")) });
+		Lab->Conditions = { QuestDone(S.PatternInTracks) };
+		Lab->ConditionFailedMessage = FText::FromString(TEXT("The research lab is sealed. Its instruments wait for field data."));
 
 		// Chapter 3 finale in the hub: file the coordinates; the crew quarters open.
 		AMeridianInteractableActor* Cartography = B.Interactable(TEXT("CartographyTable"), FVector(-1500, -300, 60), FVector(200, 120, 120), TEXT("File"),
@@ -434,6 +447,130 @@ namespace
 		return B.Save();
 	}
 
+	/**
+	 * Wild Earth graybox (Docs/Design/W04_WildEarth_Data.md): forest edge (deer herd, tracks) -> blocked
+	 * migration corridor -> marsh (heron, moose, water, outflow valve, injured curlew) -> field station
+	 * (generator, camera trap, lynx route, notebook, track casts).
+	 */
+	bool BuildWildEarth(const FMeridianSliceContent& S)
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Worlds/W04_WildEarth/L_W04_WildEarth"), -1000.0f);
+		B.Lighting();
+		B.Box(TEXT("Valley_Floor"), FVector(2000, -500, -25), FVector(7000, 7000, 50));
+
+		// Forest edge.
+		B.Arrival(FVector(0, 0, 110), 0.0f, MeridianTags::Arrival_W04_Entry);
+		B.Volume(TEXT("W04_ArrivalStart"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ StartQuest(S.BrokenCorridor), Message(TEXT("Wild Earth. Birdsong, and somewhere a herd that should have moved on weeks ago.")) });
+		B.Interactable(TEXT("W04ReturnGate"), FVector(-400, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.PatternInTracks, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		B.Volume(TEXT("ReachForestEdge"), FVector(600, 0, 100), FVector(200, 600, 200), { Objective(S.BrokenCorridor, TEXT("ReachForestEdge"), false) });
+		AMeridianFieldSign* DeerTracks = B.InteractableOf<AMeridianFieldSign>(TEXT("DeerTracks"), FVector(900, 400, 20), FVector(120, 80, 20), TEXT("Read"),
+			TEXT("Hoof prints"), { Objective(S.BrokenCorridor, TEXT("ReadDeerTracks"), false) });
+		DeerTracks->SpeciesId = TEXT("RedDeer");
+		DeerTracks->SpeciesName = FText::FromString(TEXT("Red deer"));
+		DeerTracks->Kind = EMeridianSignKind::Track;
+		B.Box(TEXT("Tree_A"), FVector(400, 900, 300), FVector(80, 80, 600));
+		B.Box(TEXT("Tree_B"), FVector(1300, 700, 300), FVector(80, 80, 600));
+		B.Box(TEXT("Tree_C"), FVector(200, -700, 300), FVector(80, 80, 600));
+
+		FMeridianWildlifeParams DeerParams;
+		DeerParams.Temperament = EMeridianTemperament::Skittish;
+		DeerParams.AwarenessRadius = 1500.0f;
+		DeerParams.ComfortRadius = 700.0f;
+		AMeridianWildlife* Herd = B.Wildlife(TEXT("DeerHerd"), FVector(1300, -1200, 100), FVector(250, 80, 150), TEXT("RedDeer"), TEXT("Red deer"), DeerParams);
+		Herd->PatrolPoints = { FVector(1000, -1200, 100), FVector(1800, -1000, 100) };
+		Herd->Speed = 200.0f;
+		Herd->RetreatPoint = FVector(500, -2000, 100);
+		Herd->AlternatePatrolPoints = { FVector(1800, -1000, 100), FVector(2300, 0, 100), FVector(3300, 0, 100), FVector(4300, 0, 100) };
+		Herd->AlternateWhen = { ObjectiveDone(S.PatternInTracks, TEXT("ClearCorridor")) };
+		Herd->AlternateArrivalActions = { Objective(S.PatternInTracks, TEXT("HerdCrossesCorridor"), false), StartQuest(S.PatternInTracks),
+			Message(TEXT("The herd threads through the reopened corridor, unhurried.")) };
+		Herd->WaryMessage = FText::FromString(TEXT("The deer lift their heads and go still."));
+		Herd->ReactMessage = FText::FromString(TEXT("The herd bolts for the trees. Too close."));
+
+		// The blocked migration corridor (the habitat intervention).
+		B.Box(TEXT("Corridor_RockN"), FVector(3000, 550, 200), FVector(1400, 100, 400));
+		B.Box(TEXT("Corridor_RockS"), FVector(3000, -550, 200), FVector(1400, 100, 400));
+		AMeridianRoomStateActor* Debris = B.RoomState(TEXT("CorridorDebris"), FVector(2700, 0, 150), FVector(200, 900, 300),
+			{ ObjectiveDone(S.PatternInTracks, TEXT("ClearCorridor")) }, true);
+		Debris->ChangeMessage = FText::FromString(TEXT("The corridor is open again."));
+		B.Interactable(TEXT("InspectBlockage"), FVector(2450, 300, 80), FVector(80, 80, 160), TEXT("Inspect"), TEXT("Fallen fence and landslip"),
+			{ Objective(S.BrokenCorridor, TEXT("InspectBlockage")), StartQuest(S.QuietWater),
+			  Message(TEXT("A collapsed survey fence and a landslip block the deer's route. Clearing it will need the station's winch.")) });
+		B.Interactable(TEXT("CorridorWinch"), FVector(2400, 0, 80), FVector(80, 80, 160), TEXT("Clear"), TEXT("Winch and pry bar"),
+			{ Objective(S.PatternInTracks, TEXT("ClearCorridor")), Message(TEXT("You winch the fence posts clear and lever the rocks aside.")) });
+
+		// Marsh: the heron (skittish), the moose (territorial), the water and its source.
+		FMeridianWildlifeParams HeronParams;
+		HeronParams.Temperament = EMeridianTemperament::Skittish;
+		HeronParams.AwarenessRadius = 1600.0f;
+		HeronParams.ComfortRadius = 900.0f;
+		AMeridianWildlife* Heron = B.Wildlife(TEXT("Heron"), FVector(1500, -2600, 100), FVector(60, 60, 160), TEXT("Heron"), TEXT("Grey heron"), HeronParams);
+		Heron->RetreatPoint = FVector(2200, -3600, 100);
+		Heron->SightingActions = { Objective(S.QuietWater, TEXT("ObserveHeron"), false) };
+		Heron->WaryMessage = FText::FromString(TEXT("The heron freezes, neck stretched, watching you."));
+		Heron->ReactMessage = FText::FromString(TEXT("The heron lifts off with a hoarse croak."));
+		FMeridianWildlifeParams MooseParams;
+		MooseParams.Temperament = EMeridianTemperament::Territorial;
+		MooseParams.AwarenessRadius = 1300.0f;
+		MooseParams.ComfortRadius = 700.0f;
+		AMeridianWildlife* Moose = B.Wildlife(TEXT("Moose"), FVector(300, -1800, 120), FVector(220, 90, 200), TEXT("Moose"), TEXT("Moose"), MooseParams);
+		Moose->PatrolPoints = { FVector(200, -1800, 120), FVector(600, -2000, 120) };
+		Moose->Speed = 80.0f;
+		Moose->WaryMessage = FText::FromString(TEXT("The moose lowers its head and stares. Give it space."));
+		Moose->ReactMessage = FText::FromString(TEXT("The moose bluff-charges! You scramble back out of its way."));
+		B.Interactable(TEXT("MarshWater"), FVector(1100, -2300, 40), FVector(100, 100, 40), TEXT("Sample"), TEXT("Marsh water"),
+			{ Objective(S.QuietWater, TEXT("SampleWater")), Message(TEXT("Cloudy, with a metallic film. Something upstream is leaking.")) });
+		B.Interactable(TEXT("OutflowValve"), FVector(2600, -3000, 80), FVector(80, 80, 160), TEXT("Close"), TEXT("Station outflow valve"),
+			{ Objective(S.QuietWater, TEXT("CloseOutflowValve")), StartQuest(S.FieldStation),
+			  Message(TEXT("The valve squeals shut. Downstream, the film begins to thin.")) });
+		B.Interactable(TEXT("InjuredCurlew"), FVector(-200, -1500, 40), FVector(60, 40, 40), TEXT("Check"), TEXT("Injured curlew"),
+			{ StartQuest(S.InjuredCurlew, /*bRequired*/ true), Objective(S.InjuredCurlew, TEXT("FindInjuredBird"), false),
+			  Message(TEXT("A curlew with a damaged wing, tangled in old fencing. The station will have a splint kit.")) });
+
+		// Field station: walls keep the lynx route out of sight from inside.
+		B.Box(TEXT("Station_WallN"), FVector(4000, -1700, 200), FVector(1600, 60, 400));
+		B.Box(TEXT("Station_WallE"), FVector(4800, -2350, 200), FVector(60, 1300, 400));
+		B.Box(TEXT("Station_WallS"), FVector(4000, -3000, 200), FVector(1600, 60, 400));
+		B.Interactable(TEXT("StationGenerator"), FVector(3400, -1900, 80), FVector(120, 80, 160), TEXT("Restart"), TEXT("Station generator"),
+			{ Objective(S.FieldStation, TEXT("RestoreStationPower")), Message(TEXT("The station hums back to life.")) });
+		AMeridianCameraTrap* Trap = B.InteractableOf<AMeridianCameraTrap>(TEXT("CameraTrapPost"), FVector(3800, -1350, 80), FVector(40, 40, 160), TEXT("Place"),
+			TEXT("Camera trap post"), { Objective(S.FieldStation, TEXT("PlaceCameraTrap")) });
+		Trap->TriggerRadius = 450.0f;
+		FMeridianWildlifeParams LynxParams;
+		LynxParams.Temperament = EMeridianTemperament::Skittish;
+		LynxParams.AwarenessRadius = 1200.0f;
+		LynxParams.ComfortRadius = 600.0f;
+		AMeridianWildlife* Lynx = B.Wildlife(TEXT("Lynx"), FVector(3400, -1000, 90), FVector(120, 50, 90), TEXT("Lynx"), TEXT("Eurasian lynx"), LynxParams);
+		Lynx->PatrolPoints = { FVector(3400, -1000, 90), FVector(4300, -1000, 90) };
+		Lynx->Speed = 160.0f;
+		Lynx->RetreatPoint = FVector(4900, -200, 90);
+		Lynx->bCalls = true;
+		Lynx->CallSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W04/SW_CallLynx.SW_CallLynx")));
+		AMeridianFieldSign* LynxTracks = B.InteractableOf<AMeridianFieldSign>(TEXT("LynxTracks"), FVector(4100, -750, 20), FVector(100, 80, 20), TEXT("Read"),
+			TEXT("Large cat prints"));
+		LynxTracks->SpeciesId = TEXT("Lynx");
+		LynxTracks->SpeciesName = FText::FromString(TEXT("Eurasian lynx"));
+		LynxTracks->Kind = EMeridianSignKind::Track;
+		AMeridianInteractableActor* Notebook = B.Interactable(TEXT("FieldNotebook"), FVector(3700, -2400, 90), FVector(80, 60, 30), TEXT("Review"), TEXT("Field notebook"),
+			{ Objective(S.FieldStation, TEXT("ConfirmLynx")), StartQuest(S.PatternInTracks),
+			  Message(TEXT("Lynx: confirmed (track, call, camera trap). Its territory has shifted four kilometres east in a month.")) });
+		Notebook->Conditions = { HasEvidence(MeridianEcology::SignEvidenceId(TEXT("Lynx"), EMeridianSignKind::Track)),
+			HasEvidence(MeridianEcology::SignEvidenceId(TEXT("Lynx"), EMeridianSignKind::Call)),
+			HasEvidence(MeridianEcology::SignEvidenceId(TEXT("Lynx"), EMeridianSignKind::CameraTrap)) };
+		Notebook->ConditionFailedMessage = FText::FromString(TEXT("Not confirmed yet: the notebook wants a track, a call and a camera-trap image."));
+		AMeridianInteractableActor* Rescue = B.Interactable(TEXT("RescueCase"), FVector(3500, -2800, 60), FVector(100, 60, 60), TEXT("Take"), TEXT("Rescue case"),
+			{ Objective(S.InjuredCurlew, TEXT("SplintWing")), Message(TEXT("You splint the curlew's wing and free it; it limps into the reeds.")) });
+		Rescue->Conditions = { ObjectiveDone(S.InjuredCurlew, TEXT("FindInjuredBird")) };
+		Rescue->ConditionFailedMessage = FText::FromString(TEXT("A splint kit and bandages. Nothing needs them yet."));
+		B.Interactable(TEXT("TrackCastTable"), FVector(4100, -2500, 90), FVector(160, 100, 30), TEXT("Compare"), TEXT("Track casts"),
+			{ Objective(S.PatternInTracks, TEXT("CompareTrackCasts")), GrantEvidence(TEXT("Evidence.W04.ThreeToedPrint")),
+			  Message(TEXT("Among the deer casts, one print has three toes and no business being here.")) });
+
+		return B.Save();
+	}
+
 	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
 	bool BuildMainMenu()
 	{
@@ -459,6 +596,7 @@ namespace MeridianSliceMaps
 		const bool bEchoes = BuildEchoes(Slice);
 		const bool bLastSignal = BuildLastSignal(Slice);
 		const bool bHouse = BuildHouse(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal && bHouse;
+		const bool bWildEarth = BuildWildEarth(Slice);
+		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth;
 	}
 }

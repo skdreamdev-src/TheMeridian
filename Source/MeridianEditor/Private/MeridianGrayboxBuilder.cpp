@@ -16,6 +16,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Misc/PackageName.h"
 #include "Quest/MeridianQuestDefinition.h"
+#include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
@@ -147,6 +148,20 @@ AMeridianSecurityDetector* FMeridianGrayboxBuilder::Detector(const FString& Name
 	Actor->Params = Params;
 	Actor->RecoveryLocation = Recovery;
 	Actor->RecoveryYaw = RecoveryYaw;
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianWildlife* FMeridianGrayboxBuilder::Wildlife(const FString& Name, const FVector& Location, const FVector& Size, FName SpeciesId,
+	const FString& SpeciesName, const FMeridianWildlifeParams& Params)
+{
+	AMeridianWildlife* Actor = World->SpawnActor<AMeridianWildlife>(AMeridianWildlife::StaticClass(), FTransform(FRotator::ZeroRotator, Location));
+	Actor->Body->SetMobility(EComponentMobility::Movable);
+	Actor->Body->SetRelativeScale3D(Size / 100.0f);
+	Actor->SpeciesId = SpeciesId;
+	Actor->SpeciesName = FText::FromString(SpeciesName);
+	Actor->Params = Params;
+	Actor->PatrolPoints = { Location };
 	Label(Actor, Name);
 	return Actor;
 }
@@ -290,6 +305,14 @@ namespace MeridianGraybox
 		Condition.Type = EMeridianDialogueConditionType::QuestStateIs;
 		Condition.Key = Quest->QuestId;
 		Condition.QuestState = EMeridianQuestState::Completed;
+		return Condition;
+	}
+
+	FMeridianDialogueCondition HasEvidence(FName EvidenceId)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::HasEvidence;
+		Condition.Key = EvidenceId;
 		return Condition;
 	}
 

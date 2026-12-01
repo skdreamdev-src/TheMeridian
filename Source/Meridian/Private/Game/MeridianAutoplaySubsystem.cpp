@@ -1,6 +1,8 @@
 #include "Game/MeridianAutoplaySubsystem.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Audio/MeridianAudioSubsystem.h"
+#include "Ecology/MeridianEcologyTypes.h"
+#include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
@@ -110,21 +112,41 @@ bool UMeridianAutoplaySubsystem::StandFacing(const TCHAR* Tag, FString& Note)
 		Note = FString::Printf(TEXT("missing %s"), Player ? Tag : TEXT("player"));
 		return false;
 	}
+	UWorld* World = GetGameWorld();
 	const FVector TargetLocation = Target->GetActorLocation();
-	FVector Direction = (TargetLocation - Player->GetActorLocation()).GetSafeNormal2D();
-	if (Direction.IsNearlyZero())
+	FVector Preferred = (TargetLocation - Player->GetActorLocation()).GetSafeNormal2D();
+	if (Preferred.IsNearlyZero())
 	{
-		Direction = FVector::ForwardVector;
+		Preferred = FVector::ForwardVector;
 	}
-	FVector Stand = TargetLocation - Direction * 170.0f;
-
-	// Put the feet on the floor below the stand point.
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(MeridianAutoplayFloor), false, Player);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MeridianAutoplayStand), false, Player);
 	Params.AddIgnoredActor(Target);
-	FHitResult Hit;
-	if (GetGameWorld()->LineTraceSingleByChannel(Hit, Stand + FVector(0, 0, 400), Stand - FVector(0, 0, 2000), ECC_Visibility, Params))
+
+	// Try the approach direction first, then alternate around the target, until there is room to stand and a
+	// clear line of sight (a stand point inside a wall or rock would leave nothing in focus).
+	FVector Stand = TargetLocation - Preferred * 170.0f;
+	for (int32 Attempt = 0; Attempt < 8; ++Attempt)
 	{
-		Stand.Z = Hit.ImpactPoint.Z + 100.0f;
+		const float Angle = (Attempt % 2 == 0 ? 1.0f : -1.0f) * ((Attempt + 1) / 2) * 45.0f;
+		const FVector Direction = Preferred.RotateAngleAxis(Angle, FVector::UpVector);
+		FVector Candidate = TargetLocation - Direction * 170.0f;
+		FHitResult Floor;
+		if (World->LineTraceSingleByChannel(Floor, Candidate + FVector(0, 0, 400), Candidate - FVector(0, 0, 2000), ECC_Visibility, Params))
+		{
+			Candidate.Z = Floor.ImpactPoint.Z + 100.0f;
+		}
+		const bool bRoom = !World->OverlapBlockingTestByChannel(Candidate, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(40.0f, 90.0f), Params);
+		FHitResult Sight;
+		const bool bClear = !World->LineTraceSingleByChannel(Sight, Candidate + FVector(0, 0, 60), TargetLocation, ECC_Visibility, Params);
+		if (bRoom && bClear)
+		{
+			Stand = Candidate;
+			break;
+		}
+		if (Attempt == 0)
+		{
+			Stand = Candidate; // fallback if nothing better is found
+		}
 	}
 	Player->GetCharacterMovement()->StopMovementImmediately();
 	Player->SetActorLocation(Stand, false, nullptr, ETeleportType::TeleportPhysics);
@@ -260,6 +282,19 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	auto Dialogue = [this]() { return GetGameInstance()->GetSubsystem<UMeridianDialogueSubsystem>(); };
 	auto Profile = [this]() { return MeridianProfile::GetActive(GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()); };
 	auto Audio = [this]() { return GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>(); };
+	// Waits until an ability's cooldown has really ended (game time, which can lag real time on a busy machine).
+	auto WaitForCooldown = [this](const FString& Name, FGameplayTag AbilityId)
+	{
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [this, AbilityId](double, FString& Note) -> EStepStatus
+		{
+			const float Remaining = GetPlayer() ? GetPlayer()->Abilities->GetCooldownRemaining(AbilityId) : 1.0f;
+			Note = FString::Printf(TEXT("%.2f s left"), Remaining);
+			return Remaining <= 0.0f ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
 	auto FindLayer = [Audio](const TCHAR* LayerId, FMeridianAudioLayerStatus& Out)
 	{
 		for (const FMeridianAudioLayerStatus& Layer : Audio()->GetLayerStatus())
@@ -499,10 +534,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			return !Player->Abilities->IsAbilityActive(MeridianTags::Ability_MemoryVision) ? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(EndEarly);
-		FStep Wait;
-		Wait.Name = TEXT("Wait out the Memory Vision cooldown");
-		Wait.Run = [](double Elapsed, FString&) { return Elapsed > 2.3 ? EStatus::Passed : EStatus::Running; };
-		Steps.Add(Wait);
+		Steps.Add(WaitForCooldown(TEXT("Wait out the Memory Vision cooldown"), MeridianTags::Ability_MemoryVision));
 	}
 	Steps.Add(Act(TEXT("Memory Vision at the water-level anchor (last charge)"), TEXT("MemoryAnchor_WaterLevel"), UseAbility,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.FloodedArchive"), TEXT("ObserveWaterLevelMemory")) && GetPlayer()->Abilities->GetCharges(MeridianTags::Ability_MemoryVision) == 0; }));
@@ -776,7 +808,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[Door]() { return Door(TEXT("TowerMaintenanceDoor")) && Door(TEXT("TowerMaintenanceDoor"))->IsOpen(); }));
 	Steps.Add(Act(TEXT("Signal Hijack the tower door node: the front door opens"), TEXT("TowerDoorNode"), UseAbility,
 		[Door]() { return Door(TEXT("TowerFrontDoor")) && Door(TEXT("TowerFrontDoor"))->IsOpen(); }));
-	Steps.Add(WaitStep(TEXT("Wait out the Signal Hijack cooldown"), 2.3));
+	Steps.Add(WaitForCooldown(TEXT("Wait out the Signal Hijack cooldown"), MeridianTags::Ability_SignalHijack));
 	Steps.Add(Act(TEXT("Hijack the PA node: the tower camera turns toward the noise"), TEXT("TowerPANode"), UseAbility,
 		[Detector]() { return Detector(TEXT("TowerCamera")) && Detector(TEXT("TowerCamera"))->IsDistracted(); }));
 	Steps.Add(Enter(TEXT("Enter the relay tower while the camera looks away"), TEXT("EnterRelayTower"),
@@ -840,7 +872,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Clue: the laid table"), TEXT("DiningPlaceSetting"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("ClueDiningRoom")); }));
 	Steps.Add(Act(TEXT("Clue: the household ledger"), TEXT("LibraryLedger"), Interact,
 		[this, Profile]() { return ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("ClueLibrary")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.LedgerPage"))); }));
-	Steps.Add(WaitStep(TEXT("Wait out the Spatial Echo cooldown"), 4.2));
+	Steps.Add(WaitForCooldown(TEXT("Wait out the Spatial Echo cooldown"), MeridianTags::Ability_SpatialEcho));
 	Steps.Add(Act(TEXT("Spatial Echo again: the hidden doorway shows its outline"), TEXT("HiddenDoorway"), UseAbility,
 		[this, Hidden, PlayedCue]() { return Hidden()->IsRevealed() && ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("RevealHiddenDoor")) && PlayedCue(TEXT("SW_SpatialEcho")); }));
 	Steps.Add(Act(TEXT("Step through by choice (3.2 complete)"), TEXT("HiddenDoorway"), Interact,
@@ -918,8 +950,184 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		}));
 	Steps.Add(Act(TEXT("Crew quarters open"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("crew quarters open")); }));
 	{
+		FStep Step;
+		Step.Name = TEXT("Reduced intensity turned back off");
+		Step.Run = [FrontEnd, SetReducedIntensity](double, FString&) -> EStatus
+		{
+			SetReducedIntensity(false);
+			return !FrontEnd()->GetSettings().Accessibility.bHouseReducedIntensity ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+
+	// --- Chapter 4: Wild Earth ---
+	auto Animal = [this](const TCHAR* Tag) { return Cast<AMeridianWildlife>(FindTagged(Tag)); };
+	auto HasSign = [Profile](const TCHAR* Species, EMeridianSignKind Kind)
+	{
+		return Profile()->Journal.EvidenceIds.Contains(MeridianEcology::SignEvidenceId(FName(Species), Kind));
+	};
+	// Teleport to Location facing Target, wait for the camera, then use the world ability.
+	auto ObserveFrom = [this](const FString& Name, FVector Location, TFunction<FVector()> Target, TFunction<bool()> Check)
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [this, Phase, Location, Target, Check](double Elapsed, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				if (APlayerController* Controller = Cast<APlayerController>(Player->GetController()))
+				{
+					Controller->SetControlRotation((Target() - (Player->GetActorLocation() + FVector(0, 0, 60))).Rotation());
+				}
+				if (Elapsed < AutoplaySettleSeconds)
+				{
+					return EStatus::Running;
+				}
+				Note = Player->UseWorldAbility().ToString();
+				*Phase = 2;
+			}
+			return Check() ? EStatus::Passed : EStatus::Running;
+		};
+		return Step;
+	};
+
+	Steps.Add(Act(TEXT("Activate the Wild Earth gate (4.1 starts)"), TEXT("WildEarthGate"), Interact,
+		[this]() { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W04.BrokenCorridor")) == EMeridianQuestState::Active; }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: Wild Earth loaded, arrival completed"), TEXT("L_W04_WildEarth"), MeridianTags::World_W04_WildEarth));
+	{
+		FStep Step;
+		Step.Name = TEXT("Wild Earth audio: the forest bed fades in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W04.ForestEdge"), TEXT("Forest"));
+		Steps.Add(Step);
+	}
+	Steps.Add(Enter(TEXT("Reach the forest edge"), TEXT("ReachForestEdge"), [this]() { return ObjectiveDone(TEXT("Quest.W04.BrokenCorridor"), TEXT("ReachForestEdge")); }));
+	Steps.Add(Act(TEXT("Read the hoof prints: recorded with honest confidence ('possible')"), TEXT("DeerTracks"), Interact,
+		[this, HasSign]() { return ObjectiveDone(TEXT("Quest.W04.BrokenCorridor"), TEXT("ReadDeerTracks")) && HasSign(TEXT("RedDeer"), EMeridianSignKind::Track)
+			&& SawMessage(TEXT("Red deer: possible")); }));
+	Steps.Add(Act(TEXT("Inspect the blocked corridor (4.1 complete, Field Ecology unlocked)"), TEXT("InspectBlockage"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W04.BrokenCorridor")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_FieldEcology); }));
+	Steps.Add(ObserveFrom(TEXT("Watch the heron from a respectful distance: a sighting is noted"), FVector(2300, -1700, 110),
+		[Animal]() { return Animal(TEXT("Heron"))->GetActorLocation(); },
+		[this, HasSign, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W04.QuietWater"), TEXT("ObserveHeron")) && HasSign(TEXT("Heron"), EMeridianSignKind::Sighting)
+			&& PlayedCue(TEXT("SW_FieldEcology")); }));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Crowd the moose: it warns, then bluff-charges you back; no harm, one disturbance");
+		Step.TimeoutSeconds = 15.0f;
+		Step.Run = [this, Phase, Animal](double, FString& Note) -> EStatus
+		{
+			AMeridianWildlife* Moose = Animal(TEXT("Moose"));
+			AMeridianCharacter* Player = GetPlayer();
+			if (*Phase == 0)
+			{
+				const FVector Near = Moose->GetActorLocation() + FVector(450, 0, 0);
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(Near.X, Near.Y, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			const float Distance = FVector::Dist2D(Player->GetActorLocation(), Moose->GetActorLocation());
+			Note = FString::Printf(TEXT("state=%d disturbances=%d distance=%.0f"), static_cast<int32>(Moose->GetAwareness().State), Moose->GetAwareness().Disturbances, Distance);
+			return SawMessage(TEXT("lowers its head")) && SawMessage(TEXT("bluff-charges")) && Moose->GetAwareness().Disturbances == 1 && Distance > 700.0f
+				? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Sample the marsh water"), TEXT("MarshWater"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W04.QuietWater"), TEXT("SampleWater")); }));
+	Steps.Add(Act(TEXT("Close the outflow valve (4.2 complete)"), TEXT("OutflowValve"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W04.QuietWater")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.WaterReport"))); }));
+	Steps.Add(Act(TEXT("Find the injured curlew (side quest starts)"), TEXT("InjuredCurlew"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W04.InjuredCurlew"), TEXT("FindInjuredBird")); }));
+	Steps.Add(Act(TEXT("Restart the station generator"), TEXT("StationGenerator"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W04.FieldStation"), TEXT("RestoreStationPower")); }));
+	Steps.Add(Act(TEXT("Read the lynx tracks"), TEXT("LynxTracks"), Interact, [HasSign]() { return HasSign(TEXT("Lynx"), EMeridianSignKind::Track); }));
+	Steps.Add(Act(TEXT("Notebook before the evidence chain is complete: not confirmed yet"), TEXT("FieldNotebook"), Interact,
+		[this]() { return SawMessage(TEXT("Not confirmed yet")) && !ObjectiveDone(TEXT("Quest.W04.FieldStation"), TEXT("ConfirmLynx")); }));
+	Steps.Add(ObserveFrom(TEXT("Listen from inside the station: the lynx's call is noted, no sighting"), FVector(3700, -2650, 110),
+		[]() { return FVector(3800, -1000, 90); },
+		[HasSign]() { return HasSign(TEXT("Lynx"), EMeridianSignKind::Call) && !HasSign(TEXT("Lynx"), EMeridianSignKind::Sighting); }));
+	Steps.Add(Act(TEXT("Place the camera trap"), TEXT("CameraTrapPost"), Interact,
+		[this]() { const AMeridianCameraTrap* Trap = Cast<AMeridianCameraTrap>(FindTagged(TEXT("CameraTrapPost")));
+			return Trap && Trap->IsPlaced() && ObjectiveDone(TEXT("Quest.W04.FieldStation"), TEXT("PlaceCameraTrap")); }));
+	{
+		TSharedRef<bool> bMoved = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Leave the area: the lynx returns along its route and the trap photographs it");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, bMoved, HasSign, Animal](double, FString& Note) -> EStatus
+		{
+			if (!*bMoved)
+			{
+				GetPlayer()->GetCharacterMovement()->StopMovementImmediately();
+				GetPlayer()->SetActorLocation(FVector(1900, -2900, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*bMoved = true;
+				return EStatus::Running;
+			}
+			const AMeridianWildlife* Lynx = Animal(TEXT("Lynx"));
+			Note = FString::Printf(TEXT("lynx at (%.0f, %.0f) state=%d"), Lynx->GetActorLocation().X, Lynx->GetActorLocation().Y, static_cast<int32>(Lynx->GetAwareness().State));
+			return HasSign(TEXT("Lynx"), EMeridianSignKind::CameraTrap) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Review the notebook: track + call + camera trap = confirmed (4.3 complete)"), TEXT("FieldNotebook"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W04.FieldStation")) && SawMessage(TEXT("Eurasian lynx: confirmed"))
+			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.StationLog"))); }));
+	Steps.Add(Act(TEXT("Splint the curlew's wing (side quest complete)"), TEXT("RescueCase"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W04.InjuredCurlew")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.RescueLog"))); }));
+	Steps.Add(Act(TEXT("Clear the corridor: the debris is gone"), TEXT("CorridorWinch"), Interact,
+		[this, Animal]() { const AMeridianRoomStateActor* Debris = Cast<AMeridianRoomStateActor>(FindTagged(TEXT("CorridorDebris")));
+			return ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("ClearCorridor")) && Debris && Debris->IsChanged() && Animal(TEXT("DeerHerd"))->IsOnAlternateRoute(); }));
+	{
+		TSharedRef<bool> bMoved = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Watch from a distance: the herd walks through the reopened corridor (visible ecosystem response)");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, bMoved, Animal](double, FString& Note) -> EStatus
+		{
+			if (!*bMoved)
+			{
+				GetPlayer()->GetCharacterMovement()->StopMovementImmediately();
+				GetPlayer()->SetActorLocation(FVector(800, 1600, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*bMoved = true;
+				return EStatus::Running;
+			}
+			const AMeridianWildlife* Herd = Animal(TEXT("DeerHerd"));
+			Note = FString::Printf(TEXT("herd at (%.0f, %.0f) state=%d"), Herd->GetActorLocation().X, Herd->GetActorLocation().Y, static_cast<int32>(Herd->GetAwareness().State));
+			return Herd->HasReachedAlternateEnd() && ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("HerdCrossesCorridor")) && SawMessage(TEXT("threads through"))
+				? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Compare the track casts: a three-toed print"), TEXT("TrackCastTable"), Interact,
+		[this, Profile]() { return ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("CompareTrackCasts")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.ThreeToedPrint"))); }));
+	Steps.Add(Act(TEXT("Step through the Wild Earth return gate"), TEXT("W04ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Wild Earth"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Research lab still sealed"), TEXT("ResearchLabDoor"), Interact, [this]() { return SawMessage(TEXT("research lab is sealed")); }));
+	Steps.Add(Act(TEXT("Report the findings (chapter 4 complete)"), TEXT("ResearchBench"), Interact,
+		[this, Profile]()
+		{
+			FName Corridor;
+			GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetEnum(TEXT("WildEarth_Corridor_Status"), Corridor);
+			return QuestDone(TEXT("Quest.W04.PatternInTracks")) && Corridor == FName(TEXT("Restored")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ResearchLab")))
+				&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W05_DeepBlue)
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.MigrationAnomaly")));
+		}));
+	Steps.Add(Act(TEXT("Research lab opens"), TEXT("ResearchLabDoor"), Interact, [this]() { return SawMessage(TEXT("research lab opens")); }));
+	{
 		TSharedRef<FString> Result = MakeShared<FString>();
-		Steps.Add(Act(TEXT("Wild Earth gate: unlocked, but chapter 4's map is not built: refused safely, player stays in the hub"), TEXT("WildEarthGate"), InteractInto(Result),
+		Steps.Add(Act(TEXT("Deep Blue gate: unlocked, but chapter 5's map is not built: refused safely, player stays in the hub"), TEXT("DeepBlueGate"), InteractInto(Result),
 			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
 				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
 				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));
@@ -927,12 +1135,8 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(WaitStep(TEXT("Still in the hub a moment later (no engine travel fallback)"), 1.5));
 	{
 		FStep Step;
-		Step.Name = TEXT("Still in the hub, not sent to the main menu; reduced intensity turned back off");
-		Step.Run = [this, FrontEnd, SetReducedIntensity](double, FString&) -> EStatus
-		{
-			SetReducedIntensity(false);
-			return IsMapLoaded(TEXT("L_Meridian_Hub")) && GetPlayer() && !FrontEnd()->GetSettings().Accessibility.bHouseReducedIntensity ? EStatus::Passed : EStatus::Failed;
-		};
+		Step.Name = TEXT("Still in the hub, not sent to the main menu");
+		Step.Run = [this](double, FString&) { return IsMapLoaded(TEXT("L_Meridian_Hub")) && GetPlayer() ? EStatus::Passed : EStatus::Failed; };
 		Steps.Add(Step);
 	}
 

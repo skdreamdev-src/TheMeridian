@@ -75,6 +75,9 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 | `Anchor_Echoes_Restored` | bool / false | 1.4 completion | M1b |
 | `Anchor_LastSignal_Restored` | bool / false | 2.4 completion | M2 (2026-11-30; no migration needed) |
 | `House_MemoryThread_Resolved` | enum {Unresolved, Resolved} / Unresolved | 3.4 completion | M3 (2026-11-30; values can be added later without a migration) |
+| `WildEarth_Corridor_Status` | enum {Blocked, Restored} / Blocked | 4.4 completion | M4 (2026-11-30) |
+
+Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<Kind>`), so they need no schema change; confidence is derived from them when needed.
 
 ## Not saved (by design)
 | Runtime state | After loading |

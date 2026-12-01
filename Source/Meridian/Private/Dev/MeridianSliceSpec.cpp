@@ -22,20 +22,22 @@ TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 {
 	return { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian,
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist,
-		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan };
+		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan,
+		BrokenCorridor, QuietWater, FieldStation, PatternInTracks };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 {
 	FMeridianContentCatalog Catalog;
-	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth };
+	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue };
 	Catalog.Items = { AnchorFragment, SurveyNotes };
 	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes,
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal,
-		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages };
-	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho };
+		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
+		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew };
+	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology };
 	Catalog.Dialogues = { KeeperIntro };
-	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio })
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
 	}
@@ -47,8 +49,9 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 	TArray<UObject*> Objects = { Hub, Echoes, LastSignal, House, WildEarth, AnchorFragment, SurveyNotes, StationBetween, RootsThroughStone,
 		FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes, DistrictWithoutName, BlindTheWatchers, RelayTower,
 		RouteThatShouldNotExist, SurvivorSignal, TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
-		MemoryVision, SignalHijack, SpatialEcho, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
-		HousePressureAudio };
+		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew, DeepBlue,
+		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
+		HousePressureAudio, WildEarthAudio };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -199,6 +202,21 @@ namespace MeridianSlice
 		return FString::Printf(TEXT("/Game/Core/Audio/%s/%s.%s"), Folder, SoundName, SoundName);
 	}
 
+	UMeridianAbilityDefinition* MakeFieldEcology(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_FieldEcology"));
+		Def->AbilityId = MeridianTags::Ability_FieldEcology;
+		Def->HomeWorldId = MeridianTags::World_W04_WildEarth;
+		Def->DisplayName = FText::FromString(TEXT("Field Ecology"));
+		Def->Description = FText::FromString(TEXT("Observe without disturbing: note the animal in your binoculars, or the call you hear, with an honest confidence."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 1.5f;
+		Def->MaxCharges = 0;
+		Def->bRequiresTarget = false;
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W04_WildEarth);
+		return Def;
+	}
+
 	UMeridianAbilityDefinition* MakeSpatialEcho(const FMeridianDefFactory* Factory)
 	{
 		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_SpatialEcho"));
@@ -283,6 +301,8 @@ namespace MeridianSlice
 			MeridianTags::Arrival_W03_Entry, TEXT("The gate shows a house, then nothing. The transit network must be restored first."), Factory);
 		S.WildEarth = MakeWorldDef(MeridianTags::World_W04_WildEarth, 4, TEXT("Wild Earth"), TEXT("/Game/Worlds/W04_WildEarth/L_W04_WildEarth.L_W04_WildEarth"),
 			MeridianTags::Arrival_W04_Entry, TEXT("Wind and birdsong through the gate, but no path yet. The House still holds a coordinate the gate needs."), Factory);
+		S.DeepBlue = MakeWorldDef(MeridianTags::World_W05_DeepBlue, 5, TEXT("Project Deep Blue"), TEXT("/Game/Worlds/W05_DeepBlue/L_W05_DeepBlue.L_W05_DeepBlue"),
+			MeridianTags::Arrival_W05_Entry, TEXT("Pressure frost on the gate's rim. It needs the migration data from Wild Earth to find the depth."), Factory);
 
 		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
 		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
@@ -386,11 +406,46 @@ namespace MeridianSlice
 			Stage(TEXT("Listen"), { Objective(TEXT("PlayDrawingRoomCylinder")), Objective(TEXT("PlayNurseryCylinder")) }) }, Factory);
 		S.RecordedMessages->RewardEvidenceIds = { TEXT("Evidence.W03.RecordedVoices") };
 
+		// Chapter 4 — Wild Earth (Docs/Design/W04_WildEarth_Data.md)
+		const FGameplayTag W04 = MeridianTags::World_W04_WildEarth;
+		S.BrokenCorridor = MakeQuestDef(TEXT("Quest.W04.BrokenCorridor"), W04, EMeridianQuestCategory::Main, { S.PlanBeneathThePlan->QuestId }, {
+			Stage(TEXT("Arrive"), { Objective(TEXT("ReachForestEdge")), Objective(TEXT("ReadDeerTracks")) }),
+			Stage(TEXT("Corridor"), { Objective(TEXT("InspectBlockage")) }) }, Factory);
+		S.BrokenCorridor->RewardAbilities.AddTag(MeridianTags::Ability_FieldEcology);
+
+		S.QuietWater = MakeQuestDef(TEXT("Quest.W04.QuietWater"), W04, EMeridianQuestCategory::Main, { S.BrokenCorridor->QuestId }, {
+			Stage(TEXT("Observe"), { Objective(TEXT("ObserveHeron")), Objective(TEXT("SampleWater")) }),
+			Stage(TEXT("Source"), { Objective(TEXT("CloseOutflowValve")) }) }, Factory);
+		S.QuietWater->RewardEvidenceIds = { TEXT("Evidence.W04.WaterReport") };
+
+		S.FieldStation = MakeQuestDef(TEXT("Quest.W04.FieldStation"), W04, EMeridianQuestCategory::Main, { S.QuietWater->QuestId }, {
+			Stage(TEXT("Restore"), { Objective(TEXT("RestoreStationPower")), Objective(TEXT("PlaceCameraTrap")) }),
+			Stage(TEXT("Chain"), { Objective(TEXT("ConfirmLynx")) }) }, Factory);
+		S.FieldStation->RewardEvidenceIds = { TEXT("Evidence.W04.StationLog") };
+
+		S.PatternInTracks = MakeQuestDef(TEXT("Quest.W04.PatternInTracks"), W04, EMeridianQuestCategory::Main, { S.FieldStation->QuestId }, {
+			Stage(TEXT("Restore"), { Objective(TEXT("ClearCorridor")), Objective(TEXT("HerdCrossesCorridor")) }),
+			Stage(TEXT("Compare"), { Objective(TEXT("CompareTrackCasts")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("ReportFindings")) }) }, Factory);
+		FMeridianStateEffect CorridorRestored;
+		CorridorRestored.Key = TEXT("WildEarth_Corridor_Status");
+		CorridorRestored.Type = EMeridianStateType::Enum;
+		CorridorRestored.EnumValue = TEXT("Restored");
+		S.PatternInTracks->CompletionStateEffects = { CorridorRestored };
+		S.PatternInTracks->UnlockHubRoomIds = { TEXT("Hub.ResearchLab") };
+		S.PatternInTracks->RewardEvidenceIds = { TEXT("Evidence.W04.MigrationAnomaly") };
+		S.PatternInTracks->UnlockWorldIds.AddTag(MeridianTags::World_W05_DeepBlue);
+
+		S.InjuredCurlew = MakeQuestDef(TEXT("Quest.W04.InjuredCurlew"), W04, EMeridianQuestCategory::Side, { S.BrokenCorridor->QuestId }, {
+			Stage(TEXT("Rescue"), { Objective(TEXT("FindInjuredBird")), Objective(TEXT("SplintWing")) }) }, Factory);
+		S.InjuredCurlew->RewardEvidenceIds = { TEXT("Evidence.W04.RescueLog") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
 		S.SpatialEcho = MakeSpatialEcho(Factory);
+		S.FieldEcology = MakeFieldEcology(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
-		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho })
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology })
 		{
 			Ability->ActivateSound.Reset();
 			Ability->FailSound.Reset();
@@ -430,6 +485,13 @@ namespace MeridianSlice
 			S.HousePressureAudio->bWorldDefault = false;
 			S.SpatialEcho->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_SpatialEcho"), TEXT("Abilities"))));
 			S.SpatialEcho->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
+			// Wild Earth: the forest bed under the theme (no alert variant: animals are not a threat system).
+			S.WildEarthAudio = MakeAudioState(TEXT("Audio.W04.ForestEdge"), W04,
+				{ Layer(TEXT("Forest"), EMeridianAudioBus::Ambience, TEXT("SW_ForestBed"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.35f) }, 4.0f, 2.0f, Factory);
+			S.WildEarthAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_ForestBed"), TEXT("W04"))));
+			S.FieldEcology->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_FieldEcology"), TEXT("Abilities"))));
+			S.FieldEcology->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

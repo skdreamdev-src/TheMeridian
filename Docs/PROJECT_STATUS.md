@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (chapter 2 Last Signal) and **M3 chapter 3 The House That Remembers (Spatial Echo, room states, presence, quests 3.1–3.4 + side quest)** done, verified headless. Next: chapter 4 (Wild Earth) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers) and **M4 chapter 4 Wild Earth (Field Ecology, two wildlife behaviour sets, camera trap, habitat intervention with a visible response, quests 4.1–4.4 + side quest)** done, verified headless. Next: chapter 5 (Project Deep Blue) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **46/46 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 106/106 steps** from the main menu through chapters 1–3 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **48/48 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 134/134 steps** from the main menu through chapters 1–4 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Chapter 4 (Wild Earth): Field Ecology, habitat/wildlife rules, graybox valley, quests 4.1–4.4 |
+| Next task | Chapter 5 (Project Deep Blue): diving/submersible rules (oxygen, pressure), Echo Pulse, graybox submerged route, quests 5.1–5.4 |
 
 ---
 
@@ -123,6 +123,16 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Content | Worlds W03 (map) and W04 (locked gate); quests 3.1–3.4 + side quest; ability `Ability.SpatialEcho`; 2 audio states; key `House_MemoryThread_Resolved`. Generated sounds: house tone, dread heartbeat, Spatial Echo cue, room-shift cue, presence footsteps | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
 | Graybox map | `/Game/Worlds/W03_House/L_W03_House`: front hall (safe exit) → gallery → drawing/dining/library → hidden doorway → family wing with the presence → attic. The hub gains the cartography table, the Crew Quarters and the Wild Earth gate | Autoplay |
 
+### M4 — Chapter 4, Wild Earth (decision 0008, verified headless; design data `Docs/Design/W04_WildEarth_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Confidence model | `MeridianEcology::`: signs are journal evidence; each kind counts once; possible/probable/confirmed, never certain; wording that keeps uncertainty visible | `Meridian.Ecology.ObservationsCarryConfidence` |
+| Two behaviour sets | Skittish (watch, then flee) and territorial (display, then one bluff charge that pushes the player back, harmless); disturbances counted | `Meridian.Ecology.WildlifeBehaviourSets`; autoplay |
+| Field actors | `AMeridianWildlife`:<br>• routes, alternate routes on quest conditions, retreat point, calls;<br>• Field Ecology response: a sighting only in view and at a respectful distance; a call within earshot, through walls.<br>`AMeridianFieldSign` (tracks); `AMeridianCameraTrap` | Autoplay |
+| Content | Worlds W04 (map) and W05 (locked gate); quests 4.1–4.4 + side quest; ability `Ability.FieldEcology`; audio state; key `WildEarth_Corridor_Status`; generated sounds: forest bed, Field Ecology cue, lynx call | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
+| Graybox map | `/Game/Worlds/W04_WildEarth/L_W04_WildEarth`: forest edge → blocked corridor → marsh → field station. The hub gains the research bench, the Research Lab and the Deep Blue gate | Autoplay |
+| Autoplay robustness | Stand points are validated (capsule room + line of sight, 8 directions); cooldown waits check the real game-time cooldown | 134/134 |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -174,6 +184,16 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M4 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` | 22 sounds, 0 problems. The earlier 19 are byte-identical; 3 new |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `3 imported`; `41 asset(s) in the slice, 8 written (8 new), 33 unchanged`; `Saved map .../L_W04_WildEarth.umap (result 0)`; 1 expected warning (`World.W05.DeepBlue has no audio state`) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M4_final` | `Result: Succeeded`, 0 compiler warnings; `Tests: 48 passed, 0 failed, 48 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 134/134 steps, all steps passed (exit 0)` on the third run.<br>• Run 1 stopped at a chapter 2 cooldown: a 2.3 s real-time wait vs a game-time cooldown. All cooldown waits now check the real cooldown.<br>• Run 2 stopped at the corridor winch: the stand point was inside a rock. Stand points are now validated, and the winch moved.<br>Chapter 4 steps:<br>• gate; forest mix; forest edge; hoof prints ("Red deer: possible"); blockage (4.1, Field Ecology);<br>• heron sighted from 12 m; moose display + bluff charge (pushed to 9 m, one disturbance); water; valve (4.2); curlew;<br>• generator; lynx prints; notebook refuses; lynx call heard through the station wall; trap placed; lynx photographed after the player left (6.5 s); notebook confirms (4.3); splint (side);<br>• corridor cleared; the herd walked through it (20 s);<br>• three-toed print; return; lab sealed → findings reported (chapter 4 complete, `Restored`, W05 unlocked) → lab opens;<br>• the Deep Blue gate refuses safely |
 
 M3 evidence:
 
@@ -234,8 +254,8 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **Chapter 4, Wild Earth (W04):** Field Ecology, wildlife and habitat rules, graybox valley, quests 4.1–4.4, audio state, autoplay. The W04 world definition and locked gate already exist.
-- Chapters 5–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- **Chapter 5, Project Deep Blue (W05):** diving and submersible rules (oxygen, pressure), Echo Pulse sonar mapping, graybox submerged route, quests 5.1–5.4, autoplay. The W05 world definition and locked gate already exist.
+- Chapters 6–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
 - Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).

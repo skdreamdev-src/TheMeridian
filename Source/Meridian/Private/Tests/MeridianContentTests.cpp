@@ -33,9 +33,10 @@ bool FMeridianContentSliceTest::RunTest(const FString& Parameters)
 	DumpReport(*this, Report);
 
 	TestEqual(TEXT("slice has no content errors"), Report.Errors.Num(), 0);
-	// The only expected gap: the next chapter's locked gate (Wild Earth) has no audio state yet; its sounds come with chapter 4.
+	// The only expected gap: the next chapter's locked gate (Deep Blue) has no audio state yet; its sounds come with chapter 5.
 	TestEqual(TEXT("exactly one warning"), Report.Warnings.Num(), 1);
-	TestTrue(TEXT("warning is the silent W04"), AnyContains(Report.Warnings, TEXT("[World.W04.WildEarth] has no audio state")));
+	TestTrue(TEXT("warning is the silent W05"), AnyContains(Report.Warnings, TEXT("[World.W05.DeepBlue] has no audio state")));
+	TestTrue(TEXT("Wild Earth has its world audio"), Slice.WildEarthAudio && Slice.WildEarthAudio->bWorldDefault);
 	TestTrue(TEXT("the House has its world audio"), Slice.HouseAudio && Slice.HouseAudio->bWorldDefault && Slice.HousePressureAudio && !Slice.HousePressureAudio->bWorldDefault);
 	TestTrue(TEXT("Last Signal has its world audio"), Slice.LastSignalAudio && Slice.LastSignalAudio->bWorldDefault);
 	TestTrue(TEXT("its alert variant is not a world default"), Slice.LastSignalAlertAudio && !Slice.LastSignalAlertAudio->bWorldDefault);
@@ -129,10 +130,10 @@ bool FMeridianContentRulesTest::RunTest(const FString& Parameters)
 		FMeridianSliceFixture Slice;
 		FMeridianContentCatalog Catalog = Slice.MakeCatalog();
 		Catalog.AudioStates.Remove(Slice.EchoesAudio);
-		UMeridianWorldDefinition* DeepBlue = Slice.Keep(MeridianTest::MakeWorld(MeridianTags::World_W05_DeepBlue, 5, MeridianTags::Arrival_Hub_Main));
-		Catalog.Worlds.Add(DeepBlue); // no quest unlocks W05 yet
+		UMeridianWorldDefinition* LastTrain = Slice.Keep(MeridianTest::MakeWorld(MeridianTags::World_W06_LastTrain, 6, MeridianTags::Arrival_Hub_Main));
+		Catalog.Worlds.Add(LastTrain); // no quest unlocks W06 yet
 		const FMeridianContentReport Report = MeridianContent::ValidateCatalog(Catalog);
-		TestTrue(TEXT("unreachable world warned"), AnyContains(Report.Warnings, TEXT("[World.W05.DeepBlue] no quest unlocks")));
+		TestTrue(TEXT("unreachable world warned"), AnyContains(Report.Warnings, TEXT("[World.W06.LastTrain] no quest unlocks")));
 		TestTrue(TEXT("silent world warned"), AnyContains(Report.Warnings, TEXT("[World.W01.Echoes] has no audio state")));
 	}
 

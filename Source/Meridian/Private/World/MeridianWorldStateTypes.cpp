@@ -97,6 +97,14 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		const FMeridianResult MemoryResult = R.Register(MemoryThread);
 		check(MemoryResult.IsOk());
 
+		FMeridianStateKeyDef Corridor;
+		Corridor.Key = TEXT("WildEarth_Corridor_Status");
+		Corridor.Type = EMeridianStateType::Enum;
+		Corridor.EnumValues = { TEXT("Blocked"), TEXT("Restored") };
+		Corridor.Description = TEXT("Set by the World 4 finale (4.4). Visible consequence: the migration corridor stays open and the Research Lab opens in The Meridian.");
+		const FMeridianResult CorridorResult = R.Register(Corridor);
+		check(CorridorResult.IsOk());
+
 		return R;
 	}();
 	return Registry;

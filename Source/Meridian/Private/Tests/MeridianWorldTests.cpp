@@ -111,7 +111,10 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	const FMeridianStateKeyDef* Thread = FMeridianWorldStateRegistry::Project().Find(TEXT("House_MemoryThread_Resolved"));
 	TestTrue(TEXT("House_MemoryThread_Resolved registered as an enum starting Unresolved (chapter 3)"),
 		Thread && Thread->Type == EMeridianStateType::Enum && Thread->EnumValues.Num() >= 2 && Thread->EnumValues[0] == FName(TEXT("Unresolved")));
-	TestEqual(TEXT("project registry key count (chapters 1-3)"), FMeridianWorldStateRegistry::Project().Num(), 3);
+	const FMeridianStateKeyDef* Corridor = FMeridianWorldStateRegistry::Project().Find(TEXT("WildEarth_Corridor_Status"));
+	TestTrue(TEXT("WildEarth_Corridor_Status registered as an enum starting Blocked (chapter 4)"),
+		Corridor && Corridor->Type == EMeridianStateType::Enum && Corridor->EnumValues.Num() >= 2 && Corridor->EnumValues[0] == FName(TEXT("Blocked")));
+	TestEqual(TEXT("project registry key count (chapters 1-4)"), FMeridianWorldStateRegistry::Project().Num(), 4);
 	return true;
 }
 

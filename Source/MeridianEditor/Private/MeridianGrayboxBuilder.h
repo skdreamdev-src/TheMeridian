@@ -6,10 +6,12 @@
 #include "Game/MeridianGameplayActions.h"
 #include "Game/MeridianInteractableActor.h"
 #include "Stealth/MeridianStealthTypes.h"
+#include "Ecology/MeridianEcologyTypes.h"
 
 class AMeridianArrivalPoint;
 class AMeridianHazardVolume;
 class AMeridianRoomStateActor;
+class AMeridianWildlife;
 class AMeridianSecurityDetector;
 class AMeridianObjectiveVolume;
 class AStaticMeshActor;
@@ -54,6 +56,10 @@ public:
 	AMeridianSecurityDetector* Detector(const FString& Label, const FVector& Location, float Yaw, const FMeridianDetectorParams& Params,
 		const FVector& Recovery, float RecoveryYaw);
 
+	/** A wild animal (graybox cylinder of Size) at Location. */
+	AMeridianWildlife* Wildlife(const FString& Label, const FVector& Location, const FVector& Size, FName SpeciesId, const FString& SpeciesName,
+		const FMeridianWildlifeParams& Params);
+
 	/** Geometry present in one room state only (removed or added when ChangedWhen passes). */
 	AMeridianRoomStateActor* RoomState(const FString& Label, const FVector& Center, const FVector& Size, TArray<FMeridianDialogueCondition> ChangedWhen,
 		bool bRemovedByChange);
@@ -92,5 +98,6 @@ namespace MeridianGraybox
 	FMeridianDialogueCondition ObjectiveDone(UMeridianQuestDefinition* Quest, const TCHAR* ObjectiveId);
 	FMeridianDialogueCondition WorldStateTrue(const TCHAR* Key);
 	FMeridianDialogueCondition QuestDone(UMeridianQuestDefinition* Quest);
+	FMeridianDialogueCondition HasEvidence(FName EvidenceId);
 	FMeridianGameplayAction GrantEvidence(const TCHAR* EvidenceId);
 }
