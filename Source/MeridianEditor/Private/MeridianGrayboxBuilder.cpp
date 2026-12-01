@@ -16,6 +16,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Misc/PackageName.h"
 #include "Quest/MeridianQuestDefinition.h"
+#include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
 #include "UObject/Package.h"
@@ -150,6 +151,18 @@ AMeridianSecurityDetector* FMeridianGrayboxBuilder::Detector(const FString& Name
 	return Actor;
 }
 
+AMeridianRoomStateActor* FMeridianGrayboxBuilder::RoomState(const FString& Name, const FVector& Center, const FVector& Size,
+	TArray<FMeridianDialogueCondition> ChangedWhen, bool bRemovedByChange)
+{
+	AMeridianRoomStateActor* Actor = World->SpawnActor<AMeridianRoomStateActor>(AMeridianRoomStateActor::StaticClass(),
+		FTransform(FRotator::ZeroRotator, Center, Size / 100.0f));
+	Actor->Mesh->SetMobility(EComponentMobility::Movable);
+	Actor->ChangedWhen = MoveTemp(ChangedWhen);
+	Actor->bRemovedByChange = bRemovedByChange;
+	Label(Actor, Name);
+	return Actor;
+}
+
 AMeridianHazardVolume* FMeridianGrayboxBuilder::Hazard(const FString& Name, const FVector& Center, const FVector& Extent, const FString& Warning,
 	const FVector& Recovery, float RecoveryYaw)
 {
@@ -269,6 +282,23 @@ namespace MeridianGraybox
 		Condition.Key = Quest->QuestId;
 		Condition.FlagValue = ObjectiveId;
 		return Condition;
+	}
+
+	FMeridianDialogueCondition QuestDone(UMeridianQuestDefinition* Quest)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::QuestStateIs;
+		Condition.Key = Quest->QuestId;
+		Condition.QuestState = EMeridianQuestState::Completed;
+		return Condition;
+	}
+
+	FMeridianGameplayAction GrantEvidence(const TCHAR* EvidenceId)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::GrantEvidence;
+		Action.EvidenceId = EvidenceId;
+		return Action;
 	}
 
 	FMeridianDialogueCondition WorldStateTrue(const TCHAR* Key)

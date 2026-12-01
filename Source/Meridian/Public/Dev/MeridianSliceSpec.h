@@ -23,6 +23,7 @@ using FMeridianDefFactory = TFunction<UObject*(UClass* Class, const FString& Ass
  * generator that writes the real data assets.
  *  - Prologue + chapter 1, Echoes vertical slice: Docs/Design/W01_Echoes_Slice_Data.md
  *  - Chapter 2, Last Signal: Docs/Design/W02_LastSignal_Data.md
+ *  - Chapter 3, The House That Remembers: Docs/Design/W03_House_Data.md
  */
 struct MERIDIAN_API FMeridianSliceContent
 {
@@ -31,6 +32,8 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianWorldDefinition* LastSignal = nullptr;
 	/** Chapter 3's gate: defined so the hub can show it locked and 2.4 can unlock it; its map comes with chapter 3. */
 	UMeridianWorldDefinition* House = nullptr;
+	/** Chapter 4's gate (locked until 3.4; its map comes with chapter 4). */
+	UMeridianWorldDefinition* WildEarth = nullptr;
 
 	UMeridianItemDefinition* AnchorFragment = nullptr;
 	UMeridianItemDefinition* SurveyNotes = nullptr;
@@ -49,8 +52,16 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* RouteThatShouldNotExist = nullptr; // 2.4
 	UMeridianQuestDefinition* SurvivorSignal = nullptr;          // side
 
+	// Chapter 3 — The House That Remembers
+	UMeridianQuestDefinition* TheInheritance = nullptr;          // 3.1
+	UMeridianQuestDefinition* ThreeRoomsOneDoor = nullptr;       // 3.2
+	UMeridianQuestDefinition* MissingOccupant = nullptr;         // 3.3
+	UMeridianQuestDefinition* PlanBeneathThePlan = nullptr;      // 3.4
+	UMeridianQuestDefinition* RecordedMessages = nullptr;        // side
+
 	UMeridianAbilityDefinition* MemoryVision = nullptr;
 	UMeridianAbilityDefinition* SignalHijack = nullptr;
+	UMeridianAbilityDefinition* SpatialEcho = nullptr;
 	UMeridianDialogueDefinition* KeeperIntro = nullptr;
 
 	/** Audio states are only built when their sounds exist (see BuildSlice). */
@@ -58,6 +69,8 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianAudioStateDefinition* EchoesAudio = nullptr;
 	UMeridianAudioStateDefinition* LastSignalAudio = nullptr;
 	UMeridianAudioStateDefinition* LastSignalAlertAudio = nullptr;
+	UMeridianAudioStateDefinition* HouseAudio = nullptr;
+	UMeridianAudioStateDefinition* HousePressureAudio = nullptr;
 
 	TArray<UMeridianQuestDefinition*> MainChain() const;
 	FMeridianContentCatalog MakeCatalog() const;
@@ -85,6 +98,7 @@ namespace MeridianSlice
 	MERIDIAN_API UMeridianDialogueDefinition* MakeKeeperIntro(const FMeridianDefFactory* Factory = nullptr);
 	MERIDIAN_API UMeridianAbilityDefinition* MakeMemoryVision(const FMeridianDefFactory* Factory = nullptr);
 	MERIDIAN_API UMeridianAbilityDefinition* MakeSignalHijack(const FMeridianDefFactory* Factory = nullptr);
+	MERIDIAN_API UMeridianAbilityDefinition* MakeSpatialEcho(const FMeridianDefFactory* Factory = nullptr);
 
 	MERIDIAN_API FMeridianAudioLayerDef Layer(const TCHAR* LayerId, EMeridianAudioBus Bus, const TCHAR* SoundName, float Volume);
 	MERIDIAN_API UMeridianAudioStateDefinition* MakeAudioState(const TCHAR* StateId, FGameplayTag WorldId, TArray<FMeridianAudioLayerDef> Layers,

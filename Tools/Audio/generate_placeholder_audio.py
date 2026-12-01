@@ -590,6 +590,103 @@ def detected_sting(seed: int = 7004) -> np.ndarray:
     return normalise(fade_edges(out, 0.002, 0.15), peak_dbfs=-8.0)
 
 
+# ---------------------------------------------------------------------------- The House That Remembers (W03)
+
+def house_tone(seed: int = 8001, seconds: float = 36.0) -> np.ndarray:
+    """House: low room tone, wood expansion creaks, a slow clock, distant plumbing, old electrical buzz."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    tone = spectral_filter(noise(rng, n, 2), lo=40.0, hi=320.0, tilt=-0.6)
+    out += tone / np.std(tone) * (0.85 + 0.15 * smooth_random(rng, n, seconds, 3))[:, None] * 0.25
+    for freq, amp in ((50.0, 0.04), (100.0, 0.025), (150.0, 0.012)):  # mains buzz, on the loop grid (k/36 Hz)
+        for ch in range(2):
+            out[:, ch] += amp * np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28))
+    # Clock: a soft tick every second, a little louder on each fourth (36 ticks per loop).
+    for index in range(36):
+        m = int(0.03 * SR)
+        tt = np.arange(m) / SR
+        tick = spectral_filter(np.sin(2 * np.pi * 2600.0 * tt) * np.exp(-tt / 0.004), lo=1200.0, hi=6000.0)
+        add_circular(out, int(index * SR), tick, pan=-0.55, gain=0.05 if index % 4 else 0.08)
+    # Wood creaks: slow pitch-wavering resonances, sparse.
+    for _ in range(6):
+        m = int(rng.uniform(0.4, 0.9) * SR)
+        tt = np.arange(m) / SR
+        f = rng.uniform(140.0, 320.0) * (1.0 + 0.08 * np.sin(2 * np.pi * rng.uniform(5.0, 11.0) * tt))
+        creak = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * env_ar(m, 0.05, 0.2)
+        creak = spectral_filter(np.concatenate([creak, np.zeros(512)]), lo=200.0, hi=2500.0)
+        add_circular(out, int(rng.uniform(0, seconds) * SR), creak, pan=rng.uniform(-0.8, 0.8), gain=0.03)
+    # Distant plumbing: a muffled knock pair and a trickle.
+    for start_s in (7.0, 23.0):
+        for offset in (0.0, 0.35):
+            m = int(0.25 * SR)
+            tt = np.arange(m) / SR
+            knock = np.sin(2 * np.pi * 90.0 * tt) * np.exp(-tt / 0.05)
+            add_circular(out, int((start_s + offset) * SR), knock, pan=0.6, gain=0.08)
+    out = reverb_circular(out, reverb_ir(rng, 2.0, 0.55, brightness=3500.0), wet=0.35)
+    return normalise(out, rms_dbfs=-27.0)
+
+
+def house_dread(seed: int = 8002, seconds: float = 16.0) -> np.ndarray:
+    """Pressure layer: a slow heartbeat (60 bpm, 16 beats per loop) under a soft low swell; no harsh drone."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    for index in range(16):
+        for offset, gain in ((0.0, 1.0), (0.28, 0.6)):  # lub-dub
+            m = int(0.3 * SR)
+            tt = np.arange(m) / SR
+            beat = np.sin(2 * np.pi * 52.0 * tt * (1.0 - 0.3 * tt)) * np.exp(-tt / 0.07) * env_ar(m, 0.004, 0.05)
+            add_circular(out, int((index + offset) * SR), beat, gain=0.55 * gain)
+    swell = spectral_filter(noise(rng, n, 2), lo=60.0, hi=400.0, tilt=-0.5)
+    out += swell / np.std(swell) * (0.5 + 0.5 * np.sin(2 * np.pi * t / 8.0) ** 2)[:, None] * 0.12
+    out = reverb_circular(out, reverb_ir(rng, 2.0, 0.5, brightness=2500.0), wet=0.25)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def spatial_echo_cue(seed: int = 8003) -> np.ndarray:
+    """Spatial Echo: a low spatial tone that blooms outward, with thin high outlines (02 ghosted edges)."""
+    rng = np.random.default_rng(seed)
+    n = int(1.4 * SR)
+    t = np.arange(n) / SR
+    body = (np.sin(2 * np.pi * midi_hz(38) * t) + 0.4 * np.sin(2 * np.pi * midi_hz(45) * t)) * env_ar(n, 0.08, 0.9)
+    shimmer = sum(np.sin(2 * np.pi * midi_hz(note) * t + rng.uniform(0, 6.28)) for note in (86, 93, 98)) * np.exp(-t / 0.5) * 0.08
+    out = reverb_linear(body * 0.6 + shimmer, reverb_ir(rng, 2.5, 0.7, brightness=5000.0), wet=0.45)
+    return normalise(fade_edges(out, 0.01, 0.4), peak_dbfs=-8.0)
+
+
+def room_shift_cue(seed: int = 8004) -> np.ndarray:
+    """Room-state change: a subtle settling of wood and a low exhale (every change uses this same cue)."""
+    rng = np.random.default_rng(seed)
+    n = int(1.6 * SR)
+    t = np.arange(n) / SR
+    exhale = spectral_filter(noise(rng, n), lo=80.0, hi=700.0) * np.sin(np.pi * t / t[-1]) ** 2
+    out = exhale / np.std(exhale) * 0.3
+    for start in (0.2, 0.55, 0.9):
+        m = int(0.2 * SR)
+        tt = np.arange(m) / SR
+        add_linear(out, int(start * SR), np.sin(2 * np.pi * rng.uniform(110.0, 180.0) * tt) * np.exp(-tt / 0.04) * 0.5)
+    out = reverb_linear(out, reverb_ir(rng, 1.5, 0.5, brightness=3000.0), wet=0.35)
+    return normalise(fade_edges(out, 0.02, 0.3), peak_dbfs=-12.0)
+
+
+def presence_steps(seed: int = 8005) -> np.ndarray:
+    """The presence: four slow, heavy footsteps on old boards, from a room away."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(2.6 * SR))
+    for index in range(4):
+        m = int(0.25 * SR)
+        tt = np.arange(m) / SR
+        thud = np.sin(2 * np.pi * rng.uniform(70.0, 85.0) * tt) * np.exp(-tt / 0.06)
+        board = spectral_filter(noise(rng, m), lo=300.0, hi=1500.0) * np.exp(-tt / 0.03)
+        add_linear(out, int(max(0.0, index * 0.6 + rng.uniform(-0.03, 0.03)) * SR), thud * 0.7 + board / np.std(board) * 0.08)
+    out = spectral_filter(out, hi=1800.0, order=1)  # heard through a wall
+    out = reverb_linear(out, reverb_ir(rng, 1.5, 0.45, brightness=2000.0), wet=0.35)
+    return normalise(fade_edges(out, 0.005, 0.3), peak_dbfs=-10.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -618,6 +715,17 @@ SOUNDS = [
      "Signal Hijack activation: data chirps and a rising digital sweep"),
     ("SW_Detected", detected_sting, False, "Sfx", "/Game/Core/Audio/W02", "W02", "Security",
      "Detection sting: two-tone alarm (tritone)"),
+    # Chapter 3
+    ("SW_HouseTone", house_tone, True, "Ambience", "/Game/Core/Audio/W03", "W03", "Ambience bed",
+     "House: low room tone, mains buzz, slow clock, wood creaks, distant plumbing"),
+    ("SW_HouseDread", house_dread, True, "Music", "/Game/Core/Audio/W03", "W03", "Music layer",
+     "Pressure layer: slow heartbeat under a soft low swell"),
+    ("SW_SpatialEcho", spatial_echo_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W03", "Ability",
+     "Spatial Echo: low spatial tone with thin high outlines"),
+    ("SW_RoomShift", room_shift_cue, False, "Sfx", "/Game/Core/Audio/W03", "W03", "Room state",
+     "Room-state change: subtle wood settling and a low exhale"),
+    ("SW_PresenceSteps", presence_steps, False, "Creature", "/Game/Core/Audio/W03", "W03", "Presence",
+     "The presence: four slow heavy footsteps, heard through a wall"),
 ]
 
 

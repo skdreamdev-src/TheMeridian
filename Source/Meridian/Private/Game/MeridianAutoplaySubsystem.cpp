@@ -1,6 +1,7 @@
 #include "Game/MeridianAutoplaySubsystem.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Audio/MeridianAudioSubsystem.h"
+#include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
 #include "Stealth/MeridianStealthSubsystem.h"
@@ -798,9 +799,127 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.TrainRoute")));
 		}));
 	Steps.Add(Act(TEXT("Transit wing opens"), TEXT("TransitWingDoor"), Interact, [this]() { return SawMessage(TEXT("transit wing opens")); }));
+	// --- Chapter 3: The House That Remembers (run with the reduced-intensity option on, then restored) ---
+	auto Hidden = [this]() { return Cast<AMeridianHiddenPassage>(FindTagged(TEXT("HiddenDoorway"))); };
+	auto SetReducedIntensity = [FrontEnd](bool bOn)
+	{
+		FMeridianSettingsData Settings = FrontEnd()->GetSettings();
+		Settings.Accessibility.bHouseReducedIntensity = bOn;
+		FrontEnd()->ApplySettings(Settings, true);
+	};
+	{
+		FStep Step;
+		Step.Name = TEXT("Turn on the House reduced-intensity option");
+		Step.Run = [FrontEnd, SetReducedIntensity](double, FString&) -> EStatus
+		{
+			SetReducedIntensity(true);
+			return FrontEnd()->GetSettings().Accessibility.bHouseReducedIntensity ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Activate the House gate (3.1 starts)"), TEXT("HouseGate"), Interact,
+		[this]() { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W03.TheInheritance")) == EMeridianQuestState::Active; }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: the House loaded, arrival completed"), TEXT("L_W03_House"), MeridianTags::World_W03_House));
+	{
+		FStep Step;
+		Step.Name = TEXT("House audio: room tone fades in, the theme carries on (barely there) without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W03.FrontHall"), TEXT("Room"));
+		Steps.Add(Step);
+	}
+	Steps.Add(Enter(TEXT("Enter the front hall"), TEXT("EnterFrontHall"), [this]() { return ObjectiveDone(TEXT("Quest.W03.TheInheritance"), TEXT("EnterFrontHall")); }));
+	Steps.Add(Act(TEXT("Study the floor plan: the clue goes straight into the journal"), TEXT("FloorPlan"), Interact,
+		[this, Profile]() { return ObjectiveDone(TEXT("Quest.W03.TheInheritance"), TEXT("InspectFloorPlan"))
+			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.FloorPlan"))) && SawMessage(TEXT("Clue recorded")); }));
+	Steps.Add(Act(TEXT("Look out of the hall window (3.1 complete, Spatial Echo unlocked)"), TEXT("HallWindow"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W03.TheInheritance")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_SpatialEcho); }));
+	Steps.Add(Act(TEXT("Play the drawing-room cylinder (side quest starts)"), TEXT("DrawingRoomCylinder"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W03.RecordedMessages"), TEXT("PlayDrawingRoomCylinder")); }));
+	Steps.Add(Act(TEXT("Spatial Echo at the library wall before the clues: a hint, nothing revealed (no softlock)"), TEXT("HiddenDoorway"), UseAbility,
+		[this, Hidden]() { return SawMessage(TEXT("The echo slides along the wall")) && Hidden() && !Hidden()->IsRevealed(); }));
+	Steps.Add(Act(TEXT("Clue: the family portrait"), TEXT("DrawingRoomPortrait"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("ClueDrawingRoom")); }));
+	Steps.Add(Act(TEXT("Clue: the laid table"), TEXT("DiningPlaceSetting"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("ClueDiningRoom")); }));
+	Steps.Add(Act(TEXT("Clue: the household ledger"), TEXT("LibraryLedger"), Interact,
+		[this, Profile]() { return ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("ClueLibrary")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.LedgerPage"))); }));
+	Steps.Add(WaitStep(TEXT("Wait out the Spatial Echo cooldown"), 4.2));
+	Steps.Add(Act(TEXT("Spatial Echo again: the hidden doorway shows its outline"), TEXT("HiddenDoorway"), UseAbility,
+		[this, Hidden, PlayedCue]() { return Hidden()->IsRevealed() && ObjectiveDone(TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("RevealHiddenDoor")) && PlayedCue(TEXT("SW_SpatialEcho")); }));
+	Steps.Add(Act(TEXT("Step through by choice (3.2 complete)"), TEXT("HiddenDoorway"), Interact,
+		[this, Hidden]() { return Hidden()->IsOpen() && QuestDone(TEXT("Quest.W03.ThreeRoomsOneDoor"))
+			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W03.MissingOccupant")) == EMeridianQuestState::Active; }));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<bool> bPressureMix = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("The presence (reduced intensity): a spoken warning, then caught, a heartbeat in the mix, back to the front hall");
+		Step.TimeoutSeconds = 25.0f;
+		Step.Run = [this, Phase, bPressureMix, Detector, PlayerNear, Audio](double, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Presence = Detector(TEXT("Presence"));
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Presence || !Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				if (!Presence->IsReducedIntensity())
+				{
+					Note = TEXT("reduced intensity not applied");
+					return EStatus::Failed;
+				}
+				// Stand in its path, a few metres ahead of it.
+				const FVector Ahead = Presence->GetActorLocation() + Presence->GetActorForwardVector() * 300.0f;
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(FMath::Clamp(Ahead.X, 3800.0f, 5300.0f), 0.0f, 110.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			*bPressureMix |= Audio()->GetCurrentStateId() == FName(TEXT("Audio.W03.Pressure"));
+			Note = FString::Printf(TEXT("suspicion=%.2f alerts=%d warned=%d pressureMix=%d"), Presence->GetDetectorState().Suspicion, Presence->GetAlertCount(),
+				SawMessage(TEXT("The footsteps stop")) ? 1 : 0, *bPressureMix ? 1 : 0);
+			return Presence->GetAlertCount() >= 1 && SawMessage(TEXT("The footsteps stop")) && SawMessage(TEXT("Something passes through you"))
+				&& *bPressureMix && PlayerNear(FVector(700, 0, 0), 150.0f) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Quiet again: the heartbeat leaves, the room tone returns (progress kept)");
+		Step.TimeoutSeconds = 15.0f;
+		Step.Run = [this, Audio](double, FString& Note) -> EStatus
+		{
+			Note = Audio()->GetCurrentStateId().ToString();
+			return Audio()->GetCurrentStateId() == FName(TEXT("Audio.W03.FrontHall")) && QuestDone(TEXT("Quest.W03.ThreeRoomsOneDoor")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Stop the family clock"), TEXT("FamilyClock"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.MissingOccupant"), TEXT("StopTheClock")); }));
+	Steps.Add(Act(TEXT("Study the nursery photograph"), TEXT("NurseryPhotograph"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.MissingOccupant"), TEXT("StudyPhotograph")); }));
+	{
+		auto AtticWall = [this]() { return Cast<AMeridianRoomStateActor>(FindTagged(TEXT("AtticStairWall"))); };
+		Steps.Add(Act(TEXT("Open the music box (3.3 complete): the house changes, with its cue, and a stair appears"), TEXT("MusicBox"), Interact,
+			[this, Profile, AtticWall, PlayedCue]() { return QuestDone(TEXT("Quest.W03.MissingOccupant")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.OccupantRecord")))
+				&& AtticWall() && AtticWall()->IsChanged() && PlayedCue(TEXT("SW_RoomShift")) && SawMessage(TEXT("a stair that was not there")); }));
+	}
+	Steps.Add(Act(TEXT("Play the nursery cylinder (side quest complete)"), TEXT("NurseryCylinder"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W03.RecordedMessages")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.RecordedVoices"))); }));
+	Steps.Add(Act(TEXT("Align the hidden plan in the attic"), TEXT("AtticPlanTable"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("AlignHiddenPlan")); }));
+	Steps.Add(Act(TEXT("Leave through the front-hall gate"), TEXT("W03ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from the House"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Crew quarters still locked"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("locked from the inside")); }));
+	Steps.Add(Act(TEXT("File the coordinates (chapter 3 complete)"), TEXT("CartographyTable"), Interact,
+		[this, Profile]()
+		{
+			FName Thread;
+			GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetEnum(TEXT("House_MemoryThread_Resolved"), Thread);
+			return QuestDone(TEXT("Quest.W03.PlanBeneathThePlan")) && Thread == FName(TEXT("Resolved")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.CrewQuarters")))
+				&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W04_WildEarth)
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.CoordinatePattern")));
+		}));
+	Steps.Add(Act(TEXT("Crew quarters open"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("crew quarters open")); }));
 	{
 		TSharedRef<FString> Result = MakeShared<FString>();
-		Steps.Add(Act(TEXT("House gate: unlocked, but chapter 3's map is not built: refused safely, player stays in the hub"), TEXT("HouseGate"), InteractInto(Result),
+		Steps.Add(Act(TEXT("Wild Earth gate: unlocked, but chapter 4's map is not built: refused safely, player stays in the hub"), TEXT("WildEarthGate"), InteractInto(Result),
 			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
 				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
 				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));
@@ -808,8 +927,12 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(WaitStep(TEXT("Still in the hub a moment later (no engine travel fallback)"), 1.5));
 	{
 		FStep Step;
-		Step.Name = TEXT("Still in the hub, not sent to the main menu");
-		Step.Run = [this](double, FString&) { return IsMapLoaded(TEXT("L_Meridian_Hub")) && GetPlayer() ? EStatus::Passed : EStatus::Failed; };
+		Step.Name = TEXT("Still in the hub, not sent to the main menu; reduced intensity turned back off");
+		Step.Run = [this, FrontEnd, SetReducedIntensity](double, FString&) -> EStatus
+		{
+			SetReducedIntensity(false);
+			return IsMapLoaded(TEXT("L_Meridian_Hub")) && GetPlayer() && !FrontEnd()->GetSettings().Accessibility.bHouseReducedIntensity ? EStatus::Passed : EStatus::Failed;
+		};
 		Steps.Add(Step);
 	}
 

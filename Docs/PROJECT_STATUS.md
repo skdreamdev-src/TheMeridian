@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build) done; **M2 chapter 2 Last Signal (stealth, Signal Hijack, graybox, quests 2.1–2.4 + side quest)** done, verified headless. Next: chapter 3 (The House That Remembers) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (chapter 2 Last Signal) and **M3 chapter 3 The House That Remembers (Spatial Echo, room states, presence, quests 3.1–3.4 + side quest)** done, verified headless. Next: chapter 4 (Wild Earth) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **45/45 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 79/79 steps** from the main menu through chapters 1 and 2 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **46/46 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 106/106 steps** from the main menu through chapters 1–3 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Chapter 3 (The House That Remembers): Spatial Echo, room-state rules, graybox house, quests 3.1–3.4 |
+| Next task | Chapter 4 (Wild Earth): Field Ecology, habitat/wildlife rules, graybox valley, quests 4.1–4.4 |
 
 ---
 
@@ -112,6 +112,17 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Safe travel to unbuilt worlds | `RequestTravel` refuses a world whose map does not exist (`MapUnavailable`) before changing anything | Autoplay: the House gate refuses; the player stays in the hub |
 | Fixes found by the autoplay | • An alert mix without the theme made it restart after every escape; the theme now stays, quieter.<br>• An engine-side load failure for an unbuilt world would have dropped the player at the main menu; travel now refuses first | Autoplay re-run |
 
+### M3 — Chapter 3, The House That Remembers (decision 0007, verified headless; design data `Docs/Design/W03_House_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Spatial Echo | Untargeted pulse ability, broadcast through `UMeridianAbilityEventSubsystem` | Autoplay |
+| Hidden connections | `AMeridianHiddenPassage`:<br>• revealed by a pulse within 900 cm, only once its clues are found (otherwise a hint);<br>• opened by the player's choice;<br>• state restored from quest progress after a load | Autoplay: hint before the clues, reveal after, opening by choice |
+| Authored room states | `AMeridianRoomStateActor`: quest-driven geometry with a shared cue (`SW_RoomShift`) and a message | Autoplay: the attic stair appears when 3.3 completes |
+| The presence | Detector extensions:<br>• footsteps (`MovementCueSound`);<br>• custom alert message;<br>• reduced intensity: half-speed noticing, 60 % patrol speed, a spoken warning | Autoplay, run with reduced intensity on: warning, caught after 4.4 s, heartbeat mix, back in the hall with progress kept |
+| Journaled clues | `GrantEvidence` action | `Meridian.Integration.GrantEvidenceAction` |
+| Content | Worlds W03 (map) and W04 (locked gate); quests 3.1–3.4 + side quest; ability `Ability.SpatialEcho`; 2 audio states; key `House_MemoryThread_Resolved`. Generated sounds: house tone, dread heartbeat, Spatial Echo cue, room-shift cue, presence footsteps | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
+| Graybox map | `/Game/Worlds/W03_House/L_W03_House`: front hall (safe exit) → gallery → drawing/dining/library → hidden doorway → family wing with the presence → attic. The hub gains the cartography table, the Crew Quarters and the Wild Earth gate | Autoplay |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -164,6 +175,16 @@ M1.11 evidence:
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
 
+M3 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` | 19 sounds, 0 problems. The earlier 14 are byte-identical; 5 new |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `5 imported`; `33 asset(s) in the slice, 9 written (9 new), 24 unchanged`; `Saved map .../L_W03_House.umap (result 0)`; 1 expected warning (`World.W04.WildEarth has no audio state`) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M3_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 46 passed, 0 failed, 46 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 106/106 steps, all steps passed (exit 0)`, first run. Chapter 3 steps:<br>• reduced intensity on; House gate; room-tone mix with the theme continuing;<br>• front hall; floor plan (journaled); window (3.1, Spatial Echo); cylinder;<br>• echo before the clues gives a hint; three clues; echo reveals the doorway; step through by choice (3.2);<br>• **the presence:** warning, caught, heartbeat mix, front hall; then calm;<br>• clock, photograph, music box (3.3, the stair appears with its cue); second cylinder (side);<br>• attic plan; return; crew quarters locked → coordinates filed (chapter 3 complete, enum `Resolved`, W04 unlocked) → crew quarters open;<br>• Wild Earth gate refuses safely |
+
 M2 evidence:
 
 | Command | Outcome |
@@ -212,8 +233,8 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **Chapter 3, The House That Remembers (W03):** Spatial Echo (room-state / hidden adjacency rules), graybox house, quests 3.1–3.4, audio state, then the W03 entries in the autoplay. The W03 world definition and locked gate already exist.
-- Chapters 4–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- **Chapter 4, Wild Earth (W04):** Field Ecology, wildlife and habitat rules, graybox valley, quests 4.1–4.4, audio state, autoplay. The W04 world definition and locked gate already exist.
+- Chapters 5–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
 - Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).

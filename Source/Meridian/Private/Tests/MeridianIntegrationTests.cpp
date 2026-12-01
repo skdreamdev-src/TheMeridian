@@ -5,6 +5,7 @@
 #include "Ability/MeridianAbilityTypes.h"
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Game/MeridianGameplayActions.h"
 #include "Game/MeridianFrontEndSubsystem.h"
 #include "UI/MeridianMenuSubsystem.h"
 #include "Dialogue/MeridianDialogueTypes.h"
@@ -291,7 +292,7 @@ bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
 		return false;
 	};
 
-	ExpectResult(*this, TEXT("a world without an audio state is refused"), Audio->EnterWorld(MeridianTags::World_W03_House), EMeridianReason::AudioStateUnknown);
+	ExpectResult(*this, TEXT("a world without an audio state is refused"), Audio->EnterWorld(MeridianTags::World_W05_DeepBlue), EMeridianReason::AudioStateUnknown);
 	ExpectResult(*this, TEXT("unknown state id"), Audio->SetAudioState(TEXT("Audio.Nowhere")), EMeridianReason::AudioStateUnknown);
 
 	ExpectResult(*this, TEXT("enter the hub"), Audio->EnterWorld(MeridianTags::World_W00_Meridian), EMeridianReason::None);
@@ -335,7 +336,7 @@ bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
 	{
 		UMeridianAudioStateDefinition* State = NewObject<UMeridianAudioStateDefinition>();
 		State->AudioStateId = Id;
-		State->WorldId = MeridianTags::World_W03_House; // a world with no real audio states yet
+		State->WorldId = MeridianTags::World_W05_DeepBlue; // a world with no real audio states yet
 		State->bWorldDefault = bDefault;
 		State->AlertStateId = AlertId ? FName(AlertId) : NAME_None;
 		State->Layers = MoveTemp(Layers);
@@ -349,27 +350,27 @@ bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
 		Layer.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(Sound));
 		return Layer;
 	};
-	UMeridianAudioStateDefinition* Calm = MakeState(TEXT("Audio.W03.TestCalm"), true, TEXT("Audio.W03.TestAlert"),
+	UMeridianAudioStateDefinition* Calm = MakeState(TEXT("Audio.W05.TestCalm"), true, TEXT("Audio.W05.TestAlert"),
 		{ Def(TEXT("Rain"), EMeridianAudioBus::Ambience, TEXT("/Game/Core/Audio/Slice/SW_CanopyBed.SW_CanopyBed")), Def(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("/Game/Core/Audio/Slice/SW_MeridianTheme.SW_MeridianTheme")) });
-	UMeridianAudioStateDefinition* Alert = MakeState(TEXT("Audio.W03.TestAlert"), false, nullptr,
+	UMeridianAudioStateDefinition* Alert = MakeState(TEXT("Audio.W05.TestAlert"), false, nullptr,
 		{ Def(TEXT("Rain"), EMeridianAudioBus::Ambience, TEXT("/Game/Core/Audio/Slice/SW_CanopyBed.SW_CanopyBed")), Def(TEXT("Tension"), EMeridianAudioBus::Music, TEXT("/Game/Core/Audio/Slice/SW_HubBed.SW_HubBed")) });
 	ExpectResult(*this, TEXT("register calm"), Audio->RegisterAudioState(Calm), EMeridianReason::None);
 	ExpectResult(*this, TEXT("register alert variant"), Audio->RegisterAudioState(Alert), EMeridianReason::None);
-	TestTrue(TEXT("the world default is chosen, not the alphabetically first variant"), Audio->FindWorldAudioState(MeridianTags::World_W03_House) == Calm);
-	ExpectResult(*this, TEXT("enter the test world"), Audio->EnterWorld(MeridianTags::World_W03_House), EMeridianReason::None);
+	TestTrue(TEXT("the world default is chosen, not the alphabetically first variant"), Audio->FindWorldAudioState(MeridianTags::World_W05_DeepBlue) == Calm);
+	ExpectResult(*this, TEXT("enter the test world"), Audio->EnterWorld(MeridianTags::World_W05_DeepBlue), EMeridianReason::None);
 	Audio->Tick(0.0f);
 	FMeridianAudioLayerStatus Rain;
 	TestTrue(TEXT("rain in the mix"), Layer(TEXT("Rain"), Rain));
 	const int32 RainSerial = Rain.PlaybackSerial;
 	Audio->SetSecurityAlert(true);
-	TestEqual(TEXT("alert variant while detected"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W03.TestAlert")));
+	TestEqual(TEXT("alert variant while detected"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W05.TestAlert")));
 	Audio->Tick(0.0f);
 	FMeridianAudioLayerStatus Tension;
 	TestTrue(TEXT("tension layer joins"), Layer(TEXT("Tension"), Tension));
 	TestTrue(TEXT("rain still playing"), Layer(TEXT("Rain"), Rain));
 	TestEqual(TEXT("rain did not restart"), Rain.PlaybackSerial, RainSerial);
 	Audio->SetSecurityAlert(false);
-	TestEqual(TEXT("calm state returns after the escape"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W03.TestCalm")));
+	TestEqual(TEXT("calm state returns after the escape"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W05.TestCalm")));
 	Audio->SetSecurityAlert(true);
 	ExpectResult(*this, TEXT("entering another world"), Audio->EnterWorld(MeridianTags::World_W00_Meridian), EMeridianReason::None);
 	TestFalse(TEXT("a new world starts calm"), Audio->IsSecurityAlert());
@@ -468,6 +469,33 @@ bool FMeridianFrontEndFlowTest::RunTest(const FString& Parameters)
 	}
 
 	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
+	return true;
+}
+
+/** GrantEvidence: clues go into the journal at once, once only, and only as Evidence.* IDs. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeridianGameplayActionsTest, "Meridian.Integration.GrantEvidenceAction", MERIDIAN_TEST_FLAGS)
+bool FMeridianGameplayActionsTest::RunTest(const FString& Parameters)
+{
+	using namespace MeridianTest;
+	using namespace MeridianIntegrationTest;
+	FTestGameInstance Game;
+	UWorld* World = Game.GetWorld();
+	FMeridianGameplayAction Grant;
+	Grant.Type = EMeridianActionType::GrantEvidence;
+	Grant.EvidenceId = TEXT("Evidence.W03.FloorPlan");
+	ExpectResult(*this, TEXT("no profile yet"), MeridianActions::Execute(Grant, World), EMeridianReason::NoActiveProfile);
+
+	ExpectResult(*this, TEXT("new profile"), Game.Get<UMeridianSaveSubsystem>()->StartNewProfile(TEXT("AutoTest_Actions")), EMeridianReason::None);
+	ExpectResult(*this, TEXT("grant a clue"), MeridianActions::Execute(Grant, World), EMeridianReason::None);
+	ExpectResult(*this, TEXT("grant it again"), MeridianActions::Execute(Grant, World), EMeridianReason::None);
+	const FMeridianSaveData* Profile = Game.Get<UMeridianSaveSubsystem>()->GetActiveProfile();
+	TestEqual(TEXT("recorded once"), Profile->Journal.EvidenceIds.FilterByPredicate([](const FName& Id) { return Id == FName(TEXT("Evidence.W03.FloorPlan")); }).Num(), 1);
+	TestTrue(TEXT("the player is told"), Game.Get<UMeridianFeedbackSubsystem>()->GetHistory().ContainsByPredicate([](const FString& Message) { return Message.Contains(TEXT("Clue recorded")); }));
+
+	FMeridianGameplayAction Bad = Grant;
+	Bad.EvidenceId = TEXT("Clue.FloorPlan");
+	ExpectResult(*this, TEXT("only Evidence.* IDs"), MeridianActions::Execute(Bad, World), EMeridianReason::InvalidArgument);
+	UMeridianSaveSubsystem::DeleteProfileSlots(TEXT("AutoTest_Actions"));
 	return true;
 }
 

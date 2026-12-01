@@ -63,6 +63,29 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
 	TSoftObjectPtr<USoundBase> AlertSound;
 
+	/** Shown on detection instead of the security default (e.g. the House's presence). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	FText AlertMessage;
+
+	/** Played while patrolling, every MovementCueInterval seconds (footsteps: the presence is learnable by sound). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	TSoftObjectPtr<USoundBase> MovementCueSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth", meta = (ClampMin = "0.5"))
+	float MovementCueInterval = 2.5f;
+
+	/**
+	 * Follows the House reduced-intensity setting (03_The_House_That_Remembers.md): when on, the detector notices
+	 * half as fast, patrols slower and warns when it becomes suspicious.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	bool bRespectsReducedIntensity = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	FText SuspiciousWarning;
+
+	bool IsReducedIntensity() const { return bReducedIntensity; }
+
 	/** Hijack: no detection for Seconds (camera loop, drone reroute). */
 	void Blind(float Seconds);
 
@@ -99,4 +122,7 @@ private:
 	int32 PatrolDirection = 1;
 	int32 AlertCount = 0;
 	bool bRecoveryPending = false;
+	bool bReducedIntensity = false;
+	bool bWarnOnSuspicious = false;
+	double NextMovementCue = 0.0;
 };

@@ -3,6 +3,7 @@
 #include "Core/MeridianGameplayTags.h"
 #include "Dev/MeridianSliceSpec.h"
 #include "Game/MeridianInteractableActor.h"
+#include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
 #include "Game/MeridianFrontEndSubsystem.h"
@@ -50,7 +51,19 @@ namespace
 		B.Interactable(TEXT("LastSignalGate"), FVector(500, 1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Last Signal Gate"),
 			{ StartQuest(S.DistrictWithoutName), Travel(MeridianTags::World_W02_LastSignal) });
 		B.Interactable(TEXT("HouseGate"), FVector(1300, 1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("House Gate"),
-			{ Travel(MeridianTags::World_W03_House) });
+			{ StartQuest(S.TheInheritance), Travel(MeridianTags::World_W03_House) });
+		B.Interactable(TEXT("WildEarthGate"), FVector(-1300, 1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Wild Earth Gate"),
+			{ Travel(MeridianTags::World_W04_WildEarth) });
+
+		// Chapter 3 finale in the hub: file the coordinates; the crew quarters open.
+		AMeridianInteractableActor* Cartography = B.Interactable(TEXT("CartographyTable"), FVector(-1500, -300, 60), FVector(200, 120, 120), TEXT("File"),
+			TEXT("Cartography table"), { Objective(S.PlanBeneathThePlan, TEXT("FileCoordinates")), Save() });
+		Cartography->Conditions = { ObjectiveDone(S.PlanBeneathThePlan, TEXT("ReturnThroughGate")) };
+		Cartography->ConditionFailedMessage = FText::FromString(TEXT("The charts stop at the edge of what you know."));
+		AMeridianInteractableActor* Crew = B.Interactable(TEXT("CrewQuartersDoor"), FVector(0, -1950, 200), FVector(400, 60, 400), TEXT("Open"),
+			TEXT("Crew quarters"), { Message(TEXT("The crew quarters open. Someone has left a kettle warm.")) });
+		Crew->Conditions = { QuestDone(S.PlanBeneathThePlan) };
+		Crew->ConditionFailedMessage = FText::FromString(TEXT("The crew quarters are locked from the inside."));
 
 		// Chapter 2 finale in the hub: the transit console restores the Transit wing.
 		AMeridianInteractableActor* TransitConsole = B.Interactable(TEXT("TransitConsole"), FVector(1500, -300, 60), FVector(120, 80, 120), TEXT("Restore"),
@@ -294,6 +307,133 @@ namespace
 		return B.Save();
 	}
 
+	/**
+	 * The House That Remembers graybox (Docs/Design/W03_House_Data.md): front hall (safe exit) -> gallery ->
+	 * drawing room / dining room / library -> hidden doorway (Spatial Echo) -> family wing patrolled by the
+	 * presence -> attic stair that appears after 3.3 -> attic plan table.
+	 */
+	bool BuildHouse(const FMeridianSliceContent& S)
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Worlds/W03_House/L_W03_House"), -1000.0f);
+		B.Lighting();
+		const float H = 400.0f; // wall height
+		auto WallX = [&B, H](const TCHAR* Label, float X, float Y0, float Y1) { B.Box(Label, FVector(X, (Y0 + Y1) * 0.5f, H * 0.5f), FVector(40, FMath::Abs(Y1 - Y0), H)); };
+		auto WallY = [&B, H](const TCHAR* Label, float Y, float X0, float X1) { B.Box(Label, FVector((X0 + X1) * 0.5f, Y, H * 0.5f), FVector(FMath::Abs(X1 - X0), 40, H)); };
+
+		B.Box(TEXT("House_Floor"), FVector(2600, 0, -25), FVector(6000, 4000, 50));
+
+		// Front hall (arrival, safe exit).
+		B.Arrival(FVector(250, 0, 110), 0.0f, MeridianTags::Arrival_W03_Entry);
+		B.Volume(TEXT("W03_ArrivalStart"), FVector(250, 0, 100), FVector(150, 300, 200),
+			{ StartQuest(S.TheInheritance), Message(TEXT("The House That Remembers. The hall is warmer than the rain outside should allow.")) });
+		WallX(TEXT("Hall_W"), 0, -600, 600);
+		WallY(TEXT("Hall_N"), 600, 0, 1200);
+		WallY(TEXT("Hall_S"), -600, 0, 1200);
+		WallX(TEXT("Hall_E_N"), 1200, 150, 600);
+		WallX(TEXT("Hall_E_S"), 1200, -600, -150);
+		B.Interactable(TEXT("W03ReturnGate"), FVector(60, 0, 200), FVector(40, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.PlanBeneathThePlan, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		B.Volume(TEXT("EnterFrontHall"), FVector(700, 0, 100), FVector(200, 500, 200), { Objective(S.TheInheritance, TEXT("EnterFrontHall"), false) });
+		B.Interactable(TEXT("FloorPlan"), FVector(800, -500, 100), FVector(150, 80, 100), TEXT("Study"), TEXT("Annotated floor plan"),
+			{ Objective(S.TheInheritance, TEXT("InspectFloorPlan")), GrantEvidence(TEXT("Evidence.W03.FloorPlan")),
+			  Message(TEXT("The plan shows six rooms. Someone has pencilled a seventh, then rubbed it out.")) });
+		B.Interactable(TEXT("HallWindow"), FVector(1150, 450, 200), FVector(40, 200, 200), TEXT("Look out"), TEXT("Hall window"),
+			{ Objective(S.TheInheritance, TEXT("CompareWindowView")), StartQuest(S.ThreeRoomsOneDoor),
+			  Message(TEXT("Outside, the house ends three rooms from here. Inside, it keeps going.")) });
+
+		// Gallery and the three public rooms.
+		WallY(TEXT("Gallery_N_W"), 600, 1200, 1650);
+		WallY(TEXT("Gallery_N_E"), 600, 1950, 2400);
+		WallY(TEXT("Gallery_S_W"), -600, 1200, 1650);
+		WallY(TEXT("Gallery_S_E"), -600, 1950, 2400);
+		WallX(TEXT("Gallery_E_N"), 2400, 150, 600);
+		WallX(TEXT("Gallery_E_S"), 2400, -600, -150);
+		WallX(TEXT("Drawing_W"), 1200, 600, 1800);
+		WallX(TEXT("Drawing_E"), 2400, 600, 1800);
+		WallY(TEXT("Drawing_N"), 1800, 1200, 2400);
+		WallX(TEXT("Dining_W"), 1200, -1800, -600);
+		WallX(TEXT("Dining_E"), 2400, -1800, -600);
+		WallY(TEXT("Dining_S"), -1800, 1200, 2400);
+		WallY(TEXT("Library_N"), 600, 2400, 3600);
+		WallY(TEXT("Library_S"), -600, 2400, 3600);
+		WallX(TEXT("Library_E_N"), 3600, 150, 600);
+		WallX(TEXT("Library_E_S"), 3600, -600, -150);
+		B.Interactable(TEXT("DrawingRoomPortrait"), FVector(1800, 1700, 150), FVector(200, 40, 200), TEXT("Examine"), TEXT("Family portrait"),
+			{ Objective(S.ThreeRoomsOneDoor, TEXT("ClueDrawingRoom")), GrantEvidence(TEXT("Evidence.W03.PortraitGap")),
+			  Message(TEXT("A family of four. The frame was made for five.")) });
+		B.Interactable(TEXT("DiningPlaceSetting"), FVector(1800, -1500, 90), FVector(200, 100, 90), TEXT("Examine"), TEXT("Laid table"),
+			{ Objective(S.ThreeRoomsOneDoor, TEXT("ClueDiningRoom")), GrantEvidence(TEXT("Evidence.W03.FifthPlace")),
+			  Message(TEXT("Five places set. One chair faces the library wall.")) });
+		B.Interactable(TEXT("LibraryLedger"), FVector(3300, -450, 100), FVector(120, 80, 100), TEXT("Read"), TEXT("Household ledger"),
+			{ Objective(S.ThreeRoomsOneDoor, TEXT("ClueLibrary")), GrantEvidence(TEXT("Evidence.W03.LedgerPage")),
+			  Message(TEXT("A page is cut out; the stub lists 'east room: linen, toys, a clock'. The library has no east room.")) });
+		B.Interactable(TEXT("DrawingRoomCylinder"), FVector(1400, 1000, 90), FVector(60, 60, 60), TEXT("Play"), TEXT("Wax cylinder"),
+			{ StartQuest(S.RecordedMessages, /*bRequired*/ true), Objective(S.RecordedMessages, TEXT("PlayDrawingRoomCylinder"), false),
+			  Message(TEXT("A woman's voice: 'If you can hear this, the house has kept you too.'")) });
+
+		// The hidden doorway in the library's east wall (Spatial Echo).
+		AMeridianHiddenPassage* Hidden = B.InteractableOf<AMeridianHiddenPassage>(TEXT("HiddenDoorway"), FVector(3600, 0, 200), FVector(60, 300, 400),
+			TEXT("Step through"), TEXT("Hidden doorway"), { Objective(S.ThreeRoomsOneDoor, TEXT("OpenHiddenDoor")), StartQuest(S.MissingOccupant) });
+		Hidden->RevealAbility = MeridianTags::Ability_SpatialEcho;
+		Hidden->RevealRadius = 900.0f;
+		Hidden->RevealConditions = { ObjectiveDone(S.ThreeRoomsOneDoor, TEXT("ClueDrawingRoom")), ObjectiveDone(S.ThreeRoomsOneDoor, TEXT("ClueDiningRoom")),
+			ObjectiveDone(S.ThreeRoomsOneDoor, TEXT("ClueLibrary")) };
+		Hidden->RevealHint = FText::FromString(TEXT("The echo slides along the wall and fades. The rooms have not told you enough yet."));
+		Hidden->RevealActions = { Objective(S.ThreeRoomsOneDoor, TEXT("RevealHiddenDoor"), false),
+			Message(TEXT("The wall's outline doubles: a doorway the floor plan never showed.")) };
+		Hidden->StartRevealedConditions = { ObjectiveDone(S.ThreeRoomsOneDoor, TEXT("RevealHiddenDoor")) };
+		Hidden->StartOpenConditions = { ObjectiveDone(S.ThreeRoomsOneDoor, TEXT("OpenHiddenDoor")) };
+
+		// Family wing: corridor, bedroom, nursery; the presence walks the corridor.
+		WallY(TEXT("Wing_N_W"), 150, 3600, 4450);
+		WallY(TEXT("Wing_N_E"), 150, 4750, 5400);
+		WallY(TEXT("Wing_S_W"), -150, 3600, 4450);
+		WallY(TEXT("Wing_S_E"), -150, 4750, 5400);
+		WallX(TEXT("Bedroom_W"), 4200, 150, 1100);
+		WallX(TEXT("Bedroom_E"), 5000, 150, 1100);
+		WallY(TEXT("Bedroom_N"), 1100, 4200, 5000);
+		WallX(TEXT("Nursery_W"), 4200, -1100, -150);
+		WallX(TEXT("Nursery_E"), 5000, -1100, -150);
+		WallY(TEXT("Nursery_S"), -1100, 4200, 5000);
+		FMeridianDetectorParams PresenceSense;
+		PresenceSense.RangeCm = 600.0f;
+		PresenceSense.HalfAngleDegrees = 60.0f;
+		PresenceSense.SecondsToAlert = 2.0f;
+		AMeridianSecurityDetector* Presence = B.Detector(TEXT("Presence"), FVector(3900, 0, 100), 0.0f, PresenceSense, FVector(700, 0, 110), 0.0f);
+		Presence->DisplayName = FText::FromString(TEXT("presence"));
+		Presence->SensorPitchDegrees = 0.0f;
+		Presence->PatrolPoints = { FVector(3900, 0, 100), FVector(5200, 0, 100) };
+		Presence->PatrolSpeed = 110.0f;
+		Presence->bRespectsReducedIntensity = true;
+		Presence->SuspiciousWarning = FText::FromString(TEXT("The footsteps stop. Something in the corridor is listening."));
+		Presence->AlertMessage = FText::FromString(TEXT("Something passes through you. You come to in the front hall, and the house is quiet again."));
+		Presence->MovementCueSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W03/SW_PresenceSteps.SW_PresenceSteps")));
+		Presence->MovementCueInterval = 3.0f;
+		B.Interactable(TEXT("FamilyClock"), FVector(4600, 1000, 150), FVector(80, 60, 220), TEXT("Stop"), TEXT("Family clock"),
+			{ Objective(S.MissingOccupant, TEXT("StopTheClock")), StartQuest(S.PlanBeneathThePlan),
+			  Message(TEXT("The clock stops at ten past four. Every clock in the house stops with it.")) });
+		B.Interactable(TEXT("NurseryPhotograph"), FVector(4600, -1000, 120), FVector(80, 30, 80), TEXT("Study"), TEXT("Photograph"),
+			{ Objective(S.MissingOccupant, TEXT("StudyPhotograph")), StartQuest(S.PlanBeneathThePlan),
+			  Message(TEXT("A child at the hall window. Someone has scratched out the face beside her.")) });
+		B.Interactable(TEXT("MusicBox"), FVector(4900, -800, 90), FVector(50, 40, 40), TEXT("Open"), TEXT("Music box"),
+			{ Objective(S.MissingOccupant, TEXT("FindPersonalObject")), StartQuest(S.PlanBeneathThePlan),
+			  Message(TEXT("The tune is the Meridian theme, slowed until it almost stops.")) });
+		B.Interactable(TEXT("NurseryCylinder"), FVector(4300, -1000, 90), FVector(60, 60, 60), TEXT("Play"), TEXT("Wax cylinder"),
+			{ Objective(S.RecordedMessages, TEXT("PlayNurseryCylinder")), Message(TEXT("The same voice, younger: 'They are measuring the rooms again.'")) });
+
+		// The attic stair appears once the occupant's story is reconstructed (an authored room-state change).
+		AMeridianRoomStateActor* AtticBlocker = B.RoomState(TEXT("AtticStairWall"), FVector(5380, 0, 200), FVector(40, 300, 400), { QuestDone(S.MissingOccupant) }, true);
+		AtticBlocker->ChangeSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W03/SW_RoomShift.SW_RoomShift")));
+		AtticBlocker->ChangeMessage = FText::FromString(TEXT("At the end of the corridor, a wall settles into a stair that was not there a moment ago."));
+		B.Stairs(TEXT("Attic_Stairs"), FVector(5400, 0, 0), FVector(1, 0, 0), 600.0f, 300.0f, 300.0f);
+		B.Box(TEXT("Attic_Floor"), FVector(6500, 0, 275), FVector(1000, 1400, 50));
+		B.Interactable(TEXT("AtticPlanTable"), FVector(6600, 0, 360), FVector(200, 150, 120), TEXT("Align"), TEXT("Hidden plan"),
+			{ Objective(S.PlanBeneathThePlan, TEXT("AlignHiddenPlan")), Save(),
+			  Message(TEXT("Laid over the old railway survey, the hidden plan becomes a route: coordinates for a line the Last Train once ran.")) });
+
+		return B.Save();
+	}
+
 	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
 	bool BuildMainMenu()
 	{
@@ -318,6 +458,7 @@ namespace MeridianSliceMaps
 		const bool bHub = BuildHub(Slice);
 		const bool bEchoes = BuildEchoes(Slice);
 		const bool bLastSignal = BuildLastSignal(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal;
+		const bool bHouse = BuildHouse(Slice);
+		return bMenu && bHub && bEchoes && bLastSignal && bHouse;
 	}
 }

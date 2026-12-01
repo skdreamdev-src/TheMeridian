@@ -74,6 +74,7 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 |---|---|---|---|
 | `Anchor_Echoes_Restored` | bool / false | 1.4 completion | M1b |
 | `Anchor_LastSignal_Restored` | bool / false | 2.4 completion | M2 (2026-11-30; no migration needed) |
+| `House_MemoryThread_Resolved` | enum {Unresolved, Resolved} / Unresolved | 3.4 completion | M3 (2026-11-30; values can be added later without a migration) |
 
 ## Not saved (by design)
 | Runtime state | After loading |
@@ -83,6 +84,7 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 | Audio crossfade progress (`FMeridianAudioCrossfader`) | The current world's audio state fades in |
 | A travel in progress | Never saved: saving is refused during travel |
 | Level puzzle state: doors, power junctions, hijacked nodes, detector suspicion (chapter 2) | The map loads fresh at its arrival point. Objectives already completed stay completed, so nothing has to be redone |
+| Hidden passages and room states (chapter 3) | Rebuilt from quest progress when the map loads (`StartRevealed`/`StartOpen` conditions, room-state conditions), so a load never undoes a reveal |
 
 ## Stable ID namespaces
 `World.*`, `Arrival.*`, `Ability.*`, `AbilityTarget.*` (native gameplay tags); `Quest.*`, `Item.*`, `Evidence.*`, `Hub.*`, `Choice.*`, `Character.*`, `Dialogue.*`, `Audio.*` (FName IDs, checked by `MeridianIds::IsValidNamespacedId`). Objective, stage, dialogue node/choice and audio layer IDs are single segments, unique within their parent.

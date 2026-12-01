@@ -89,6 +89,14 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		RegisterBool(TEXT("Anchor_Echoes_Restored"), TEXT("Set by the World 1 finale. Visible consequence: the Archive wing opens in The Meridian."));
 		RegisterBool(TEXT("Anchor_LastSignal_Restored"), TEXT("Set by the World 2 finale (2.4). Visible consequence: the Transit wing opens in The Meridian (more power and transit options)."));
 
+		FMeridianStateKeyDef MemoryThread;
+		MemoryThread.Key = TEXT("House_MemoryThread_Resolved");
+		MemoryThread.Type = EMeridianStateType::Enum;
+		MemoryThread.EnumValues = { TEXT("Unresolved"), TEXT("Resolved") }; // outcome variants: open question for the owner (decision 0007)
+		MemoryThread.Description = TEXT("Set by the World 3 finale (3.4). Visible consequence: the Crew Quarters open and character/hub dialogue changes.");
+		const FMeridianResult MemoryResult = R.Register(MemoryThread);
+		check(MemoryResult.IsOk());
+
 		return R;
 	}();
 	return Registry;

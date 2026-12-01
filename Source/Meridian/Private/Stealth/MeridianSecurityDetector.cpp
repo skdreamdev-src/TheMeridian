@@ -7,7 +7,9 @@
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Core/MeridianProfileAccess.h"
 #include "Meridian.h"
+#include "Save/MeridianSaveTypes.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianStealthSubsystem.h"
 #include "TimerManager.h"
@@ -32,6 +34,14 @@ void AMeridianSecurityDetector::BeginPlay()
 {
 	Super::BeginPlay();
 	BaseYaw = GetActorRotation().Yaw;
+	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
+	if (bRespectsReducedIntensity && Profile && Profile->Settings.Accessibility.bHouseReducedIntensity)
+	{
+		bReducedIntensity = true;
+		bWarnOnSuspicious = true;
+		Params.SecondsToAlert *= 2.0f;
+		PatrolSpeed *= 0.6f;
+	}
 	if (UMeridianStealthSubsystem* Stealth = GetWorld()->GetSubsystem<UMeridianStealthSubsystem>())
 	{
 		Stealth->RegisterDetector(this);
@@ -147,6 +157,24 @@ void AMeridianSecurityDetector::Tick(float DeltaSeconds)
 	{
 		HandleAlerted();
 	}
+	else if (bWarnOnSuspicious && Before == EMeridianAlertState::Unaware && DetectorState.State == EMeridianAlertState::Suspicious && !SuspiciousWarning.IsEmpty())
+	{
+		if (UMeridianFeedbackSubsystem* Feedback = GetGameInstance() ? GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr)
+		{
+			Feedback->PushMessage(SuspiciousWarning, EMeridianFeedbackKind::Info, 3.0f);
+		}
+	}
+
+	// Audible movement: footsteps while patrolling.
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (PatrolPoints.Num() >= 2 && !MovementCueSound.IsNull() && Now >= NextMovementCue)
+	{
+		NextMovementCue = Now + MovementCueInterval;
+		if (UMeridianAudioSubsystem* Audio = GetGameInstance() ? GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>() : nullptr)
+		{
+			Audio->PlayOneShot(MovementCueSound, EMeridianAudioBus::Creature);
+		}
+	}
 }
 
 void AMeridianSecurityDetector::HandleAlerted()
@@ -160,7 +188,8 @@ void AMeridianSecurityDetector::HandleAlerted()
 	}
 	if (UMeridianFeedbackSubsystem* Feedback = GameInstance ? GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr)
 	{
-		Feedback->PushMessage(FText::Format(NSLOCTEXT("Meridian", "Detected", "Detected by the {0}. Security returns you to the last safe point."), DisplayName),
+		Feedback->PushMessage(!AlertMessage.IsEmpty() ? AlertMessage
+			: FText::Format(NSLOCTEXT("Meridian", "Detected", "Detected by the {0}. Security returns you to the last safe point."), DisplayName),
 			EMeridianFeedbackKind::Info, 5.0f);
 	}
 	MeridianActions::ExecuteAll(OnAlertActions, {}, FText::GetEmpty(), this);

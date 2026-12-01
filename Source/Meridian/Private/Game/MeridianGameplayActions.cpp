@@ -1,5 +1,6 @@
 #include "Game/MeridianGameplayActions.h"
 #include "Ability/MeridianAbilityComponent.h"
+#include "Core/MeridianIds.h"
 #include "Core/MeridianProfileAccess.h"
 #include "Game/MeridianDialogueSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
@@ -150,6 +151,24 @@ namespace MeridianActions
 		case EMeridianActionType::ShowMessage:
 			ActionFeedback(WorldContext, Action.Message);
 			return FMeridianResult::Ok();
+		case EMeridianActionType::GrantEvidence:
+		{
+			FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+			if (!Profile)
+			{
+				return FMeridianResult::Fail(EMeridianReason::NoActiveProfile);
+			}
+			if (!MeridianIds::IsValidNamespacedId(Action.EvidenceId, TEXT("Evidence")))
+			{
+				return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("'%s' is not an Evidence.* ID"), *Action.EvidenceId.ToString()));
+			}
+			if (!Profile->Journal.EvidenceIds.Contains(Action.EvidenceId))
+			{
+				Profile->Journal.EvidenceIds.Add(Action.EvidenceId);
+				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "ClueRecorded", "Clue recorded in the journal."), EMeridianFeedbackKind::Positive);
+			}
+			return FMeridianResult::Ok();
+		}
 		}
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));
 	}

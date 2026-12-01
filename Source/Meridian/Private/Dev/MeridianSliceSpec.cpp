@@ -21,19 +21,21 @@ namespace
 TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 {
 	return { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian,
-		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist };
+		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist,
+		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 {
 	FMeridianContentCatalog Catalog;
-	Catalog.Worlds = { Hub, Echoes, LastSignal, House };
+	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth };
 	Catalog.Items = { AnchorFragment, SurveyNotes };
 	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes,
-		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal };
-	Catalog.Abilities = { MemoryVision, SignalHijack };
+		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal,
+		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages };
+	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho };
 	Catalog.Dialogues = { KeeperIntro };
-	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio })
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
 	}
@@ -42,10 +44,11 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 
 TArray<UObject*> FMeridianSliceContent::AllObjects() const
 {
-	TArray<UObject*> Objects = { Hub, Echoes, LastSignal, House, AnchorFragment, SurveyNotes, StationBetween, RootsThroughStone,
+	TArray<UObject*> Objects = { Hub, Echoes, LastSignal, House, WildEarth, AnchorFragment, SurveyNotes, StationBetween, RootsThroughStone,
 		FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes, DistrictWithoutName, BlindTheWatchers, RelayTower,
-		RouteThatShouldNotExist, SurvivorSignal, MemoryVision, SignalHijack, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio,
-		LastSignalAlertAudio };
+		RouteThatShouldNotExist, SurvivorSignal, TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
+		MemoryVision, SignalHijack, SpatialEcho, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
+		HousePressureAudio };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -196,6 +199,21 @@ namespace MeridianSlice
 		return FString::Printf(TEXT("/Game/Core/Audio/%s/%s.%s"), Folder, SoundName, SoundName);
 	}
 
+	UMeridianAbilityDefinition* MakeSpatialEcho(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_SpatialEcho"));
+		Def->AbilityId = MeridianTags::Ability_SpatialEcho;
+		Def->HomeWorldId = MeridianTags::World_W03_House;
+		Def->DisplayName = FText::FromString(TEXT("Spatial Echo"));
+		Def->Description = FText::FromString(TEXT("Pulse the room's memory: hidden connections nearby show their outlines."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 4.0f;
+		Def->MaxCharges = 0;
+		Def->bRequiresTarget = false; // a pulse around the player, not aimed at an object
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W03_House);
+		return Def;
+	}
+
 	UMeridianAbilityDefinition* MakeSignalHijack(const FMeridianDefFactory* Factory)
 	{
 		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_SignalHijack"));
@@ -263,6 +281,8 @@ namespace MeridianSlice
 			MeridianTags::Arrival_W02_Entry, TEXT("The signal is too weak. Restore the first Anchor to stabilise this gate."), Factory);
 		S.House = MakeWorldDef(MeridianTags::World_W03_House, 3, TEXT("The House That Remembers"), TEXT("/Game/Worlds/W03_House/L_W03_House.L_W03_House"),
 			MeridianTags::Arrival_W03_Entry, TEXT("The gate shows a house, then nothing. The transit network must be restored first."), Factory);
+		S.WildEarth = MakeWorldDef(MeridianTags::World_W04_WildEarth, 4, TEXT("Wild Earth"), TEXT("/Game/Worlds/W04_WildEarth/L_W04_WildEarth.L_W04_WildEarth"),
+			MeridianTags::Arrival_W04_Entry, TEXT("Wind and birdsong through the gate, but no path yet. The House still holds a coordinate the gate needs."), Factory);
 
 		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
 		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
@@ -335,10 +355,42 @@ namespace MeridianSlice
 			Stage(TEXT("Answer"), { Objective(TEXT("FindSurvivorBeacon")), Objective(TEXT("AnswerFromAntenna")) }) }, Factory);
 		S.SurvivorSignal->RewardEvidenceIds = { TEXT("Evidence.W02.SurvivorLog") };
 
+		// Chapter 3 — The House That Remembers (Docs/Design/W03_House_Data.md)
+		const FGameplayTag W03 = MeridianTags::World_W03_House;
+		S.TheInheritance = MakeQuestDef(TEXT("Quest.W03.TheInheritance"), W03, EMeridianQuestCategory::Main, { S.RouteThatShouldNotExist->QuestId }, {
+			Stage(TEXT("Enter"), { Objective(TEXT("EnterFrontHall")), Objective(TEXT("InspectFloorPlan")) }),
+			Stage(TEXT("Mismatch"), { Objective(TEXT("CompareWindowView")) }) }, Factory);
+		S.TheInheritance->RewardAbilities.AddTag(MeridianTags::Ability_SpatialEcho);
+
+		S.ThreeRoomsOneDoor = MakeQuestDef(TEXT("Quest.W03.ThreeRoomsOneDoor"), W03, EMeridianQuestCategory::Main, { S.TheInheritance->QuestId }, {
+			Stage(TEXT("Clues"), { Objective(TEXT("ClueDrawingRoom")), Objective(TEXT("ClueDiningRoom")), Objective(TEXT("ClueLibrary")) }),
+			Stage(TEXT("Door"), { Objective(TEXT("RevealHiddenDoor")), Objective(TEXT("OpenHiddenDoor")) }) }, Factory);
+
+		S.MissingOccupant = MakeQuestDef(TEXT("Quest.W03.MissingOccupant"), W03, EMeridianQuestCategory::Main, { S.ThreeRoomsOneDoor->QuestId }, {
+			Stage(TEXT("Reconstruct"), { Objective(TEXT("StopTheClock")), Objective(TEXT("StudyPhotograph")), Objective(TEXT("FindPersonalObject")) }) }, Factory);
+		S.MissingOccupant->RewardEvidenceIds = { TEXT("Evidence.W03.OccupantRecord") };
+
+		S.PlanBeneathThePlan = MakeQuestDef(TEXT("Quest.W03.PlanBeneathThePlan"), W03, EMeridianQuestCategory::Main, { S.MissingOccupant->QuestId }, {
+			Stage(TEXT("Align"), { Objective(TEXT("AlignHiddenPlan")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("FileCoordinates")) }) }, Factory);
+		FMeridianStateEffect ThreadResolved;
+		ThreadResolved.Key = TEXT("House_MemoryThread_Resolved");
+		ThreadResolved.Type = EMeridianStateType::Enum;
+		ThreadResolved.EnumValue = TEXT("Resolved");
+		S.PlanBeneathThePlan->CompletionStateEffects = { ThreadResolved };
+		S.PlanBeneathThePlan->UnlockHubRoomIds = { TEXT("Hub.CrewQuarters") };
+		S.PlanBeneathThePlan->RewardEvidenceIds = { TEXT("Evidence.W03.CoordinatePattern") };
+		S.PlanBeneathThePlan->UnlockWorldIds.AddTag(MeridianTags::World_W04_WildEarth);
+
+		S.RecordedMessages = MakeQuestDef(TEXT("Quest.W03.RecordedMessages"), W03, EMeridianQuestCategory::Side, { S.TheInheritance->QuestId }, {
+			Stage(TEXT("Listen"), { Objective(TEXT("PlayDrawingRoomCylinder")), Objective(TEXT("PlayNurseryCylinder")) }) }, Factory);
+		S.RecordedMessages->RewardEvidenceIds = { TEXT("Evidence.W03.RecordedVoices") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
+		S.SpatialEcho = MakeSpatialEcho(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
-		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack })
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho })
 		{
 			Ability->ActivateSound.Reset();
 			Ability->FailSound.Reset();
@@ -363,6 +415,21 @@ namespace MeridianSlice
 			S.LastSignalAlertAudio->bWorldDefault = false;
 			S.SignalHijack->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_SignalHijack"), TEXT("Abilities"))));
 			S.SignalHijack->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
+			// The House: room tone under a barely-there theme; the presence adds a heartbeat (no constant horror drone).
+			S.HouseAudio = MakeAudioState(TEXT("Audio.W03.FrontHall"), W03,
+				{ Layer(TEXT("Room"), EMeridianAudioBus::Ambience, TEXT("SW_HouseTone"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.1f) }, 3.0f, 2.0f, Factory);
+			S.HouseAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_HouseTone"), TEXT("W03"))));
+			S.HouseAudio->AlertStateId = TEXT("Audio.W03.Pressure");
+			S.HousePressureAudio = MakeAudioState(TEXT("Audio.W03.Pressure"), W03,
+				{ Layer(TEXT("Room"), EMeridianAudioBus::Ambience, TEXT("SW_HouseTone"), 0.8f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.05f),
+				  Layer(TEXT("Dread"), EMeridianAudioBus::Music, TEXT("SW_HouseDread"), 0.8f) }, 1.0f, 3.0f, Factory);
+			S.HousePressureAudio->Layers[0].Sound = S.HouseAudio->Layers[0].Sound;
+			S.HousePressureAudio->Layers[2].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_HouseDread"), TEXT("W03"))));
+			S.HousePressureAudio->bWorldDefault = false;
+			S.SpatialEcho->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_SpatialEcho"), TEXT("Abilities"))));
+			S.SpatialEcho->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

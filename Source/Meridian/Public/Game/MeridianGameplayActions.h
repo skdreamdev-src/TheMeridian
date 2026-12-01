@@ -18,7 +18,9 @@ enum class EMeridianActionType : uint8
 	Travel,
 	RestoreAbilityCharges,
 	SaveGame,
-	ShowMessage
+	ShowMessage,
+	/** Records a clue in the journal immediately (Evidence.* ID); recording it twice is harmless. */
+	GrantEvidence
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
@@ -48,6 +50,9 @@ struct MERIDIAN_API FMeridianGameplayAction
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::ShowMessage", EditConditionHides))
 	FText Message;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::GrantEvidence", EditConditionHides))
+	FName EvidenceId;
 
 	/**
 	 * If a required action fails, the remaining actions are skipped and the failure is reported to the player.

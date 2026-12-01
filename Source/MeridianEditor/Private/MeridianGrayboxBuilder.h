@@ -9,6 +9,7 @@
 
 class AMeridianArrivalPoint;
 class AMeridianHazardVolume;
+class AMeridianRoomStateActor;
 class AMeridianSecurityDetector;
 class AMeridianObjectiveVolume;
 class AStaticMeshActor;
@@ -53,6 +54,10 @@ public:
 	AMeridianSecurityDetector* Detector(const FString& Label, const FVector& Location, float Yaw, const FMeridianDetectorParams& Params,
 		const FVector& Recovery, float RecoveryYaw);
 
+	/** Geometry present in one room state only (removed or added when ChangedWhen passes). */
+	AMeridianRoomStateActor* RoomState(const FString& Label, const FVector& Center, const FVector& Size, TArray<FMeridianDialogueCondition> ChangedWhen,
+		bool bRemovedByChange);
+
 	/** Powered hazard area; entering it while powered warns and returns the player to Recovery. */
 	AMeridianHazardVolume* Hazard(const FString& Label, const FVector& Center, const FVector& Extent, const FString& Warning,
 		const FVector& Recovery, float RecoveryYaw);
@@ -86,4 +91,6 @@ namespace MeridianGraybox
 	FMeridianGameplayAction RestoreCharges();
 	FMeridianDialogueCondition ObjectiveDone(UMeridianQuestDefinition* Quest, const TCHAR* ObjectiveId);
 	FMeridianDialogueCondition WorldStateTrue(const TCHAR* Key);
+	FMeridianDialogueCondition QuestDone(UMeridianQuestDefinition* Quest);
+	FMeridianGameplayAction GrantEvidence(const TCHAR* EvidenceId);
 }

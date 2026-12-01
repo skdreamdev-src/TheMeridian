@@ -108,7 +108,10 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	const FMeridianStateKeyDef* SignalAnchor = FMeridianWorldStateRegistry::Project().Find(TEXT("Anchor_LastSignal_Restored"));
 	TestTrue(TEXT("Anchor_LastSignal_Restored registered as a bool defaulting to false (chapter 2)"),
 		SignalAnchor && SignalAnchor->Type == EMeridianStateType::Bool && !SignalAnchor->DefaultBool);
-	TestEqual(TEXT("project registry key count (chapters 1-2)"), FMeridianWorldStateRegistry::Project().Num(), 2);
+	const FMeridianStateKeyDef* Thread = FMeridianWorldStateRegistry::Project().Find(TEXT("House_MemoryThread_Resolved"));
+	TestTrue(TEXT("House_MemoryThread_Resolved registered as an enum starting Unresolved (chapter 3)"),
+		Thread && Thread->Type == EMeridianStateType::Enum && Thread->EnumValues.Num() >= 2 && Thread->EnumValues[0] == FName(TEXT("Unresolved")));
+	TestEqual(TEXT("project registry key count (chapters 1-3)"), FMeridianWorldStateRegistry::Project().Num(), 3);
 	return true;
 }
 

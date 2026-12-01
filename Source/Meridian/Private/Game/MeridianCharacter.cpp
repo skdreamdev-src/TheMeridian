@@ -1,5 +1,6 @@
 #include "Game/MeridianCharacter.h"
 #include "Ability/MeridianAbilityComponent.h"
+#include "Ability/MeridianAbilityEvents.h"
 #include "Ability/MeridianAbilityDefinition.h"
 #include "Audio/MeridianAudioSubsystem.h"
 #include "UI/MeridianMenuSubsystem.h"
@@ -273,6 +274,10 @@ FMeridianResult AMeridianCharacter::UseWorldAbility()
 		if (UMeridianAudioSubsystem* Audio = CharacterAudio(this))
 		{
 			Audio->PlayOneShot(Ability->ActivateSound, EMeridianAudioBus::Sfx);
+		}
+		if (UMeridianAbilityEventSubsystem* Events = GetWorld()->GetSubsystem<UMeridianAbilityEventSubsystem>())
+		{
+			Events->Broadcast(Ability->AbilityId, this, Target); // untargeted effects (Spatial Echo's pulse) listen here
 		}
 		if (AMeridianInteractableActor* Interactable = Cast<AMeridianInteractableActor>(Target))
 		{
