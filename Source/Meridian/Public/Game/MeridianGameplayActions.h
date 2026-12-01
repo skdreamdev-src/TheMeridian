@@ -20,7 +20,9 @@ enum class EMeridianActionType : uint8
 	SaveGame,
 	ShowMessage,
 	/** Records a clue in the journal immediately (Evidence.* ID); recording it twice is harmless. */
-	GrantEvidence
+	GrantEvidence,
+	/** Moves the player to TargetLocation (a ride the player chose: a submersible, a lift). */
+	MovePlayer
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
@@ -53,6 +55,12 @@ struct MERIDIAN_API FMeridianGameplayAction
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::GrantEvidence", EditConditionHides))
 	FName EvidenceId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::MovePlayer", EditConditionHides))
+	FVector TargetLocation = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::MovePlayer", EditConditionHides))
+	float TargetYaw = 0.0f;
 
 	/**
 	 * If a required action fails, the remaining actions are skipped and the failure is reported to the player.

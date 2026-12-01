@@ -105,6 +105,14 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		const FMeridianResult CorridorResult = R.Register(Corridor);
 		check(CorridorResult.IsOk());
 
+		FMeridianStateKeyDef Station;
+		Station.Key = TEXT("DeepBlue_Station_Status");
+		Station.Type = EMeridianStateType::Enum;
+		Station.EnumValues = { TEXT("Silent"), TEXT("Restored") };
+		Station.Description = TEXT("Set by the World 5 finale (5.4). Visible consequence: the Observation Ring opens in The Meridian (submersible and research services improve).");
+		const FMeridianResult StationResult = R.Register(Station);
+		check(StationResult.IsOk());
+
 		return R;
 	}();
 	return Registry;

@@ -74,6 +74,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Wildlife")
 	TSoftObjectPtr<USoundBase> CallSound;
 
+	/** Run once on the first Echo Pulse return from this animal (a "moving creature" observation). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Wildlife")
+	TArray<FMeridianGameplayAction> SonarActions;
+
 	/** Run once on the first recorded sighting. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Wildlife")
 	TArray<FMeridianGameplayAction> SightingActions;
@@ -112,6 +116,7 @@ private:
 	bool bAlternateArrived = false;
 	bool bCharged = false;
 	bool bSighted = false;
+	bool bSonarReturned = false;
 	double NextCall = 0.0;
 };
 

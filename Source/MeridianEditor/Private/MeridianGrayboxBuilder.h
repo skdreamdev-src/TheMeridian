@@ -12,6 +12,8 @@ class AMeridianArrivalPoint;
 class AMeridianHazardVolume;
 class AMeridianRoomStateActor;
 class AMeridianWildlife;
+class AMeridianWaterVolume;
+class AMeridianSonarTarget;
 class AMeridianSecurityDetector;
 class AMeridianObjectiveVolume;
 class AStaticMeshActor;
@@ -60,6 +62,14 @@ public:
 	AMeridianWildlife* Wildlife(const FString& Label, const FVector& Location, const FVector& Size, FName SpeciesId, const FString& SpeciesName,
 		const FMeridianWildlifeParams& Params);
 
+	/** Open water: Center/Extent of the volume, SurfaceZ, recovery point and the underwater audio state. */
+	AMeridianWaterVolume* Water(const FString& Label, const FVector& Center, const FVector& Extent, float SurfaceZ, const FVector& Recovery,
+		FName UnderwaterAudioStateId);
+
+	/** A sonar return (Echo Pulse) of Kind with a description. */
+	AMeridianSonarTarget* Sonar(const FString& Label, const FVector& Center, const FVector& Size, uint8 Kind, const FString& Description,
+		TArray<FMeridianGameplayAction> RevealActions);
+
 	/** Geometry present in one room state only (removed or added when ChangedWhen passes). */
 	AMeridianRoomStateActor* RoomState(const FString& Label, const FVector& Center, const FVector& Size, TArray<FMeridianDialogueCondition> ChangedWhen,
 		bool bRemovedByChange);
@@ -100,4 +110,5 @@ namespace MeridianGraybox
 	FMeridianDialogueCondition QuestDone(UMeridianQuestDefinition* Quest);
 	FMeridianDialogueCondition HasEvidence(FName EvidenceId);
 	FMeridianGameplayAction GrantEvidence(const TCHAR* EvidenceId);
+	FMeridianGameplayAction MovePlayer(const FVector& Location, float Yaw);
 }

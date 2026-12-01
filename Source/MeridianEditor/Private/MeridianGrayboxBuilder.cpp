@@ -16,6 +16,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Misc/PackageName.h"
 #include "Quest/MeridianQuestDefinition.h"
+#include "Dive/MeridianDiveActors.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
@@ -162,6 +163,33 @@ AMeridianWildlife* FMeridianGrayboxBuilder::Wildlife(const FString& Name, const 
 	Actor->SpeciesName = FText::FromString(SpeciesName);
 	Actor->Params = Params;
 	Actor->PatrolPoints = { Location };
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianWaterVolume* FMeridianGrayboxBuilder::Water(const FString& Name, const FVector& Center, const FVector& Extent, float SurfaceZ,
+	const FVector& Recovery, FName UnderwaterAudioStateId)
+{
+	AMeridianWaterVolume* Actor = World->SpawnActor<AMeridianWaterVolume>(AMeridianWaterVolume::StaticClass(), FTransform(Center));
+	if (UBoxComponent* Box = Cast<UBoxComponent>(Actor->GetCollisionComponent()))
+	{
+		Box->SetBoxExtent(Extent);
+	}
+	Actor->SurfaceZ = SurfaceZ;
+	Actor->RecoveryLocation = Recovery;
+	Actor->UnderwaterAudioStateId = UnderwaterAudioStateId;
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianSonarTarget* FMeridianGrayboxBuilder::Sonar(const FString& Name, const FVector& Center, const FVector& Size, uint8 Kind, const FString& Description,
+	TArray<FMeridianGameplayAction> RevealActions)
+{
+	AMeridianSonarTarget* Actor = World->SpawnActor<AMeridianSonarTarget>(AMeridianSonarTarget::StaticClass(), FTransform(FRotator::ZeroRotator, Center, Size / 100.0f));
+	Actor->Mesh->SetMobility(EComponentMobility::Movable);
+	Actor->Kind = static_cast<EMeridianSonarKind>(Kind);
+	Actor->Description = FText::FromString(Description);
+	Actor->RevealActions = MoveTemp(RevealActions);
 	Label(Actor, Name);
 	return Actor;
 }
@@ -314,6 +342,15 @@ namespace MeridianGraybox
 		Condition.Type = EMeridianDialogueConditionType::HasEvidence;
 		Condition.Key = EvidenceId;
 		return Condition;
+	}
+
+	FMeridianGameplayAction MovePlayer(const FVector& Location, float Yaw)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::MovePlayer;
+		Action.TargetLocation = Location;
+		Action.TargetYaw = Yaw;
+		return Action;
 	}
 
 	FMeridianGameplayAction GrantEvidence(const TCHAR* EvidenceId)

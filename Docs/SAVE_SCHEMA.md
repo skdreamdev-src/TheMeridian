@@ -76,6 +76,7 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 | `Anchor_LastSignal_Restored` | bool / false | 2.4 completion | M2 (2026-11-30; no migration needed) |
 | `House_MemoryThread_Resolved` | enum {Unresolved, Resolved} / Unresolved | 3.4 completion | M3 (2026-11-30; values can be added later without a migration) |
 | `WildEarth_Corridor_Status` | enum {Blocked, Restored} / Blocked | 4.4 completion | M4 (2026-11-30) |
+| `DeepBlue_Station_Status` | enum {Silent, Restored} / Silent | 5.4 completion | M5 (2026-11-30) |
 
 Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<Kind>`), so they need no schema change; confidence is derived from them when needed.
 
@@ -87,6 +88,7 @@ Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<K
 | Audio crossfade progress (`FMeridianAudioCrossfader`) | The current world's audio state fades in |
 | A travel in progress | Never saved: saving is refused during travel |
 | Level puzzle state: doors, power junctions, hijacked nodes, detector suspicion (chapter 2) | The map loads fresh at its arrival point. Objectives already completed stay completed, so nothing has to be redone |
+| Air, depth and Echo Pulse charges (chapter 5) | Full air on load; charges full (like all ability runtime) |
 | Hidden passages and room states (chapter 3) | Rebuilt from quest progress when the map loads (`StartRevealed`/`StartOpen` conditions, room-state conditions), so a load never undoes a reveal |
 
 ## Stable ID namespaces

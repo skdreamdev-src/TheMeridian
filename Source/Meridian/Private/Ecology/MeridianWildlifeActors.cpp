@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/MeridianGameplayTags.h"
 #include "Core/MeridianProfileAccess.h"
+#include "Dive/MeridianDiveActors.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -254,6 +255,20 @@ bool AMeridianWildlife::PlayerCanSee(const AActor* Player) const
 
 void AMeridianWildlife::HandleWorldAbility(FGameplayTag AbilityId, AActor* User, AActor* Target)
 {
+	if (AbilityId == MeridianTags::Ability_EchoPulse)
+	{
+		float Distance = 0.0f;
+		if (MeridianSonar::PulseReaches(User, this, Distance))
+		{
+			FieldMessage(this, MeridianSonar::DescribeReturn(EMeridianSonarKind::Creature, SpeciesName, Distance));
+			if (!bSonarReturned)
+			{
+				bSonarReturned = true;
+				MeridianActions::ExecuteAll(SonarActions, {}, FText::GetEmpty(), this);
+			}
+		}
+		return;
+	}
 	if (AbilityId != MeridianTags::Ability_FieldEcology || !User)
 	{
 		return;

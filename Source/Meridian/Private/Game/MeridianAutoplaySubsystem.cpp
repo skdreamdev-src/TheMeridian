@@ -1,6 +1,7 @@
 #include "Game/MeridianAutoplaySubsystem.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Audio/MeridianAudioSubsystem.h"
+#include "Dive/MeridianDiveActors.h"
 #include "Ecology/MeridianEcologyTypes.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
@@ -1125,9 +1126,202 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.MigrationAnomaly")));
 		}));
 	Steps.Add(Act(TEXT("Research lab opens"), TEXT("ResearchLabDoor"), Interact, [this]() { return SawMessage(TEXT("research lab opens")); }));
+	// --- Chapter 5: Project Deep Blue ---
+	auto Dive = [this]() { return GetGameWorld()->GetSubsystem<UMeridianDiveSubsystem>(); };
+	auto Sonar = [this](const TCHAR* Tag) { return Cast<AMeridianSonarTarget>(FindTagged(Tag)); };
+	auto ActorAt = [this](const TCHAR* Tag) { return [this, Tag]() { AActor* Found = FindTagged(Tag); return Found ? Found->GetActorLocation() : FVector::ZeroVector; }; };
+	auto WaitForCharge = [this](const FString& Name, FGameplayTag AbilityId)
+	{
+		FStep Step;
+		Step.Name = Name;
+		Step.TimeoutSeconds = 20.0f;
+		Step.Run = [this, AbilityId](double, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			const int32 Charges = Player ? Player->Abilities->GetCharges(AbilityId) : 0;
+			const float Cooldown = Player ? Player->Abilities->GetCooldownRemaining(AbilityId) : 1.0f;
+			Note = FString::Printf(TEXT("charges=%d cooldown=%.2f"), Charges, Cooldown);
+			return Charges > 0 && Cooldown <= 0.0f ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
+	const FVector SettlementPost(4200, 0, -1400);
+
+	Steps.Add(Act(TEXT("Activate the Deep Blue gate (5.1 starts)"), TEXT("DeepBlueGate"), Interact,
+		[this]() { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W05.DescentWindow")) == EMeridianQuestState::Active; }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: Deep Blue loaded, arrival completed"), TEXT("L_W05_DeepBlue"), MeridianTags::World_W05_DeepBlue));
+	{
+		FStep Step;
+		Step.Name = TEXT("Dock audio: the dock bed fades in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W05.Dock"), TEXT("Dock"));
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Check the dive suit (rating and air explained before the dive)"), TEXT("SuitLocker"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.DescentWindow"), TEXT("CheckSuit")) && SawMessage(TEXT("Suit rated to 40 m")); }));
+	{
+		TSharedRef<bool> bMoved = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Walk down to the reef shelf: underwater mix, air draining, the theme still playing");
+		Step.Run = [this, bMoved, Dive, Audio, FindLayer, ThemeSerial](double Elapsed, FString& Note) -> EStatus
+		{
+			if (!*bMoved)
+			{
+				*bMoved = TeleportInto(TEXT("ReachReefShelf"), Note);
+				return EStatus::Running;
+			}
+			FMeridianAudioLayerStatus Theme;
+			const bool bTheme = FindLayer(TEXT("Theme"), Theme);
+			const FMeridianDiveState& State = Dive()->GetState();
+			Note = FString::Printf(TEXT("underwater=%d depth=%.1f air=%.1f audio=%s"), State.bUnderwater ? 1 : 0, State.DepthMetres, State.OxygenSeconds,
+				*Audio()->GetCurrentStateId().ToString());
+			return Elapsed > 1.5 && ObjectiveDone(TEXT("Quest.W05.DescentWindow"), TEXT("ReachReefShelf")) && State.bUnderwater
+				&& State.OxygenSeconds < Dive()->GetParams().MaxOxygenSeconds && Audio()->GetCurrentStateId() == FName(TEXT("Audio.W05.Underwater"))
+				&& bTheme && Theme.PlaybackSerial == *ThemeSerial ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Air warnings come early and clearly: half, then a quarter");
+		Step.Run = [this, Phase, Dive](double, FString& Note) -> EStatus
+		{
+			const float Max = Dive()->GetParams().MaxOxygenSeconds;
+			if (*Phase == 0)
+			{
+				Dive()->SetOxygenForTesting(Max * 0.5f + 0.3f);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1 && SawMessage(TEXT("Air at half")))
+			{
+				Dive()->SetOxygenForTesting(Max * 0.25f + 0.3f);
+				*Phase = 2;
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("phase=%d air=%.1f"), *Phase, Dive()->GetState().OxygenSeconds);
+			return *Phase == 2 && SawMessage(TEXT("Air low")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Refill at the air bell (5.1 complete, Echo Pulse unlocked)"), TEXT("AirBell"), Interact,
+		[this, Dive, Profile]() { return QuestDone(TEXT("Quest.W05.DescentWindow")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_EchoPulse)
+			&& Dive()->GetState().OxygenSeconds >= Dive()->GetParams().MaxOxygenSeconds - 0.01f; }));
+	{
+		TSharedRef<int32> Before = MakeShared<int32>(-1);
+		FStep Step;
+		Step.Name = TEXT("Away from the air bell, run out of air: the tether brings you back to the dock, nothing lost");
+		Step.Run = [this, Before, Dive, PlayerNear](double, FString& Note) -> EStatus
+		{
+			if (*Before < 0)
+			{
+				*Before = Dive()->GetRecoveries();
+				TeleportInto(TEXT("ReachReefShelf"), Note); // the bell refills anyone standing at it
+				Dive()->SetOxygenForTesting(0.3f);
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("recoveries=%d"), Dive()->GetRecoveries());
+			return Dive()->GetRecoveries() == *Before + 1 && SawMessage(TEXT("reels you in")) && PlayerNear(FVector(300, 300, 0), 200.0f)
+				&& QuestDone(TEXT("Quest.W05.DescentWindow")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(ObserveFrom(TEXT("Echo Pulse at the north arch: a hard-structure return with distance"), SettlementPost, ActorAt(TEXT("NorthArch")),
+		[this, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W05.SilentCity"), TEXT("PingNorthArch")) && PlayedCue(TEXT("SW_EchoPulse")) && SawMessage(TEXT("Sonar: hard structure")); }));
+	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
+	Steps.Add(ObserveFrom(TEXT("Echo Pulse at the sunken gate"), SettlementPost, ActorAt(TEXT("SunkenGate")),
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.SilentCity"), TEXT("PingSunkenGate")); }));
+	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
+	Steps.Add(ObserveFrom(TEXT("Echo Pulse at the canyon mouth (third charge spent: the energy cost is visible)"), SettlementPost, ActorAt(TEXT("CanyonMouth")),
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.SilentCity"), TEXT("PingCanyonMouth")) && GetPlayer()->Abilities->GetCharges(MeridianTags::Ability_EchoPulse) == 0; }));
+	Steps.Add(WaitForCharge(TEXT("A charge recharges over time"), MeridianTags::Ability_EchoPulse));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Echo Pulse at a vault behind a wall: no return (a discovery aid, not a radar)");
+		Step.Run = [this, Phase, Sonar, SettlementPost](double Elapsed, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (*Phase == 0)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(SettlementPost, false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				Cast<APlayerController>(Player->GetController())->SetControlRotation(
+					(Sonar(TEXT("SealedVault"))->GetActorLocation() - (Player->GetActorLocation() + FVector(0, 0, 60))).Rotation());
+				if (Elapsed < AutoplaySettleSeconds)
+				{
+					return EStatus::Running;
+				}
+				Note = Player->UseWorldAbility().ToString();
+				*Phase = 2;
+				return EStatus::Running;
+			}
+			if (Elapsed <= 1.0)
+			{
+				return EStatus::Running;
+			}
+			return !Sonar(TEXT("SealedVault"))->IsRevealed() ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
+	Steps.Add(ObserveFrom(TEXT("Echo Pulse finds the lantern ray: a moving creature that ignores you (5.2 complete)"), SettlementPost, ActorAt(TEXT("LanternRay")),
+		[this]() { return QuestDone(TEXT("Quest.W05.SilentCity")) && SawMessage(TEXT("Sonar: moving creature"))
+			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W05.HullOfTheAncients")) == EMeridianQuestState::Active; }));
+	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
+	Steps.Add(ObserveFrom(TEXT("Echo Pulse picks up clutter: the lost probe (side quest starts)"), SettlementPost, ActorAt(TEXT("LostProbeEcho")),
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.LostProbe"), TEXT("FindProbe")); }));
+	Steps.Add(Act(TEXT("Recover the probe (side quest complete)"), TEXT("LostProbe"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W05.LostProbe")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.ProbeLog"))); }));
+	{
+		TSharedRef<int32> Before = MakeShared<int32>(-1);
+		FStep Step;
+		Step.Name = TEXT("Walk into the pressure canyon: a warning, then the suit forces an ascent (the canyon needs the submersible)");
+		Step.TimeoutSeconds = 15.0f;
+		Step.Run = [this, Before, Dive, PlayerNear](double, FString& Note) -> EStatus
+		{
+			if (*Before < 0)
+			{
+				*Before = Dive()->GetRecoveries();
+				GetPlayer()->GetCharacterMovement()->StopMovementImmediately();
+				GetPlayer()->SetActorLocation(FVector(6500, 0, -4400), false, nullptr, ETeleportType::TeleportPhysics);
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("depth=%.1f recoveries=%d"), Dive()->GetState().DepthMetres, Dive()->GetRecoveries());
+			return SawMessage(TEXT("Pressure warning")) && SawMessage(TEXT("emergency ascent")) && Dive()->GetRecoveries() == *Before + 1
+				&& PlayerNear(FVector(300, 300, 0), 200.0f) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Board the submersible: down the canyon to the observatory (dry, the dock mix returns)"), TEXT("Submersible"), Interact,
+		[this, Dive, Audio]() { return ObjectiveDone(TEXT("Quest.W05.HullOfTheAncients"), TEXT("RideTheSubmersible")) && GetPlayer()->GetActorLocation().X > 7100.0f
+			&& !Dive()->GetState().bUnderwater && Audio()->GetCurrentStateId() == FName(TEXT("Audio.W05.Dock")); }));
+	Steps.Add(Act(TEXT("Recover the pressure-rated power cell (5.3 complete)"), TEXT("PowerCell"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W05.HullOfTheAncients"))
+			&& MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.PowerCell.W05")) == 1; }));
+	Steps.Add(Act(TEXT("Trace the signal at the resonance console"), TEXT("ResonanceConsole"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W05.SignalBelow"), TEXT("TraceTheSignal")); }));
+	Steps.Add(Act(TEXT("Ride the submersible back to the dock"), TEXT("SubmersibleReturn"), Interact, [PlayerNear]() { return PlayerNear(FVector(300, 300, 0), 200.0f); }));
+	Steps.Add(Act(TEXT("Step through the Deep Blue return gate"), TEXT("W05ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W05.SignalBelow"), TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Deep Blue"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Observation ring still dark"), TEXT("ObservationRingDoor"), Interact, [this]() { return SawMessage(TEXT("observation ring is dark")); }));
+	Steps.Add(Act(TEXT("Install the gate resonator (chapter 5 complete)"), TEXT("GateResonator"), Interact,
+		[this, Profile]()
+		{
+			FName Station;
+			GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetEnum(TEXT("DeepBlue_Station_Status"), Station);
+			return QuestDone(TEXT("Quest.W05.SignalBelow")) && Station == FName(TEXT("Restored")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ObservationRing")))
+				&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W06_LastTrain)
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.SignalPattern")));
+		}));
+	Steps.Add(Act(TEXT("Observation ring opens"), TEXT("ObservationRingDoor"), Interact, [this]() { return SawMessage(TEXT("observation ring opens")); }));
 	{
 		TSharedRef<FString> Result = MakeShared<FString>();
-		Steps.Add(Act(TEXT("Deep Blue gate: unlocked, but chapter 5's map is not built: refused safely, player stays in the hub"), TEXT("DeepBlueGate"), InteractInto(Result),
+		Steps.Add(Act(TEXT("Last Train gate: unlocked, but chapter 6's map is not built: refused safely, player stays in the hub"), TEXT("TrainGate"), InteractInto(Result),
 			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
 				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
 				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));

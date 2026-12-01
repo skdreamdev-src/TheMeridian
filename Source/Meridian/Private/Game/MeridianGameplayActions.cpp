@@ -8,6 +8,7 @@
 #include "Quest/MeridianQuestDefinition.h"
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveSubsystem.h"
+#include "Stealth/MeridianNetworkActors.h"
 #include "World/MeridianTravelSubsystem.h"
 #include "World/MeridianWorldDefinition.h"
 #include "Engine/GameInstance.h"
@@ -169,6 +170,9 @@ namespace MeridianActions
 			}
 			return FMeridianResult::Ok();
 		}
+		case EMeridianActionType::MovePlayer:
+			MeridianNetwork::RecoverPlayer(WorldContext, Action.TargetLocation, Action.TargetYaw);
+			return FMeridianResult::Ok();
 		}
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));
 	}

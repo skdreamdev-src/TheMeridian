@@ -3,6 +3,7 @@
 #include "Core/MeridianGameplayTags.h"
 #include "Dev/MeridianSliceSpec.h"
 #include "Game/MeridianInteractableActor.h"
+#include "Dive/MeridianDiveActors.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
@@ -56,7 +57,19 @@ namespace
 		B.Interactable(TEXT("WildEarthGate"), FVector(-1300, 1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Wild Earth Gate"),
 			{ StartQuest(S.BrokenCorridor), Travel(MeridianTags::World_W04_WildEarth) });
 		B.Interactable(TEXT("DeepBlueGate"), FVector(-1800, 1100, 200), FVector(60, 400, 400), TEXT("Activate"), TEXT("Deep Blue Gate"),
-			{ Travel(MeridianTags::World_W05_DeepBlue) });
+			{ StartQuest(S.DescentWindow), Travel(MeridianTags::World_W05_DeepBlue) });
+		B.Interactable(TEXT("TrainGate"), FVector(1800, 1100, 200), FVector(60, 400, 400), TEXT("Activate"), TEXT("Last Train Gate"),
+			{ Travel(MeridianTags::World_W06_LastTrain) });
+
+		// Chapter 5 finale in the hub: the resonator stabilises the gates; the Observation Ring opens.
+		AMeridianInteractableActor* Resonator = B.Interactable(TEXT("GateResonator"), FVector(900, 1150, 60), FVector(120, 120, 120), TEXT("Install"),
+			TEXT("Gate resonator"), { Objective(S.SignalBelow, TEXT("InstallResonator")), Save() });
+		Resonator->Conditions = { ObjectiveDone(S.SignalBelow, TEXT("ReturnThroughGate")) };
+		Resonator->ConditionFailedMessage = FText::FromString(TEXT("An empty housing, shaped for something pressure-rated."));
+		AMeridianInteractableActor* Ring = B.Interactable(TEXT("ObservationRingDoor"), FVector(1800, 1950, 200), FVector(400, 60, 400), TEXT("Open"),
+			TEXT("Observation ring"), { Message(TEXT("The observation ring opens onto the space between the worlds.")) });
+		Ring->Conditions = { QuestDone(S.SignalBelow) };
+		Ring->ConditionFailedMessage = FText::FromString(TEXT("The observation ring is dark; the gates are not stable enough yet."));
 
 		// Chapter 4 finale in the hub: report the findings; the Research Lab opens.
 		AMeridianInteractableActor* Bench = B.Interactable(TEXT("ResearchBench"), FVector(-1500, 900, 60), FVector(200, 100, 120), TEXT("Report"),
@@ -571,6 +584,91 @@ namespace
 		return B.Save();
 	}
 
+	/**
+	 * Project Deep Blue graybox (Docs/Design/W05_DeepBlue_Data.md): research dock (dry) -> reef shelf (8 m, air bell)
+	 * -> sunken settlement (15 m, sonar route, lantern ray, lost probe, sealed vault behind a wall) -> pressure canyon
+	 * (45 m, beyond the suit) -> submersible -> trench observatory (dry interior).
+	 */
+	bool BuildDeepBlue(const FMeridianSliceContent& S)
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Worlds/W05_DeepBlue/L_W05_DeepBlue"), -10000.0f);
+		B.Lighting();
+		const FVector Dock(300, 300, 110);
+
+		// Research dock (dry, safe air).
+		B.Box(TEXT("Dock_Floor"), FVector(250, 0, -25), FVector(1500, 1200, 50));
+		B.Arrival(FVector(0, 0, 110), 0.0f, MeridianTags::Arrival_W05_Entry);
+		B.Volume(TEXT("W05_ArrivalStart"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ StartQuest(S.DescentWindow), Message(TEXT("Project Deep Blue. The dock creaks; below, the water is very still and very dark.")) });
+		B.Interactable(TEXT("W05ReturnGate"), FVector(-400, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.SignalBelow, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		B.Interactable(TEXT("SuitLocker"), FVector(300, -450, 100), FVector(150, 60, 200), TEXT("Check"), TEXT("Dive suit"),
+			{ Objective(S.DescentWindow, TEXT("CheckSuit")),
+			  Message(TEXT("Suit rated to 40 m. Air for about two minutes, less the deeper you go. Air bells refill it.")) });
+		B.InteractableOf<AMeridianAirStation>(TEXT("DockAir"), FVector(700, 450, 80), FVector(80, 80, 160), TEXT("Refill"), TEXT("Dock air station"));
+
+		// The water: everything from the dock edge out, surface at Z = 0.
+		B.Water(TEXT("Ocean"), FVector(4000, 0, -3000), FVector(3000, 2500, 3000), 0.0f, Dock, TEXT("Audio.W05.Underwater"));
+
+		// Reef shelf (8 m).
+		B.Stairs(TEXT("Dock_Steps"), FVector(1800, 0, -800), FVector(-1, 0, 0), 800.0f, 800.0f, 600.0f);
+		B.Box(TEXT("Reef_Floor"), FVector(2500, 0, -825), FVector(1400, 3000, 50));
+		B.Volume(TEXT("ReachReefShelf"), FVector(2300, 0, -700), FVector(300, 600, 200),
+			{ Objective(S.DescentWindow, TEXT("ReachReefShelf"), false), StartQuest(S.SilentCity) });
+		B.InteractableOf<AMeridianAirStation>(TEXT("AirBell"), FVector(2800, 800, -700), FVector(160, 160, 200), TEXT("Refill"), TEXT("Air bell"),
+			{ Objective(S.DescentWindow, TEXT("RefillAtAirBell")), StartQuest(S.SilentCity) });
+
+		// Sunken settlement (15 m): the sonar route, a creature, a lost probe and a vault behind a wall.
+		B.Stairs(TEXT("Settlement_Steps"), FVector(3900, 0, -1500), FVector(-1, 0, 0), 700.0f, 700.0f, 600.0f);
+		B.Box(TEXT("Settlement_Floor"), FVector(4750, 0, -1525), FVector(1700, 3200, 50));
+		B.Box(TEXT("Ruin_A"), FVector(4400, -1300, -1300), FVector(200, 200, 400));
+		B.Box(TEXT("Ruin_B"), FVector(5300, -400, -1300), FVector(200, 200, 400));
+		B.Box(TEXT("Vault_Wall"), FVector(5100, 700, -1300), FVector(100, 600, 400));
+		const uint8 Structure = 0, Clutter = 2;
+		B.Sonar(TEXT("NorthArch"), FVector(4600, 1300, -1300), FVector(300, 100, 400), Structure, TEXT("A tall arch: the settlement's north gate."),
+			{ Objective(S.SilentCity, TEXT("PingNorthArch"), false), StartQuest(S.HullOfTheAncients) });
+		B.Sonar(TEXT("SunkenGate"), FVector(5000, -1200, -1300), FVector(300, 100, 400), Structure, TEXT("A collapsed gatehouse; the route bends east."),
+			{ Objective(S.SilentCity, TEXT("PingSunkenGate"), false), StartQuest(S.HullOfTheAncients) });
+		B.Sonar(TEXT("CanyonMouth"), FVector(5550, 0, -1350), FVector(100, 500, 300), Structure, TEXT("The lip of a canyon that falls away far below."),
+			{ Objective(S.SilentCity, TEXT("PingCanyonMouth"), false), StartQuest(S.HullOfTheAncients) });
+		B.Sonar(TEXT("SealedVault"), FVector(5350, 700, -1350), FVector(150, 150, 150), Structure, TEXT("A sealed chamber."), {});
+		B.Sonar(TEXT("LostProbeEcho"), FVector(5300, 1400, -1380), FVector(40, 40, 40), Clutter, TEXT("A small metal object, half buried."),
+			{ StartQuest(S.LostProbe, /*bRequired*/ true), Objective(S.LostProbe, TEXT("FindProbe"), false) });
+		B.Interactable(TEXT("LostProbe"), FVector(5300, 1400, -1470), FVector(60, 60, 40), TEXT("Recover"), TEXT("Research probe"),
+			{ Objective(S.LostProbe, TEXT("RecoverProbe")), Message(TEXT("The probe's log ends mid-sentence: 'the current is running uphill'.")) });
+		FMeridianWildlifeParams RayParams;
+		RayParams.Temperament = EMeridianTemperament::Skittish;
+		RayParams.AwarenessRadius = 900.0f;
+		RayParams.ComfortRadius = 400.0f;
+		AMeridianWildlife* Ray = B.Wildlife(TEXT("LanternRay"), FVector(5200, 300, -1420), FVector(150, 150, 30), TEXT("LanternRay"), TEXT("lantern ray"), RayParams);
+		Ray->PatrolPoints = { FVector(5200, 300, -1420), FVector(5200, 1000, -1420) };
+		Ray->Speed = 90.0f;
+		Ray->RetreatPoint = FVector(5800, 1800, -1420);
+		Ray->SonarActions = { Objective(S.SilentCity, TEXT("ObserveLanternRay"), false), StartQuest(S.HullOfTheAncients),
+			Message(TEXT("It ignores you and glides on, a faint light pulsing along its wings.")) };
+
+		// Pressure canyon (45 m: beyond the suit's rating) and the submersible.
+		B.Box(TEXT("Canyon_Floor"), FVector(6500, 0, -4525), FVector(1000, 1500, 50));
+		B.Interactable(TEXT("Submersible"), FVector(5400, -650, -1400), FVector(300, 200, 200), TEXT("Board"), TEXT("Submersible"),
+			{ Objective(S.HullOfTheAncients, TEXT("RideTheSubmersible")), MovePlayer(FVector(7450, 0, -4900), 0.0f),
+			  Message(TEXT("The submersible's lamps sweep the canyon walls as it sinks: forty, sixty, eighty metres. It docks at the observatory airlock.")) });
+
+		// Trench observatory (a dry, pressurised interior beyond the water).
+		B.Box(TEXT("Observatory_Floor"), FVector(7800, 0, -5025), FVector(1200, 1200, 50));
+		B.Box(TEXT("Observatory_WallN"), FVector(7800, 620, -4800), FVector(1200, 40, 400));
+		B.Box(TEXT("Observatory_WallS"), FVector(7800, -620, -4800), FVector(1200, 40, 400));
+		B.Box(TEXT("Observatory_WallE"), FVector(8420, 0, -4800), FVector(40, 1200, 400));
+		B.Interactable(TEXT("PowerCell"), FVector(8100, 300, -4950), FVector(60, 60, 80), TEXT("Recover"), TEXT("Pressure-rated power cell"),
+			{ Objective(S.HullOfTheAncients, TEXT("RecoverPowerComponent")), StartQuest(S.SignalBelow), Save() });
+		B.Interactable(TEXT("ResonanceConsole"), FVector(8100, -300, -4940), FVector(120, 80, 120), TEXT("Trace"), TEXT("Resonance console"),
+			{ Objective(S.SignalBelow, TEXT("TraceTheSignal")),
+			  Message(TEXT("The cell hums at the Meridian gates' carrier frequency, and repeats a pattern you will see again.")) });
+		B.Interactable(TEXT("SubmersibleReturn"), FVector(7350, 450, -4900), FVector(200, 150, 200), TEXT("Board"), TEXT("Submersible"),
+			{ MovePlayer(Dock, 0.0f), Message(TEXT("The ascent takes an hour you hardly notice. The dock lights are on.")) });
+
+		return B.Save();
+	}
+
 	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
 	bool BuildMainMenu()
 	{
@@ -597,6 +695,7 @@ namespace MeridianSliceMaps
 		const bool bLastSignal = BuildLastSignal(Slice);
 		const bool bHouse = BuildHouse(Slice);
 		const bool bWildEarth = BuildWildEarth(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth;
+		const bool bDeepBlue = BuildDeepBlue(Slice);
+		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue;
 	}
 }

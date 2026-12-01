@@ -14,6 +14,7 @@
 #include "Quest/MeridianQuestDefinition.h"
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveTypes.h"
+#include "Dive/MeridianDiveActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianStealthSubsystem.h"
 
@@ -118,6 +119,25 @@ void AMeridianHUD::DrawHUD()
 				Y += Line;
 			}
 		}
+	}
+
+	// Diving readout (top right): air with an honest time-left estimate, depth against the suit rating.
+	if (const UMeridianDiveSubsystem* Dive = GetWorld()->GetSubsystem<UMeridianDiveSubsystem>(); Dive && Dive->HasWater() && Dive->GetState().bUnderwater)
+	{
+		const FMeridianDiveState& DiveState = Dive->GetState();
+		const FMeridianDiveParams& DiveParams = Dive->GetParams();
+		const float Fraction = DiveState.OxygenSeconds / DiveParams.MaxOxygenSeconds;
+		const FLinearColor AirColor = Fraction > 0.5f ? FLinearColor(0.5f, 0.9f, 1.0f) : Fraction > 0.25f ? FLinearColor(1.0f, 0.8f, 0.3f) : FLinearColor(1.0f, 0.3f, 0.25f);
+		const float X = Width - 380.0f * Scale;
+		float Y = 40.0f + Line * 1.5f;
+		DrawLine(FString::Printf(TEXT("Air: about %.0f s at this depth"), MeridianDive::SecondsLeftAtDepth(DiveState, DiveParams)), X, Y, AirColor, Scale);
+		Y += Line;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X, Y, 200.0f * Scale, 8.0f * Scale);
+		DrawRect(AirColor, X, Y, 200.0f * Scale * Fraction, 8.0f * Scale);
+		Y += Line * 0.8f;
+		const bool bTooDeep = DiveState.DepthMetres > DiveParams.SafeDepthMetres;
+		DrawLine(FString::Printf(TEXT("Depth: %.0f m (suit %.0f m)"), DiveState.DepthMetres, DiveParams.SafeDepthMetres), X, Y,
+			bTooDeep ? FLinearColor(1.0f, 0.3f, 0.25f) : FLinearColor::White, Scale);
 	}
 
 	// Feedback messages (upper centre).

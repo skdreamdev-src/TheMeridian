@@ -114,7 +114,10 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	const FMeridianStateKeyDef* Corridor = FMeridianWorldStateRegistry::Project().Find(TEXT("WildEarth_Corridor_Status"));
 	TestTrue(TEXT("WildEarth_Corridor_Status registered as an enum starting Blocked (chapter 4)"),
 		Corridor && Corridor->Type == EMeridianStateType::Enum && Corridor->EnumValues.Num() >= 2 && Corridor->EnumValues[0] == FName(TEXT("Blocked")));
-	TestEqual(TEXT("project registry key count (chapters 1-4)"), FMeridianWorldStateRegistry::Project().Num(), 4);
+	const FMeridianStateKeyDef* Station = FMeridianWorldStateRegistry::Project().Find(TEXT("DeepBlue_Station_Status"));
+	TestTrue(TEXT("DeepBlue_Station_Status registered as an enum starting Silent (chapter 5)"),
+		Station && Station->Type == EMeridianStateType::Enum && Station->EnumValues.Num() >= 2 && Station->EnumValues[0] == FName(TEXT("Silent")));
+	TestEqual(TEXT("project registry key count (chapters 1-5)"), FMeridianWorldStateRegistry::Project().Num(), 5);
 	return true;
 }
 

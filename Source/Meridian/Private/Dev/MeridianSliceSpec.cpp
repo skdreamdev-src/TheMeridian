@@ -23,21 +23,23 @@ TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 	return { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian,
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist,
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan,
-		BrokenCorridor, QuietWater, FieldStation, PatternInTracks };
+		BrokenCorridor, QuietWater, FieldStation, PatternInTracks,
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 {
 	FMeridianContentCatalog Catalog;
-	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue };
-	Catalog.Items = { AnchorFragment, SurveyNotes };
+	Catalog.Worlds = { Hub, Echoes, LastSignal, House, WildEarth, DeepBlue, LastTrain };
+	Catalog.Items = { AnchorFragment, SurveyNotes, PowerCell };
 	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes,
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal,
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
-		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew };
-	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology };
+		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew,
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe };
+	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse };
 	Catalog.Dialogues = { KeeperIntro };
-	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio })
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
 	}
@@ -50,8 +52,9 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes, DistrictWithoutName, BlindTheWatchers, RelayTower,
 		RouteThatShouldNotExist, SurvivorSignal, TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew, DeepBlue,
-		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
-		HousePressureAudio, WildEarthAudio };
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, LastTrain, PowerCell,
+		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
+		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -202,6 +205,22 @@ namespace MeridianSlice
 		return FString::Printf(TEXT("/Game/Core/Audio/%s/%s.%s"), Folder, SoundName, SoundName);
 	}
 
+	UMeridianAbilityDefinition* MakeEchoPulse(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_EchoPulse"));
+		Def->AbilityId = MeridianTags::Ability_EchoPulse;
+		Def->HomeWorldId = MeridianTags::World_W05_DeepBlue;
+		Def->DisplayName = FText::FromString(TEXT("Echo Pulse"));
+		Def->Description = FText::FromString(TEXT("A directional sonar pulse: returns tell structure from creature from clutter, but never through walls."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 1.0f;
+		Def->MaxCharges = 3;              // the visible energy cost
+		Def->ChargeRechargeSeconds = 6.0f;
+		Def->bRequiresTarget = false;
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W05_DeepBlue);
+		return Def;
+	}
+
 	UMeridianAbilityDefinition* MakeFieldEcology(const FMeridianDefFactory* Factory)
 	{
 		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_FieldEcology"));
@@ -303,9 +322,12 @@ namespace MeridianSlice
 			MeridianTags::Arrival_W04_Entry, TEXT("Wind and birdsong through the gate, but no path yet. The House still holds a coordinate the gate needs."), Factory);
 		S.DeepBlue = MakeWorldDef(MeridianTags::World_W05_DeepBlue, 5, TEXT("Project Deep Blue"), TEXT("/Game/Worlds/W05_DeepBlue/L_W05_DeepBlue.L_W05_DeepBlue"),
 			MeridianTags::Arrival_W05_Entry, TEXT("Pressure frost on the gate's rim. It needs the migration data from Wild Earth to find the depth."), Factory);
+		S.LastTrain = MakeWorldDef(MeridianTags::World_W06_LastTrain, 6, TEXT("The Last Train Home"), TEXT("/Game/Worlds/W06_LastTrain/L_W06_LastTrain.L_W06_LastTrain"),
+			MeridianTags::Arrival_W06_Entry, TEXT("A whistle, very far away. The gate needs the deep signal's pattern to lock onto the line."), Factory);
 
 		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
 		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
+		S.PowerCell = MakeItemDef(TEXT("Item.PowerCell.W05"), EMeridianItemCategory::KeyCredential, 1, Factory);
 
 		S.StationBetween = MakeQuestDef(TEXT("Quest.W00.StationBetween"), W00, EMeridianQuestCategory::Tutorial, {}, {
 			Stage(TEXT("Arrival"), { Objective(TEXT("ReachConcourse")), Objective(TEXT("MeetStationKeeper")) }),
@@ -440,12 +462,43 @@ namespace MeridianSlice
 			Stage(TEXT("Rescue"), { Objective(TEXT("FindInjuredBird")), Objective(TEXT("SplintWing")) }) }, Factory);
 		S.InjuredCurlew->RewardEvidenceIds = { TEXT("Evidence.W04.RescueLog") };
 
+		// Chapter 5 — Project Deep Blue (Docs/Design/W05_DeepBlue_Data.md)
+		const FGameplayTag W05 = MeridianTags::World_W05_DeepBlue;
+		S.DescentWindow = MakeQuestDef(TEXT("Quest.W05.DescentWindow"), W05, EMeridianQuestCategory::Main, { S.PatternInTracks->QuestId }, {
+			Stage(TEXT("Prepare"), { Objective(TEXT("CheckSuit")), Objective(TEXT("ReachReefShelf")), Objective(TEXT("RefillAtAirBell")) }) }, Factory);
+		S.DescentWindow->RewardAbilities.AddTag(MeridianTags::Ability_EchoPulse);
+
+		S.SilentCity = MakeQuestDef(TEXT("Quest.W05.SilentCity"), W05, EMeridianQuestCategory::Main, { S.DescentWindow->QuestId }, {
+			Stage(TEXT("Map"), { Objective(TEXT("PingNorthArch")), Objective(TEXT("PingSunkenGate")), Objective(TEXT("PingCanyonMouth")),
+				Objective(TEXT("ObserveLanternRay")) }) }, Factory);
+
+		S.HullOfTheAncients = MakeQuestDef(TEXT("Quest.W05.HullOfTheAncients"), W05, EMeridianQuestCategory::Main, { S.SilentCity->QuestId }, {
+			Stage(TEXT("Descend"), { Objective(TEXT("RideTheSubmersible")), Objective(TEXT("RecoverPowerComponent")) }) }, Factory);
+		S.HullOfTheAncients->RewardItems = { { S.PowerCell, 1 } };
+
+		S.SignalBelow = MakeQuestDef(TEXT("Quest.W05.SignalBelow"), W05, EMeridianQuestCategory::Main, { S.HullOfTheAncients->QuestId }, {
+			Stage(TEXT("Trace"), { Objective(TEXT("TraceTheSignal")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("InstallResonator")) }) }, Factory);
+		FMeridianStateEffect StationRestored;
+		StationRestored.Key = TEXT("DeepBlue_Station_Status");
+		StationRestored.Type = EMeridianStateType::Enum;
+		StationRestored.EnumValue = TEXT("Restored");
+		S.SignalBelow->CompletionStateEffects = { StationRestored };
+		S.SignalBelow->UnlockHubRoomIds = { TEXT("Hub.ObservationRing") };
+		S.SignalBelow->RewardEvidenceIds = { TEXT("Evidence.W05.SignalPattern") };
+		S.SignalBelow->UnlockWorldIds.AddTag(MeridianTags::World_W06_LastTrain);
+
+		S.LostProbe = MakeQuestDef(TEXT("Quest.W05.LostProbe"), W05, EMeridianQuestCategory::Side, { S.DescentWindow->QuestId }, {
+			Stage(TEXT("Recover"), { Objective(TEXT("FindProbe")), Objective(TEXT("RecoverProbe")) }) }, Factory);
+		S.LostProbe->RewardEvidenceIds = { TEXT("Evidence.W05.ProbeLog") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
 		S.SpatialEcho = MakeSpatialEcho(Factory);
 		S.FieldEcology = MakeFieldEcology(Factory);
+		S.EchoPulse = MakeEchoPulse(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
-		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology })
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse })
 		{
 			Ability->ActivateSound.Reset();
 			Ability->FailSound.Reset();
@@ -492,6 +545,18 @@ namespace MeridianSlice
 			S.WildEarthAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_ForestBed"), TEXT("W04"))));
 			S.FieldEcology->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_FieldEcology"), TEXT("Abilities"))));
 			S.FieldEcology->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
+			// Deep Blue: the dock above water; under water a low-passed bed and a quieter theme (never restarting).
+			S.DeepBlueAudio = MakeAudioState(TEXT("Audio.W05.Dock"), W05,
+				{ Layer(TEXT("Dock"), EMeridianAudioBus::Ambience, TEXT("SW_DockBed"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.35f) }, 3.0f, 2.0f, Factory);
+			S.DeepBlueAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_DockBed"), TEXT("W05"))));
+			S.UnderwaterAudio = MakeAudioState(TEXT("Audio.W05.Underwater"), W05,
+				{ Layer(TEXT("Underwater"), EMeridianAudioBus::Ambience, TEXT("SW_UnderwaterBed"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.18f) }, 1.5f, 1.5f, Factory);
+			S.UnderwaterAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_UnderwaterBed"), TEXT("W05"))));
+			S.UnderwaterAudio->bWorldDefault = false;
+			S.EchoPulse->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_EchoPulse"), TEXT("Abilities"))));
+			S.EchoPulse->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

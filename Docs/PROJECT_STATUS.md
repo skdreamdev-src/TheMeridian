@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers) and **M4 chapter 4 Wild Earth (Field Ecology, two wildlife behaviour sets, camera trap, habitat intervention with a visible response, quests 4.1–4.4 + side quest)** done, verified headless. Next: chapter 5 (Project Deep Blue) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth) and **M5 chapter 5 Project Deep Blue (oxygen/pressure rules, diving, Echo Pulse sonar, submersible ride, quests 5.1–5.4 + side quest)** done, verified headless. Next: chapter 6 (The Last Train Home) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **48/48 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 134/134 steps** from the main menu through chapters 1–4 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **50/50 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 164/164 steps** from the main menu through chapters 1–5 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Chapter 5 (Project Deep Blue): diving/submersible rules (oxygen, pressure), Echo Pulse, graybox submerged route, quests 5.1–5.4 |
+| Next task | Chapter 6 (The Last Train Home): the train as a mobile base, passengers, route junction using House and Last Signal evidence, quests 6.1–6.4 |
 
 ---
 
@@ -133,6 +133,16 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Graybox map | `/Game/Worlds/W04_WildEarth/L_W04_WildEarth`: forest edge → blocked corridor → marsh → field station. The hub gains the research bench, the Research Lab and the Deep Blue gate | Autoplay |
 | Autoplay robustness | Stand points are validated (capsule room + line of sight, 8 directions); cooldown waits check the real game-time cooldown | 134/134 |
 
+### M5 — Chapter 5, Project Deep Blue (decision 0009, verified headless; design data `Docs/Design/W05_DeepBlue_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Dive rules | `MeridianDive::`:<br>• air drains faster deeper and refills at the surface or air stations;<br>• warnings at 50/25/10 %, each once per dive;<br>• suit rating 40 m: a warning, then a forced ascent after 4 s | `Meridian.Dive.OxygenIsBoundedAndWarned`, `.PressureWarnsBeforeAscent` |
+| Diving in the world | `UMeridianDiveSubsystem` + `AMeridianWaterVolume` + `AMeridianAirStation`:<br>• depth from the water surface;<br>• warnings; out of air or forced ascent → tether recovery to the dock (progress kept);<br>• the underwater mix while submerged;<br>• HUD: air time left at this depth, depth vs the rating | Autoplay |
+| Echo Pulse | 3 charges (6 s recharge), 1 s cooldown. `AMeridianSonarTarget` + wildlife: a directional cone that needs line of sight; typed returns with distance | Autoplay (no return from a vault behind a wall) |
+| Submersible | `MovePlayer` action, run only on the player's choice (graybox ride) | Autoplay |
+| Content | Worlds W05 (map) and W06 (locked gate); item `Item.PowerCell.W05`; quests 5.1–5.4 + side quest; ability `Ability.EchoPulse`; 2 audio states; key `DeepBlue_Station_Status`; generated sounds: dock bed, underwater bed, Echo Pulse cue. The hub gains the gate resonator, the Observation Ring and the Last Train gate | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
+| Test upkeep | `Meridian.Integration.WorldAudio` now checks the alert variant on the real Last Signal states (fixture fallback) and an empty world ID for the refusal, so new chapters no longer break it | 50/50 |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -184,6 +194,16 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M5 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` | 25 sounds, 0 problems. The earlier 22 are byte-identical; 3 new |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `3 imported`; `51 asset(s) in the slice, 10 written (10 new), 41 unchanged`; `Saved map .../L_W05_DeepBlue.umap (result 0)`; 1 expected warning (`World.W06.LastTrain has no audio state`) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M5_2` | `Result: Succeeded`, 0 compiler warnings; `Tests: 50 passed, 0 failed, 50 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 164/164 steps, all steps passed (exit 0)` on the second run. Run 1 stopped at "run out of air": the autoplay was standing at the air bell, which correctly kept refilling the suit; the step now moves away first. Chapter 5 steps:<br>• gate; dock mix; suit locker; reef shelf (underwater mix, air draining, theme unchanged);<br>• air warnings at half and a quarter; air bell (5.1, Echo Pulse); out of air → tethered back to the dock;<br>• three pings (charges spent, then recharged); no return from the vault; the lantern ray (5.2); the lost probe (clutter) and its recovery (side);<br>• pressure warning → forced ascent at 44 m; submersible to the observatory (dock mix back); power cell (5.3); console; ride back;<br>• return; ring dark → resonator (chapter 5 complete, `Restored`, W06 unlocked) → ring opens;<br>• the Last Train gate refuses safely |
 
 M4 evidence:
 
@@ -255,8 +275,8 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **Chapter 5, Project Deep Blue (W05):** diving and submersible rules (oxygen, pressure), Echo Pulse sonar mapping, graybox submerged route, quests 5.1–5.4, autoplay. The W05 world definition and locked gate already exist.
-- Chapters 6–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- **Chapter 6, The Last Train Home (W06):** locomotive restoration, passengers and trust, a route junction repaired with House and Last Signal evidence, the train as a mobile base, quests 6.1–6.4, autoplay. The W06 world definition and locked gate already exist.
+- Chapters 7–8 and the finale, in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
 - Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).

@@ -17,7 +17,8 @@ namespace MeridianTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W02_Entry, "Arrival.W02.Entry", "Last Signal: Transit Underpass entry (chapter 2).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W03_Entry, "Arrival.W03.Entry", "The House That Remembers: front hall (chapter 3).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W04_Entry, "Arrival.W04.Entry", "Wild Earth: forest edge (chapter 4).");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W05_Entry, "Arrival.W05.Entry", "Project Deep Blue: entry point (gate locked until chapter 4 is complete; map built with chapter 5).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W05_Entry, "Arrival.W05.Entry", "Project Deep Blue: research dock (chapter 5).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W06_Entry, "Arrival.W06.Entry", "The Last Train Home: entry point (gate locked until chapter 5 is complete; map built with chapter 6).");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_MemoryVision, "Ability.MemoryVision", "World 1 signature ability.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SignalHijack, "Ability.SignalHijack", "World 2 signature ability.");

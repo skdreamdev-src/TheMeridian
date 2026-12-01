@@ -12,7 +12,7 @@ Internal code name / C++ module: `Meridian`.
 | `Docs/ASSET_REGISTER.csv`, `Docs/AUDIO_REGISTER.csv`, `Docs/Licenses/` | License evidence for every third-party asset. |
 | `Docs/SAVE_SCHEMA.md` | Save format (schema v2), migration rules, stable ID namespaces. |
 | `Docs/CONTENT_VALIDATION.md` | Cross-asset content rules (errors vs warnings) and how they are tested. |
-| `Docs/Design/` | Implementation-level design data (Echoes slice; Last Signal, House and Wild Earth chapters; cross-world dependency map). |
+| `Docs/Design/` | Implementation-level design data (Echoes slice; Last Signal, House, Wild Earth and Deep Blue chapters; cross-world dependency map). |
 | `Source/Meridian/` | C++ game module. Tests are in `Private/Tests/`. |
 | `Config/` | Engine/game config. |
 | `Content/` | Unreal content (Git LFS). |
@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
 Play it yourself (needs a GPU): run `UnrealEditor.exe Meridian.uproject -game` (starts at the main menu: Continue / New Game / Settings / Quit), or open the project in the editor (the hub map loads) and press Play. A packaged build is made with `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=D:\Builds\Meridian`, and `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe` plays it headless. Controls:
 - **Move:** WASD / left stick. **Look:** mouse / right stick. **Jump:** Space / A.
 - **Interact or continue dialogue:** E / X. **Dialogue choices:** 1–4 / D-pad.
-- **World ability:** Q / Y (Memory Vision in Echoes; Signal Hijack on network nodes in Last Signal; Spatial Echo pulse in the House; Field Ecology observation in Wild Earth). **Quick save:** F5.
+- **World ability:** Q / Y (Memory Vision in Echoes; Signal Hijack on network nodes in Last Signal; Spatial Echo pulse in the House; Field Ecology observation in Wild Earth; Echo Pulse sonar in Deep Blue). **Quick save:** F5.
 - **Pause menu:** Escape / Start. In menus: arrows / stick / mouse to move, Enter / A to choose, Escape / B to go back.
 
 The same steps by hand:

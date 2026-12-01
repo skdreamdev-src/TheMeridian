@@ -752,6 +752,77 @@ def lynx_call(seed: int = 9003) -> np.ndarray:
     return normalise(fade_edges(out, 0.05, 0.3), peak_dbfs=-10.0)
 
 
+# ------------------------------------------------------------------------------------- Project Deep Blue (W05)
+
+def dock_bed(seed: int = 10001, seconds: float = 32.0) -> np.ndarray:
+    """Research dock: water lapping at pilings, sea wind, a generator hum, a mooring rope creaking."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    wind = spectral_filter(noise(rng, n, 2), lo=150.0, hi=2500.0, tilt=-0.6)
+    out += wind / np.std(wind) * (0.6 + 0.4 * smooth_random(rng, n, seconds, 4))[:, None] * 0.25
+    for _ in range(int(seconds * 1.2)):  # laps: short filtered swells
+        m = int(rng.uniform(0.4, 0.9) * SR)
+        tt = np.arange(m) / SR
+        lap = spectral_filter(noise(rng, m), lo=200.0, hi=1800.0) * np.sin(np.pi * tt / tt[-1]) ** 3
+        add_circular(out, int(rng.uniform(0, seconds) * SR), lap / np.std(lap), pan=rng.uniform(-0.7, 0.7), gain=0.08)
+    for freq, amp in ((62.5, 0.05), (125.0, 0.03), (187.5, 0.015)):  # generator, on the loop grid (k/32 Hz)
+        for ch in range(2):
+            out[:, ch] += amp * np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28))
+    for start_s in (5.0, 18.0, 27.0):  # rope creaks
+        m = int(0.6 * SR)
+        tt = np.arange(m) / SR
+        f = 420.0 * (1.0 + 0.1 * np.sin(2 * np.pi * 7.0 * tt))
+        creak = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * env_ar(m, 0.08, 0.25)
+        add_circular(out, int(start_s * SR), spectral_filter(creak, lo=300.0, hi=2000.0), pan=0.5, gain=0.03)
+    out = reverb_circular(out, reverb_ir(rng, 1.5, 0.35, brightness=6000.0), wet=0.15)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def underwater_bed(seed: int = 10002, seconds: float = 30.0) -> np.ndarray:
+    """Submerged: deep low-passed rumble, quiet regulator breathing with bubbles every 5 s, a distant song."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    out = np.zeros((n, 2))
+    rumble = spectral_filter(noise(rng, n, 2), lo=25.0, hi=260.0, tilt=-0.8)
+    out += rumble / np.std(rumble) * 0.35
+    for index in range(6):  # breathing: inhale hiss, exhale bubble cluster (kept quiet: not intrusive)
+        start = index * 5.0
+        m = int(1.2 * SR)
+        tt = np.arange(m) / SR
+        hiss = spectral_filter(noise(rng, m), lo=600.0, hi=3000.0) * np.sin(np.pi * tt / tt[-1]) ** 2
+        add_circular(out, int(start * SR), hiss / np.std(hiss), gain=0.025)
+        for _ in range(18):
+            bm = int(rng.uniform(0.01, 0.03) * SR)
+            btt = np.arange(bm) / SR
+            f = rng.uniform(300.0, 900.0)
+            bubble = np.sin(2 * np.pi * (f * btt + 3000.0 * btt ** 2)) * np.exp(-btt / (bm / SR / 3.0)) * env_ar(bm, 0.0, bm / SR * 0.4)
+            add_circular(out, int((start + 1.6 + rng.uniform(0, 1.2)) * SR), bubble, pan=rng.uniform(-0.3, 0.3), gain=0.04)
+    for start_s in (8.0, 22.0):  # distant song (an original synthetic glide, not an animal recording)
+        m = int(3.5 * SR)
+        tt = np.arange(m) / SR
+        f = 180.0 + 120.0 * np.sin(np.pi * tt / tt[-1]) ** 2
+        song = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * tt / tt[-1]) ** 2
+        add_circular(out, int(start_s * SR), spectral_filter(song, hi=800.0), pan=-0.4, gain=0.06)
+    out = reverb_circular(out, reverb_ir(rng, 3.0, 1.0, brightness=1500.0), wet=0.4)
+    return normalise(out, rms_dbfs=-26.0)
+
+
+def echo_pulse_cue(seed: int = 10003) -> np.ndarray:
+    """Echo Pulse: a soft sonar ping and two fainter returns (moderate pitch, low-passed: never piercing)."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(2.2 * SR))
+    for start, gain in ((0.0, 1.0), (0.45, 0.35), (0.8, 0.18)):
+        m = int(0.9 * SR)
+        tt = np.arange(m) / SR
+        ping = np.sin(2 * np.pi * 900.0 * tt) * np.exp(-tt / 0.18) * env_ar(m, 0.004, 0.2)
+        add_linear(out, int(start * SR), ping * gain)
+    out = spectral_filter(out, hi=2500.0, order=1)
+    out = reverb_linear(out, reverb_ir(rng, 1.5, 0.5, brightness=2500.0), wet=0.3)
+    return normalise(fade_edges(out, 0.002, 0.3), peak_dbfs=-10.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -798,6 +869,13 @@ SOUNDS = [
      "Field Ecology: soft camera shutter and pencil note"),
     ("SW_CallLynx", lynx_call, False, "Creature", "/Game/Core/Audio/W04", "W04", "Wildlife call",
      "Lynx call impression: low wavering moan at a distance (synthetic)"),
+    # Chapter 5
+    ("SW_DockBed", dock_bed, True, "Ambience", "/Game/Core/Audio/W05", "W05", "Ambience bed",
+     "Research dock: lapping water, sea wind, generator hum, rope creaks"),
+    ("SW_UnderwaterBed", underwater_bed, True, "Ambience", "/Game/Core/Audio/W05", "W05", "Ambience bed",
+     "Submerged: low rumble, quiet breathing and bubbles, distant synthetic song"),
+    ("SW_EchoPulse", echo_pulse_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W05", "Ability",
+     "Echo Pulse: soft sonar ping with two fainter returns"),
 ]
 
 
