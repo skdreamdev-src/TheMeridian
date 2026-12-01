@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`, `0015-save-slots-defaults.md`, `0016-chapter-outcomes-and-open-questions.md`, `0017-encounters-defaults.md`.
+> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`, `0015-save-slots-defaults.md`, `0016-chapter-outcomes-and-open-questions.md`, `0017-encounters-defaults.md`, `0018-movement-and-pursuit-systems.md` (owner: "complete this project without any condition by yourself end to end"), `0019-primeval-species-roster.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale), M10 (accessibility completion: remapping, colour vision, high-contrast HUD; save schema v3) M11 (save slots) and **M12 chapter outcomes (the Echoes archive, Last Signal's district power and the House's memory thread are player choices the world remembers; crew trust is heard later; the gates stay open after the ending; every open design question answered in decision 0016) and **M13 encounters (the Deep Blue canyon hunter: noise, light, route, concealment; the Dreamwalker sentinel that exists only in the present)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
-| Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **64/64 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 337/337 steps** (editor and packaged build): the whole campaign from the main menu through chapters 1–8 (with one outcome choice in each of chapters 1–3, the canyon hunter and the cathedral sentinel) and the finale, a trip back to Echoes after the ending, then remapping and colour settings, a second game in slot 2 (started, left, deleted) and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale), M10 (accessibility completion: remapping, colour vision, high-contrast HUD; save schema v3) M11 (save slots) and **M12 chapter outcomes (the Echoes archive, Last Signal's district power and the House's memory thread are player choices the world remembers; crew trust is heard later; the gates stay open after the ending; every open design question answered in decision 0016) and **M13 encounters (the Deep Blue canyon hunter: noise, light, route, concealment; the Dreamwalker sentinel that exists only in the present)**, then **M14 swimming and the piloted submersible, M15 driving the Last Train, M16 real gravity and the time trial, M17 pursuits, and M18 the Primeval species roster** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
+| Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 997 MB, 643 cooked packages) |
+| Automated tests | **68/68 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 369/369 steps** (editor and packaged build): the whole campaign from the main menu through chapters 1–8 (with one outcome choice in each of chapters 1–3, the canyon hunter and the cathedral sentinel, swimming and the piloted submersible, driving the Snow Pass, the Turning Room and its time trial, the House and Primeval chases, and the basin roster) and the finale, a trip back to Echoes after the ending, then remapping and colour settings, a second game in slot 2 (started, left, deleted) and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Owner review: play the packaged build on a GPU machine (D1), review decisions 0016–0017, and choose the asset and audio direction. No headless engineering is left; what remains needs D1, assets or people (§5) |
+| Next task | Owner review: play the packaged build on a GPU machine (D1), review decisions 0016–0019, and choose the asset and audio direction. The systems once held for D1 are built (M14–M18); what remains is tuning and review on D1, assets and people (§5) |
 
 ---
 
@@ -206,7 +206,39 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 |---|---|---|
 | Canyon hunter (5.3) | A detector (`CanyonHunter`) dormant until 5.3 (`ActiveWhen`), patrolling the canyon lip; hears Echo Pulse within 13 m (`HearingRadiusCm`, `HeardAbilities`); follows the lure's light (`bApproachesDistraction`, the new `DistractDetector` action on the `LureBeacon` lever); a kelp bed hides the southern approach. Seen: back to the settlement steps, unharmed. Cues `SW_HunterGlide`, `SW_HunterTurn`, `SW_LureBeacon` | autoplay (wake, noise, calm, lure, unseen walk) |
 | Cathedral sentinel (7.4) | `AMeridianDreamSentinel`: a detector that exists only in the present; dormant and hidden while the cathedral field is in the past. Seen in the present: folded back to the cathedral door. Cue `SW_SentinelWake`. The plaque moved toward the door | autoplay (caught in the present, absent in the past, no alert afterwards) |
-| Not built | Challenge rooms and time trials (optional; need D1 movement feel and a timing assist) | decision 0017 E5 |
+| Challenge room and time trial | Built in M16 (decision 0018 G1–G4) | below |
+
+### M14 — Swimming and the piloted submersible (decision 0018 S1–S7, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Swimming | One character, a new state.<br>• **Jump** in open water kicks off: free 3D swimming (the engine's flying mode with water drag).<br>• Jump rises; the new remappable **Descend** control (C / left shoulder) sinks.<br>• Sinking onto the seabed puts the boots down again.<br>• At the surface the swimmer breathes and refills, and hauls out onto a ledge near the waterline. | autoplay (kick off, swim into the chamber, sink to its floor, rise and breathe, haul out at the dock) |
+| Ruin chamber | Optional room six metres up on a pillar; side quest `Quest.W05.RuinChamber`, reward `Evidence.W05.ChamberMural` | autoplay |
+| Submersible | `AMeridianSubmersible`, a vehicle the character boards. The character stays the pawn: it hides inside, the view moves to the hull, the controls are routed to it.<br>• **Handling:** throttle, turn, rise and sink; acceleration, braking and drag.<br>• **Collision:** a swept hull. A scrape slows and slides it (`SW_HullScrape`).<br>• **Tether:** 38 m from the lip winch.<br>• **Docking:** at the airlock. The cabin is dry.<br>• **The canyon:** two walls and a rock shelf. | `Meridian.Vehicle.SubmersibleHandling`; autoplay (scrape the north wall, hit the end of the tether, assist flies the route and docks) |
+| Vehicle assist | New accessibility option (save v4): the submersible flies its authored route; the train drives itself | unit tests; autoplay |
+| Save v4 | Vehicle assist, timing assist and instant gravity turns (v3 → v4 migration) | `Meridian.Save.V3ToV4AddsAssists` |
+
+### M15 — Driving the Last Train (decision 0018 T1–T4, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| The Snow Pass | The departure lever puts the player in the cab (`AMeridianTrainCab`) for 620 m of line.<br>• **Controls:** forward is power, back is brake.<br>• **The curve over the ice:** 30 km/h, with the brakes at half strength on the ice. Over the limit, the wheels slip and the emergency brake stops the train (`SW_TrainBrake`).<br>• **The platform window:** stop in it to arrive. Running past it, Mara backs the train up. | `Meridian.Vehicle.TrainDriving`; autoplay (full power slips on the curve, then careful power and brake arrive at the station) |
+
+### M16 — Real gravity and the time trial (decision 0018 G1–G4, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| The Turning Room | An optional challenge room (waystone on the arrival island after 7.1).<br>• **Gravity plates** turn the player's own gravity (UE custom gravity): walk the ceiling upside down over a pit and drop onto the far floor.<br>• **The controller:** a gravity-aware player controller keeps looking and walking relative to the current floor; the camera rolls with a turn.<br>• **Safety:** falling "up" out of the room sets you back at the door. | `Meridian.Dream.RealGravityFollowsTheFloor`; autoplay (the roll, the ceiling walk, the drop, the fall-up safety with the instant-turn option) |
+| Time trial | The plinth: gates in order and a 14 s limit.<br>• **Timing assist:** relaxed 21 s, or untimed.<br>• **Best time** saved (`Dream_TrialBestTenths`).<br>• **Timeout** returns you to the start.<br>• **Reward:** `Quest.W07.TurningRoom`, `Evidence.W07.TurningShard`. | autoplay (timeout; a run inside the limit; an untimed run that keeps going past 14 s and does not replace the best) |
+
+### M17 — Pursuits (decision 0018 P1–P4, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Pursuit | A detector option (`bPursues`): fully alerted, it chases instead of recovering you at once.<br>• **Caught** (within reach): the usual recovery.<br>• **Escape:** reach a safe zone, or break sight for long enough, and it forgets you.<br>• **Reduced pursuit intensity** (now in the settings menu): 30% slower, and it gives up twice as fast. | autoplay |
+| House presence | Chases through the walls of the family wing. The library is the escape (`SW_PresenceRush`) | autoplay (seen, chased, escape through the hidden doorway; no catch) |
+| Primeval guardian | Charges at 3.8 m/s, blocked by rock (`SW_GuardianCharge`). A two-metre rock gap is the escape, and the crossing objective moved beyond it | autoplay (the chase and escape, then the unseen crossing with no new chase) |
+
+### M18 — The Primeval species roster (decision 0019, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Brachiosaurus, Stegosaurus, Spinosaurus | Graybox bodies sized to each animal, each with its own behaviour and sign:<br>• Brachiosaurus: slow, wary at scale;<br>• Stegosaurus: spacing and a tail warning;<br>• Spinosaurus: a river-edge wader, its hunting labelled as interpretation.<br><br>Side quest `Quest.W08.BasinRoster`, reward `Evidence.W08.BasinRoster` | autoplay (each sign read; each animal filed with Field Study, undisturbed; the Stegosaurus's tail warning from too close) |
 
 ## 2. Evidence (commands actually run, exact outcomes)
 
@@ -259,6 +291,23 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M14–M18 evidence:
+
+| Command | Outcome |
+|---|---|
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M14_1` | `Result: Succeeded`, 0 warnings; `Tests: 67 passed, 0 failed, 67 total` (3 new: `Meridian.Vehicle.SubmersibleHandling`, `Meridian.Vehicle.TrainDriving`, `Meridian.Save.V3ToV4AddsAssists`) |
+| `M16_1` | Failed to compile: a local variable in the player controller shadowed `AController::Character` (C4458). Renamed |
+| `M17_1` | `Tests: 67 passed, 1 failed`: `Meridian.World.StateRegistryRules` still counted 8 world-state keys. The trial's best time is a ninth key; the test now checks it |
+| `python -I Tools\Audio\generate_placeholder_audio.py` | 46 sounds (6 new: `SW_HullScrape`, `SW_TrainBrake`, `SW_TrialCheckpoint`, `SW_TrialFinish`, `SW_PresenceRush`, `SW_GuardianCharge`); the existing files unchanged |
+| `UnrealEditor-Cmd ... -run=MeridianBuildContent` | `Generated audio: 46 sound(s), 6 imported or updated, 0 failure(s)`; `87 asset(s) in the slice, 3 written (3 new) ... 0 failure(s), 0 warning(s)`; maps W03, W05–W08 rebuilt (the others restored from Git) |
+| `RunAutoplay.ps1 -Label autoplay_m18_1` … `autoplay_m18_9` | The full-campaign autoplay found eight real problems, each fixed before the next run. **Product bugs:**<br>1. Leaving a vehicle far from where it was boarded (the train at the station) blended the camera across the map for 0.4 s. An interaction in that moment looked from the old view. Distant boarding and arrival now cut instead.<br>2. The Stegosaurus stood on the damaged research drone. It moved.<br>3. A smooth gravity turn swung gravity through the horizontal, so the player drifted about 3.5 m toward a wall. Gravity now turns at once and only the view rolls.<br>4. A long frame could carry a rising swimmer just past the surface and end swimming. A swimmer slightly above the surface now stays in the water.<br>5. Assisted, the submersible coasted past its waypoints into the canyon wall: the autopilot never braked. It now brakes to stop at each waypoint, and a unit test keeps it clear of the walls.<br>6. The assisted route clipped the rock shelf. The route moved, and the autoplay now fails if an assisted dive touches rock.<br><br>**Test-harness timing:** other projects' engine processes were loading this machine, and the game ran up to 3.5× slower than real time.<br>7. A real-time wait timed out. Step timeouts now count game seconds, with a real-time backstop; the whole-run limit is 1 hour.<br>8. The same slowdown hit a second step. |
+| `RunAutoplay.ps1 -Label autoplay_m18_10` | `Autoplay: 369/369 steps, all steps passed (exit 0)` (860 s on a loaded machine). The only hull contact is the deliberate one in the collision test (`scraped Canyon_WallN`) |
+| `Build.bat MeridianEditor ... -DisableAdaptiveUnity` | `Result: Succeeded`, 0 warnings |
+| `Build.bat Meridian Win64 Development` | `Result: Succeeded` |
+| `RunUAT BuildCookRun ... -archivedirectory=D:\Builds\Meridian` | BUILD SUCCESSFUL; cook: 643 packages, Success - 0 error(s), 0 warning(s) |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m18` | `Autoplay: 369/369 steps, all steps passed (exit 0)` on the packaged build |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M18_11` (adaptive rebuild after the unity check) | `Tests: 68 passed, 0 failed, 68 total` |
 
 M13 evidence:
 
@@ -412,6 +461,7 @@ Issues found and fixed during the work:
 | How the audio sounds | The placeholders and the mix have never been heard. Checked so far: generator measurements, spectrograms, and real components on the non-realtime renderer. Not done: LUFS loudness, spatial 3D sound, occlusion/reverb zones, MetaSounds | Listening tests (owner / D1), then real sound design |
 | How the menus and HUD look and read | Built and driven headless; never seen on a screen | GPU machine (D1) |
 | What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay mostly teleports next to targets. Chapters 7–8 add real walks with movement input over the dream bridges and across the ash field, including a negative-control fall, but most routes and jumps have not been proven walkable by a person | GPU machine (D1) |
+| How swimming, the submersible, the train cab, the gravity roll and the chases feel | Built and driven headless with real movement and collision (M14–M17). Never played by a person; speeds, camera distances and the roll's comfort are first guesses, all data fields | GPU machine (D1), playtesting |
 | A real engine-side portal travel *failure* | Only simulated in `Meridian.Integration.*` | Packaged-build test with a missing map |
 | Input bindings with real devices | The autoplay calls the same functions the bindings call. The mapping context is checked after remapping (the right keys are mapped), but no real key press or gamepad has driven it, and Settings > Controls' key capture has never been used by a person | GPU machine |
 
@@ -430,12 +480,19 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
-**The functional campaign is complete as a graybox:** prologue, chapters 1–8 with their outcome choices, the finale, the front end with three save slots, and the accessibility list, all verified headless (64 tests, a 337-step full-campaign autoplay in the editor and in the packaged build).
+**The functional campaign is complete as a graybox:** prologue, chapters 1–8 with their outcome choices, the finale, the front end with three save slots, and the accessibility list, all verified headless (68/68 tests, a 369-step full-campaign autoplay in the editor and in the packaged build).
 
-**Every open design question has a recorded answer** (decisions 0016–0017), and the encounters the world docs ask for are built (M13). **No headless engineering is left.** Everything else waits for D1 (feel, comfort, visuals, performance, listening), for assets or for people (voice, playtesting).
+**Every open design question has a recorded answer** (decisions 0016–0019).
+- The encounters the world docs ask for are built (M13).
+- So are the systems once held for D1: swimming and the piloted submersible (M14), driving (M15), real gravity and the time trial (M16), pursuits (M17) and the species roster (M18).
+
+What remains:
+- **D1:** tuning, comfort, visuals, performance and listening.
+- **Assets:** models, rigs, animation and real sound.
+- **People:** voice and playtesting.
 
 **Needs the owner:**
-- review of decision 0016's answers to the design docs' open questions (override any of them);
+- review of decisions 0016–0019 (the answers to the design docs' open questions, and the systems built under "without any condition"; override any of them);
 - the GitHub sign-in as `skdreamdev-src` (`gh auth login`), so the local commits can be pushed;
 - purchases or licences for any non-free assets;
 - voice casting and recording;
