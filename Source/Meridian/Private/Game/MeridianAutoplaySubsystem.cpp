@@ -312,6 +312,43 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	};
 	// A room-state piece is shown (its changed state is visible).
 	auto Shown = [this](const TCHAR* Tag) { const AMeridianRoomStateActor* Piece = Cast<AMeridianRoomStateActor>(FindTagged(Tag)); return Piece && Piece->Mesh && Piece->Mesh->IsVisible(); };
+	// Walks the real character (movement input, real collision) through Waypoints; fails at once if it drops below MinZ.
+	auto WalkTo = [this](const FString& Name, TArray<FVector> Waypoints, float MinZ, TFunction<bool()> Check)
+	{
+		TSharedRef<int32> Next = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = Name;
+		Step.TimeoutSeconds = 30.0f;
+		Step.Run = [this, Waypoints, MinZ, Check, Next](double, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStepStatus::Running;
+			}
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("at (%.0f, %.0f, %.0f), waypoint %d of %d"), Where.X, Where.Y, Where.Z, *Next, Waypoints.Num());
+			if (Where.Z < MinZ)
+			{
+				Note += TEXT(" - fell");
+				return EStepStatus::Failed;
+			}
+			if (*Next < Waypoints.Num())
+			{
+				const FVector Target = Waypoints[*Next];
+				if (FVector::Dist2D(Where, Target) < 50.0f)
+				{
+					++*Next;
+					return EStepStatus::Running;
+				}
+				Player->AddMovementInput((Target - Where).GetSafeNormal2D(), 1.0f);
+				return EStepStatus::Running;
+			}
+			Player->GetCharacterMovement()->StopMovementImmediately();
+			return Check() ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
 	auto ChoiceFlag = [Profile](const TCHAR* Key) { const FName* Value = Profile()->Narrative.ChoiceFlags.Find(Key); return Value ? *Value : NAME_None; };
 	// Talks to the Station Keeper: Expected must be offered and Forbidden must not; picks Expected and finishes.
 	auto AskKeeper = [this, Dialogue](const FString& Name, FName Expected, TArray<FName> Forbidden, TFunction<bool()> Check)
@@ -1371,6 +1408,20 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(ObserveFrom(TEXT("Echo Pulse finds the lantern ray: a moving creature that ignores you (5.2 complete)"), SettlementPost, ActorAt(TEXT("LanternRay")),
 		[this]() { return QuestDone(TEXT("Quest.W05.SilentCity")) && SawMessage(TEXT("Sonar: moving creature"))
 			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W05.HullOfTheAncients")) == EMeridianQuestState::Active; }));
+	auto Hunter = [this]() { return Cast<AMeridianSecurityDetector>(FindTagged(TEXT("CanyonHunter"))); };
+	{
+		FStep Step;
+		Step.Name = TEXT("5.3 wakes the canyon hunter: it patrols the lip, heard before it is seen (dormant until now)");
+		Step.TimeoutSeconds = 20.0f;
+		Step.Run = [this, Hunter, PlayedCue](double, FString& Note) -> EStatus
+		{
+			const AMeridianSecurityDetector* Pale = Hunter();
+			Note = Pale ? FString::Printf(TEXT("dormant=%d hidden=%d"), Pale->IsDormant() ? 1 : 0, Pale->IsHidden() ? 1 : 0) : TEXT("no hunter");
+			return Pale && !Pale->IsDormant() && !Pale->IsHidden() && SawMessage(TEXT("It hunts by sound and light")) && PlayedCue(TEXT("SW_HunterGlide"))
+				? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
 	Steps.Add(ObserveFrom(TEXT("Echo Pulse picks up clutter: the lost probe (side quest starts)"), SettlementPost, ActorAt(TEXT("LostProbeEcho")),
 		[this]() { return ObjectiveDone(TEXT("Quest.W05.LostProbe"), TEXT("FindProbe")); }));
@@ -1393,6 +1444,81 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			Note = FString::Printf(TEXT("depth=%.1f recoveries=%d"), Dive()->GetState().DepthMetres, Dive()->GetRecoveries());
 			return SawMessage(TEXT("Pressure warning")) && SawMessage(TEXT("emergency ascent")) && Dive()->GetRecoveries() == *Before + 1
 				&& PlayerNear(FVector(300, 300, 0), 200.0f) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
+	TSharedRef<int32> HunterAlerts = MakeShared<int32>(0);
+	{
+		// Noise: pulse just behind it (out of its view); it hears, turns toward the sound, finds you; you lose position, not life.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Pulse near the canyon lip, behind the hunter: it hears, turns, finds you; back to the settlement steps, unharmed");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, Phase, Hunter, HunterAlerts, PlayerNear, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Pale = Hunter();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Pale || !Player)
+			{
+				return EStatus::Running;
+			}
+			const FVector Where = Pale->GetActorLocation();
+			Note = FString::Printf(TEXT("phase %d hunter at (%.0f, %.0f) suspicion %.2f alerts %d"), *Phase, Where.X, Where.Y, Pale->GetDetectorState().Suspicion, Pale->GetAlertCount());
+			if (*Phase == 0)
+			{
+				// Wait until it swims north through the middle of its patrol, so the spot behind it is on the settlement floor.
+				if (Pale->GetActorForwardVector().Y < 0.9f || Where.Y < -700.0f || Where.Y > -300.0f || Pale->GetDetectorState().State != EMeridianAlertState::Unaware)
+				{
+					return EStatus::Running;
+				}
+				*HunterAlerts = Pale->GetAlertCount();
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(5450.0f, Where.Y - 600.0f, -1400.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				Note += TEXT(" pulse: ") + Player->UseWorldAbility().ToString();
+				*Phase = 2;
+				return EStatus::Running;
+			}
+			return Pale->GetAlertCount() > *HunterAlerts && SawMessage(TEXT("turns toward the sound")) && SawMessage(TEXT("back to the settlement steps"))
+				&& PlayerNear(FVector(4200, 0, 0), 150.0f) && PlayedCue(TEXT("SW_HunterTurn")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Wait for the hunter to lose interest and take up its patrol again");
+		Step.TimeoutSeconds = 30.0f;
+		Step.Run = [Hunter, HunterAlerts](double, FString& Note) -> EStatus
+		{
+			const AMeridianSecurityDetector* Pale = Hunter();
+			if (!Pale)
+			{
+				return EStatus::Running;
+			}
+			*HunterAlerts = Pale->GetAlertCount();
+			Note = FString::Printf(TEXT("state=%d distracted=%d alerts %d"), static_cast<int32>(Pale->GetDetectorState().State), Pale->IsDistracted() ? 1 : 0, *HunterAlerts);
+			return Pale->GetDetectorState().State == EMeridianAlertState::Unaware && !Pale->IsDistracted() ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Light: pull the lure lever, and the lamp out on the south rim draws the hunter away from the submersible"), TEXT("LureBeacon"), Interact,
+		[this, Hunter, PlayedCue]() { const AMeridianSecurityDetector* Pale = Hunter();
+			return Pale && Pale->IsDistracted() && SawMessage(TEXT("an old lamp flares")) && PlayedCue(TEXT("SW_LureBeacon")); }));
+	Steps.Add(WalkTo(TEXT("Route: swim to the submersible while the hunter watches the lamp (real movement)"), { FVector(4900, -700, 0), FVector(5130, -650, 0) }, -1600.0f,
+		[PlayerNear]() { return PlayerNear(FVector(5130, -650, 0), 120.0f); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("The hunter never saw the approach: no new alert");
+		Step.Run = [Hunter, HunterAlerts](double, FString& Note) -> EStatus
+		{
+			const AMeridianSecurityDetector* Pale = Hunter();
+			Note = Pale ? FString::Printf(TEXT("alerts %d (was %d)"), Pale->GetAlertCount(), *HunterAlerts) : TEXT("no hunter");
+			return Pale && Pale->GetAlertCount() == *HunterAlerts ? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}
@@ -1563,43 +1689,6 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		};
 		return Step;
 	};
-	// Walks the real character (movement input, real collision) through Waypoints; fails at once if it drops below MinZ.
-	auto WalkTo = [this](const FString& Name, TArray<FVector> Waypoints, float MinZ, TFunction<bool()> Check)
-	{
-		TSharedRef<int32> Next = MakeShared<int32>(0);
-		FStep Step;
-		Step.Name = Name;
-		Step.TimeoutSeconds = 30.0f;
-		Step.Run = [this, Waypoints, MinZ, Check, Next](double, FString& Note) -> EStepStatus
-		{
-			AMeridianCharacter* Player = GetPlayer();
-			if (!Player)
-			{
-				return EStepStatus::Running;
-			}
-			const FVector Where = Player->GetActorLocation();
-			Note = FString::Printf(TEXT("at (%.0f, %.0f, %.0f), waypoint %d of %d"), Where.X, Where.Y, Where.Z, *Next, Waypoints.Num());
-			if (Where.Z < MinZ)
-			{
-				Note += TEXT(" - fell");
-				return EStepStatus::Failed;
-			}
-			if (*Next < Waypoints.Num())
-			{
-				const FVector Target = Waypoints[*Next];
-				if (FVector::Dist2D(Where, Target) < 50.0f)
-				{
-					++*Next;
-					return EStepStatus::Running;
-				}
-				Player->AddMovementInput((Target - Where).GetSafeNormal2D(), 1.0f);
-				return EStepStatus::Running;
-			}
-			Player->GetCharacterMovement()->StopMovementImmediately();
-			return Check() ? EStepStatus::Passed : EStepStatus::Running;
-		};
-		return Step;
-	};
 	const TCHAR* FloatingSea = TEXT("Quest.W07.FloatingSea");
 	const TCHAR* InvertedGarden = TEXT("Quest.W07.InvertedGarden");
 	const TCHAR* MirrorCity = TEXT("Quest.W07.MirrorCity");
@@ -1759,9 +1848,51 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Profile]() { return QuestDone(TEXT("Quest.W07.SymbolicMemories")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.SymbolicMemories"))); }));
 	Steps.Add(Act(TEXT("Read the plaque: the anchor is buried under the fallen scaffold"), TEXT("CathedralPlaque"), Interact,
 		[this]() { return SawMessage(TEXT("buried under the fallen scaffold")); }));
+	auto Sentinel = [this]() { return Cast<AMeridianDreamSentinel>(FindTagged(TEXT("CathedralSentinel"))); };
+	TSharedRef<int32> SentinelAlerts = MakeShared<int32>(0);
+	{
+		// The guardian: walk toward the buried anchor in the present; the sentinel sees you and the dream folds you back.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("In the present, walk toward the buried anchor: the sentinel sees you and the dream folds you back to the door");
+		Step.TimeoutSeconds = 30.0f;
+		Step.Run = [this, Phase, Sentinel, SentinelAlerts, PlayerNear, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianDreamSentinel* Stone = Sentinel();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Stone || !Player)
+			{
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("phase %d dormant %d suspicion %.2f alerts %d"), *Phase, Stone->IsDormant() ? 1 : 0, Stone->GetDetectorState().Suspicion, Stone->GetAlertCount());
+			if (*Phase == 0)
+			{
+				*SentinelAlerts = Stone->GetAlertCount();
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(17850, 350, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			return !Stone->IsDormant() && Stone->GetAlertCount() == *SentinelAlerts + 1 && SawMessage(TEXT("It only stands in the present"))
+				&& PlayerNear(FVector(16600, 0, 0), 150.0f) && PlayedCue(TEXT("SW_SentinelWake")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(TurnAt(TEXT("Turn time at the nave lens: the past (the scaffold stands clear, the bell is not yet cast)"), TEXT("CathedralLensNave"),
 		[FieldIs, MatterSolid](const FString&) { return FieldIs(TEXT("Field.Cathedral"), EGravity::Down, ETime::Past) && !MatterSolid(TEXT("CathedralScaffold"))
 			&& MatterSolid(TEXT("CathedralScaffoldStanding")) && !MatterSolid(TEXT("CathedralBell")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("In the past the sentinel's plinth is empty: it has not been carved yet");
+		Step.Run = [Sentinel, SentinelAlerts](double, FString& Note) -> EStatus
+		{
+			const AMeridianDreamSentinel* Stone = Sentinel();
+			*SentinelAlerts = Stone ? Stone->GetAlertCount() : 0;
+			Note = Stone ? FString::Printf(TEXT("dormant %d hidden %d"), Stone->IsDormant() ? 1 : 0, Stone->IsHidden() ? 1 : 0) : TEXT("no sentinel");
+			return Stone && Stone->IsDormant() && Stone->IsHidden() ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(TurnAt(TEXT("Turn gravity at the cleared anchor: up into the vault"), TEXT("CathedralAnchorLow"),
 		[this, FieldIs, PlayerAbove, Convergence](const FString&) { return FieldIs(TEXT("Field.Cathedral"), EGravity::Up, ETime::Past) && PlayerAbove(1150.0f)
 			&& ObjectiveDone(Convergence, TEXT("ReachTheVault")); }));
@@ -1773,6 +1904,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& FieldIs(TEXT("Field.Cathedral"), EGravity::Up, ETime::Present) && PlayerAbove(1150.0f); }));
 	Steps.Add(WalkTo(TEXT("Walk across the bell's beam to the observatory"), { FVector(18300, 0, 0), FVector(19500, 0, 0) }, 1100.0f,
 		[this, Convergence]() { return ObjectiveDone(Convergence, TEXT("CrossTheBell")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("The sentinel never saw the anchor or the vault: no new alert after the time turned");
+		Step.Run = [Sentinel, SentinelAlerts](double, FString& Note) -> EStatus
+		{
+			const AMeridianDreamSentinel* Stone = Sentinel();
+			Note = Stone ? FString::Printf(TEXT("alerts %d (was %d), dormant %d"), Stone->GetAlertCount(), *SentinelAlerts, Stone->IsDormant() ? 1 : 0) : TEXT("no sentinel");
+			return Stone && Stone->GetAlertCount() == *SentinelAlerts && !Stone->IsDormant() ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Read the Convergence interface"), TEXT("ConvergenceInterface"), Interact,
 		[this, Convergence]() { return ObjectiveDone(Convergence, TEXT("ReadTheInterface")) && SawMessage(TEXT("an older crack")); }));
 	Steps.Add(Act(TEXT("Step through the observatory's return gate"), TEXT("ObservatoryGate"), Interact,

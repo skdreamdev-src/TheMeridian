@@ -7,6 +7,7 @@
 #include "MeridianGameplayActions.generated.h"
 
 class UMeridianQuestDefinition;
+class USoundBase;
 
 UENUM(BlueprintType)
 enum class EMeridianActionType : uint8
@@ -30,7 +31,9 @@ enum class EMeridianActionType : uint8
 	/** Unlocks ability AbilityId at the moment it is taught (the quest that teaches it also lists it as a reward). */
 	UnlockAbility,
 	/** Shows the finale's epilogue, composed from the active profile's world state (MeridianEpilogue). */
-	ShowEpilogue
+	ShowEpilogue,
+	/** A lure: the detector tagged TargetTag turns toward (or swims to) TargetLocation for DurationSeconds. */
+	DistractDetector
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
@@ -64,7 +67,7 @@ struct MERIDIAN_API FMeridianGameplayAction
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::GrantEvidence", EditConditionHides))
 	FName EvidenceId;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::MovePlayer", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::MovePlayer || Type == EMeridianActionType::DistractDetector", EditConditionHides))
 	FVector TargetLocation = FVector::ZeroVector;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::MovePlayer", EditConditionHides))
@@ -78,6 +81,17 @@ struct MERIDIAN_API FMeridianGameplayAction
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (Categories = "Ability", EditCondition = "Type == EMeridianActionType::UnlockAbility", EditConditionHides))
 	FGameplayTag AbilityId;
+
+	/** The actor tag the action targets (DistractDetector: the detector). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::DistractDetector", EditConditionHides))
+	FName TargetTag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (ClampMin = "0", EditCondition = "Type == EMeridianActionType::DistractDetector", EditConditionHides))
+	float DurationSeconds = 0.0f;
+
+	/** Optional cue played when the action succeeds (DistractDetector: the lure flaring). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::DistractDetector", EditConditionHides))
+	TSoftObjectPtr<USoundBase> Sound;
 
 	/**
 	 * If a required action fails, the remaining actions are skipped and the failure is reported to the player.

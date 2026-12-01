@@ -1,5 +1,6 @@
 #include "Game/MeridianGameplayActions.h"
 #include "Ability/MeridianAbilityComponent.h"
+#include "Audio/MeridianAudioSubsystem.h"
 #include "Core/MeridianGameplayTags.h"
 #include "Game/MeridianEpilogue.h"
 #include "UI/MeridianMenuSubsystem.h"
@@ -12,6 +13,8 @@
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveSubsystem.h"
 #include "Stealth/MeridianNetworkActors.h"
+#include "Stealth/MeridianSecurityDetector.h"
+#include "EngineUtils.h"
 #include "Train/MeridianTrainTypes.h"
 #include "World/MeridianTravelSubsystem.h"
 #include "World/MeridianWorldDefinition.h"
@@ -224,6 +227,27 @@ namespace MeridianActions
 				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "AbilityLearned", "New ability learned. Use it with [Q]."), EMeridianFeedbackKind::Positive);
 			}
 			return FMeridianResult::Ok();
+		}
+		case EMeridianActionType::DistractDetector:
+		{
+			UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+			if (!World || Action.TargetTag.IsNone() || Action.DurationSeconds <= 0.0f)
+			{
+				return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("DistractDetector needs a world, a target tag and a duration"));
+			}
+			for (TActorIterator<AMeridianSecurityDetector> It(World); It; ++It)
+			{
+				if (It->ActorHasTag(Action.TargetTag))
+				{
+					It->Distract(Action.TargetLocation, Action.DurationSeconds);
+					if (!Action.Sound.IsNull())
+					{
+						GameInstance->GetSubsystem<UMeridianAudioSubsystem>()->PlayOneShot(Action.Sound, EMeridianAudioBus::Sfx);
+					}
+					return FMeridianResult::Ok();
+				}
+			}
+			return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("no detector tagged %s"), *Action.TargetTag.ToString()));
 		}
 		}
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));

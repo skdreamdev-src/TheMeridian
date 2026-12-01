@@ -142,9 +142,9 @@ void FMeridianGrayboxBuilder::ConfigureInteractable(AMeridianInteractableActor* 
 }
 
 AMeridianSecurityDetector* FMeridianGrayboxBuilder::Detector(const FString& Name, const FVector& Location, float Yaw,
-	const FMeridianDetectorParams& Params, const FVector& Recovery, float RecoveryYaw)
+	const FMeridianDetectorParams& Params, const FVector& Recovery, float RecoveryYaw, TSubclassOf<AMeridianSecurityDetector> Class)
 {
-	AMeridianSecurityDetector* Actor = World->SpawnActor<AMeridianSecurityDetector>(AMeridianSecurityDetector::StaticClass(),
+	AMeridianSecurityDetector* Actor = World->SpawnActor<AMeridianSecurityDetector>(Class ? Class.Get() : AMeridianSecurityDetector::StaticClass(),
 		FTransform(FRotator(0.0f, Yaw, 0.0f), Location));
 	Actor->Body->SetMobility(EComponentMobility::Movable);
 	Actor->Params = Params;
@@ -434,6 +434,20 @@ namespace MeridianGraybox
 		Condition.Key = Quest ? Quest->QuestId : NAME_None;
 		Condition.QuestState = EMeridianQuestState::Active;
 		return Condition;
+	}
+
+	FMeridianGameplayAction DistractDetector(const TCHAR* Tag, const FVector& Point, float Seconds, const TCHAR* SoundPath)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::DistractDetector;
+		Action.TargetTag = Tag;
+		Action.TargetLocation = Point;
+		Action.DurationSeconds = Seconds;
+		if (SoundPath)
+		{
+			Action.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath));
+		}
+		return Action;
 	}
 
 	FMeridianDialogueCondition WorldStateAtLeast(const TCHAR* Key, int32 Value, bool bNegate)

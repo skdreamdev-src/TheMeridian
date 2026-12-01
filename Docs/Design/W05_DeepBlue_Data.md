@@ -61,7 +61,7 @@
 | Vehicle collision, tether and return behaviour are robust | **Done:** the tether recovery is robust (tested). **Not built:** vehicle collision. |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Swimming and the submersible wait for D1. The predator encounter is planned next (M13).
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Swimming and the submersible wait for D1. The predator encounter is built: the canyon hunter (decision 0017 E1).
 
 1. **Swimming and the submersible:** a free submersible controller (acceleration, turn rate, vertical movement, braking, tether) and three-dimensional swimming are significant systems. They are deferred to the GPU machine, where their feel can be tuned. Should they come before chapters 6–8, or after?
 2. **Large-predator encounter** (light, noise, route, concealment) is not built. The stealth detector could be reused as a predator that patrols the canyon.

@@ -5,6 +5,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "Dream/MeridianDreamTypes.h"
 #include "Game/MeridianInteractableActor.h"
+#include "Stealth/MeridianSecurityDetector.h"
 #include "MeridianDreamActors.generated.h"
 
 class UBoxComponent;
@@ -152,6 +153,27 @@ public:
 	FText UnsettledMessage;
 
 	virtual FMeridianResult Interact_Implementation(AActor* Interactor) override;
+};
+
+/**
+ * Dreamwalker's guardian (07_Dreamwalker.md: "one guardian encounter. Threats should test understanding of rules"):
+ * a stone sentinel that exists in one time only. Turn the field's time at a lens and it is not there (not carved
+ * yet, or long fallen), so the rule, not reflexes, gets the player past it. Being seen folds the player back.
+ */
+UCLASS()
+class MERIDIAN_API AMeridianDreamSentinel : public AMeridianSecurityDetector
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Dream")
+	FName FieldId;
+
+	/** The time the sentinel exists in; in the other time it is dormant. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Dream")
+	EMeridianDreamTime ExistsIn = EMeridianDreamTime::Present;
+
+	virtual bool IsDormant() const override;
 };
 
 /**

@@ -92,6 +92,39 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
 	FText ReadoutLabel;
 
+	/**
+	 * Empty = always active. While these conditions fail the detector is dormant: hidden, still, silent and
+	 * seeing nothing (e.g. the Deep Blue hunter only patrols during 5.3).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	TArray<FMeridianDialogueCondition> ActiveWhen;
+
+	/**
+	 * Noise (05_Project_Deep_Blue.md: "light, noise, route and concealment"): a HeardAbilities ability used within
+	 * HearingRadiusCm turns the sensor toward the user for HeardSeconds, with HeardMessage. 0 = deaf.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth", meta = (ClampMin = "0"))
+	float HearingRadiusCm = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth", meta = (Categories = "Ability"))
+	FGameplayTagContainer HeardAbilities;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	FText HeardMessage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth", meta = (ClampMin = "0"))
+	float HeardSeconds = 4.0f;
+
+	/** A creature, not a camera: while distracted it leaves its patrol and moves toward the point (a lure), stopping ApproachStopCm short. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	bool bApproachesDistraction = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth", meta = (ClampMin = "0"))
+	float ApproachStopCm = 500.0f;
+
+	/** Dormant: ActiveWhen fails (subclasses may add their own reasons, e.g. a dream sentinel in the wrong time). */
+	virtual bool IsDormant() const;
+
 	bool IsReducedIntensity() const { return bReducedIntensity; }
 
 	/** Hijack: no detection for Seconds (camera loop, drone reroute). */
@@ -120,7 +153,11 @@ protected:
 private:
 	void UpdatePose(float DeltaSeconds);
 	void HandleAlerted();
+	void HandleWorldAbility(FGameplayTag AbilityId, AActor* User, AActor* Target);
+	void SetDormantVisuals(bool bDormant);
 
+	FDelegateHandle AbilityHandle;
+	bool bShownDormant = false;
 	FMeridianDetectorState DetectorState;
 	float BaseYaw = 0.0f;
 	double BlindUntil = 0.0;

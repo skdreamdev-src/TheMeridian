@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Dialogue/MeridianDialogueDefinition.h"
 #include "Dialogue/MeridianDialogueTypes.h"
 #include "Game/MeridianEpilogue.h"
 #include "Save/MeridianSaveCodec.h"

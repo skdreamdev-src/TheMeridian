@@ -69,7 +69,7 @@
 | Sound identity is beautiful but not fatiguing | **Placeholders exist:** dream bed (low-passed at 6 kHz, narrow stereo) and gravity and time cues. **Not done:** listening test (D1). |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Real gravity waits for D1. No third rule. The guardian and challenge rooms are planned next (M13). The reflection keeps its current consequences.
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Real gravity waits for D1. No third rule. The guardian is built: the cathedral sentinel (decision 0017 E2); challenge rooms wait for D1. The reflection keeps its current consequences.
 
 1. **Real gravity:** the character's gravity direction could really flip (UE 5.4+ supports custom gravity), with the camera following. That needs comfort review on a GPU machine. Should it replace the guided anchor-to-anchor fall?
 2. **A third rule (geometry):** the design names gravity, time and geometry. Only two are built, which keeps to "one or two active rules". Is geometry wanted, for example in a challenge room?

@@ -1,4 +1,5 @@
 #include "Stealth/MeridianSecurityDetector.h"
+#include "Ability/MeridianAbilityEvents.h"
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -47,6 +48,14 @@ void AMeridianSecurityDetector::BeginPlay()
 	{
 		Stealth->RegisterDetector(this);
 	}
+	if (HearingRadiusCm > 0.0f)
+	{
+		if (UMeridianAbilityEventSubsystem* Events = GetWorld()->GetSubsystem<UMeridianAbilityEventSubsystem>())
+		{
+			AbilityHandle = Events->OnAbilityUsed.AddUObject(this, &AMeridianSecurityDetector::HandleWorldAbility);
+		}
+	}
+	SetDormantVisuals(IsDormant());
 }
 
 void AMeridianSecurityDetector::EndPlay(const EEndPlayReason::Type Reason)
@@ -55,7 +64,41 @@ void AMeridianSecurityDetector::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		Stealth->UnregisterDetector(this);
 	}
+	if (UMeridianAbilityEventSubsystem* Events = GetWorld()->GetSubsystem<UMeridianAbilityEventSubsystem>())
+	{
+		Events->OnAbilityUsed.Remove(AbilityHandle);
+	}
 	Super::EndPlay(Reason);
+}
+
+bool AMeridianSecurityDetector::IsDormant() const
+{
+	return ActiveWhen.Num() > 0 && !MeridianActions::ConditionsPass(ActiveWhen, this);
+}
+
+void AMeridianSecurityDetector::SetDormantVisuals(bool bDormant)
+{
+	if (bShownDormant != bDormant)
+	{
+		bShownDormant = bDormant;
+		SetActorHiddenInGame(bDormant);
+		SetActorEnableCollision(!bDormant);
+	}
+}
+
+void AMeridianSecurityDetector::HandleWorldAbility(FGameplayTag AbilityId, AActor* User, AActor* Target)
+{
+	if (HearingRadiusCm <= 0.0f || !User || !HeardAbilities.HasTagExact(AbilityId) || bRecoveryPending || IsDormant()
+		|| FVector::Dist(User->GetActorLocation(), GetActorLocation()) > HearingRadiusCm)
+	{
+		return;
+	}
+	Distract(User->GetActorLocation(), HeardSeconds);
+	UE_LOG(LogMeridian, Log, TEXT("Stealth: %s heard %s"), *GetName(), *AbilityId.ToString());
+	if (UMeridianFeedbackSubsystem* Feedback = !HeardMessage.IsEmpty() && GetGameInstance() ? GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr)
+	{
+		Feedback->PushMessage(HeardMessage, EMeridianFeedbackKind::Info, 4.0f);
+	}
 }
 
 void AMeridianSecurityDetector::Blind(float Seconds)
@@ -113,6 +156,23 @@ bool AMeridianSecurityDetector::CanSee(const AActor* Target) const
 
 void AMeridianSecurityDetector::UpdatePose(float DeltaSeconds)
 {
+	if (bApproachesDistraction && IsDistracted())
+	{
+		// A creature drawn to a light or a sound: it swims level toward the point and stops short of it.
+		const FVector Location = GetActorLocation();
+		FVector ToPoint = DistractPoint - Location;
+		ToPoint.Z = 0.0f;
+		const float Remaining = ToPoint.Size() - ApproachStopCm;
+		if (Remaining > 1.0f)
+		{
+			SetActorLocation(Location + ToPoint.GetSafeNormal() * FMath::Min(PatrolSpeed * DeltaSeconds, Remaining));
+		}
+		if (!ToPoint.IsNearlyZero())
+		{
+			SetActorRotation(FRotator(0.0f, ToPoint.Rotation().Yaw, 0.0f));
+		}
+		return;
+	}
 	if (PatrolPoints.Num() >= 2)
 	{
 		PatrolTarget = FMath::Clamp(PatrolTarget, 0, PatrolPoints.Num() - 1);
@@ -145,6 +205,13 @@ void AMeridianSecurityDetector::UpdatePose(float DeltaSeconds)
 void AMeridianSecurityDetector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	const bool bDormant = IsDormant();
+	SetDormantVisuals(bDormant);
+	if (bDormant)
+	{
+		DetectorState = FMeridianDetectorState(); // wakes unaware
+		return;
+	}
 	UpdatePose(DeltaSeconds);
 
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();

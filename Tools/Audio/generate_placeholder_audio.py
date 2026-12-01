@@ -1054,6 +1054,81 @@ def guardian_rumble(seed: int = 13005) -> np.ndarray:
     return normalise(fade_edges(out, 0.02, 0.5), peak_dbfs=-6.0)
 
 
+# ------------------------------------------------------------------------------------------ Encounters (M13)
+
+def hunter_glide(seed: int = 14001) -> np.ndarray:
+    """The Deep Blue hunter moving: a slow, low, whale-like groan under a water swell (its patrol is learnable by ear)."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.4
+    m = int(2.6 * SR)
+    tt = np.arange(m) / SR
+    freq = 55.0 + 18.0 * np.sin(np.pi * tt / 2.6)
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    groan = (np.sin(phase) + 0.4 * np.sin(2.01 * phase) + 0.2 * np.sin(3.02 * phase)) * env_ar(m, 0.6, 1.2)
+    swell = spectral_filter(noise(rng, m), lo=60.0, hi=400.0)
+    swell = swell / np.std(swell) * 0.2 * env_ar(m, 1.0, 1.0)
+    out = np.zeros(int(seconds * SR))
+    add_linear(out, 0, spectral_filter(groan * 0.8 + swell, hi=700.0))
+    out = reverb_linear(out, reverb_ir(rng, 2.5, 0.7, brightness=900.0), wet=0.45)
+    return normalise(fade_edges(out, 0.05, 0.6), peak_dbfs=-9.0)
+
+
+def hunter_turn(seed: int = 14002) -> np.ndarray:
+    """The hunter notices you: a burst of low clicks, then a rising groan (synthetic; a warning, not a jump scare)."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.0
+    out = np.zeros(int(seconds * SR))
+    for index in range(7):
+        m = int(0.05 * SR)
+        tt = np.arange(m) / SR
+        click = np.sin(2 * np.pi * rng.uniform(380.0, 460.0) * tt) * np.exp(-tt / 0.008)
+        add_linear(out, int((0.05 + index * 0.07) * SR), click * 0.6)
+    m = int(1.8 * SR)
+    tt = np.arange(m) / SR
+    freq = 45.0 + 40.0 * (tt / 1.8)
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    groan = (np.sin(phase) + 0.5 * np.sin(2 * phase)) * env_ar(m, 0.3, 0.9)
+    add_linear(out, int(0.55 * SR), spectral_filter(groan, hi=800.0))
+    out = reverb_linear(out, reverb_ir(rng, 2.2, 0.6, brightness=1200.0), wet=0.35)
+    return normalise(fade_edges(out, 0.002, 0.5), peak_dbfs=-7.0)
+
+
+def lure_beacon(seed: int = 14003) -> np.ndarray:
+    """The old lure beacon flares: a lamp thump, then a slow ticking ping that carries through water."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.2
+    out = np.zeros(int(seconds * SR))
+    m = int(0.3 * SR)
+    tt = np.arange(m) / SR
+    add_linear(out, 0, np.sin(2 * np.pi * 70.0 * tt) * np.exp(-tt / 0.07) * 0.6)
+    for index in range(5):
+        m = int(0.4 * SR)
+        tt = np.arange(m) / SR
+        ping = np.sin(2 * np.pi * 640.0 * tt) * np.exp(-tt / 0.1) * env_ar(m, 0.003, 0.2)
+        add_linear(out, int((0.35 + index * 0.55) * SR), ping * (0.5 - index * 0.06))
+    out = spectral_filter(out, hi=2000.0, order=1)
+    out = reverb_linear(out, reverb_ir(rng, 1.8, 0.5, brightness=1800.0), wet=0.35)
+    return normalise(fade_edges(out, 0.002, 0.4), peak_dbfs=-10.0)
+
+
+def sentinel_wake(seed: int = 14004) -> np.ndarray:
+    """The dream sentinel sees you: stone grinding into a hollow chord that folds back on itself (time reversing)."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.2
+    out = np.zeros(int(seconds * SR))
+    m = int(0.9 * SR)
+    grind = spectral_filter(noise(rng, m), lo=120.0, hi=900.0)
+    grind = grind / np.std(grind) * 0.25 * env_ar(m, 0.1, 0.5)
+    add_linear(out, 0, grind)
+    m = int(2.0 * SR)
+    tt = np.arange(m) / SR
+    chord = sum(np.sin(2 * np.pi * f * tt) * g for f, g in ((110.0, 0.5), (164.8, 0.35), (233.1, 0.25)))
+    swell = chord * env_ar(m, 0.9, 0.9)
+    add_linear(out, int(0.6 * SR), swell[::-1] * 0.5 + swell * 0.3)
+    out = reverb_linear(out, reverb_ir(rng, 2.4, 0.65, brightness=2500.0), wet=0.4)
+    return normalise(fade_edges(out, 0.01, 0.5), peak_dbfs=-8.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -1132,6 +1207,15 @@ SOUNDS = [
      "The guardian's footfalls: two heavy slow steps with ground thump"),
     ("SW_GuardianRumble", guardian_rumble, False, "Creature", "/Game/Core/Audio/W08", "W08", "Predator",
      "The guardian notices you: deep closed-mouth rumble (synthetic, not a roar)"),
+    # Encounters (M13)
+    ("SW_HunterGlide", hunter_glide, False, "Creature", "/Game/Core/Audio/W05", "W05", "Predator",
+     "The canyon hunter moving: slow low whale-like groan under a water swell"),
+    ("SW_HunterTurn", hunter_turn, False, "Creature", "/Game/Core/Audio/W05", "W05", "Predator",
+     "The hunter notices you: a burst of low clicks, then a rising groan (synthetic)"),
+    ("SW_LureBeacon", lure_beacon, False, "Sfx", "/Game/Core/Audio/W05", "W05", "Lure",
+     "The old lure beacon flares: lamp thump and a slow ticking ping"),
+    ("SW_SentinelWake", sentinel_wake, False, "Creature", "/Game/Core/Audio/W07", "W07", "Guardian",
+     "The dream sentinel sees you: stone grind into a hollow chord that folds back on itself"),
 ]
 
 

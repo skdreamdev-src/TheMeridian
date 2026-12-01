@@ -372,3 +372,17 @@ void UMeridianDreamSubsystem::HandleWorldAbility(FGameplayTag AbilityId, AActor*
 		TryTurn(User, true, Refusal);
 	}
 }
+
+// -------------------------------------------------------------------------------------------------
+// Sentinel
+
+bool AMeridianDreamSentinel::IsDormant() const
+{
+	if (Super::IsDormant())
+	{
+		return true;
+	}
+	const UMeridianDreamSubsystem* Dream = GetWorld() ? GetWorld()->GetSubsystem<UMeridianDreamSubsystem>() : nullptr;
+	const FMeridianDreamFieldState* Field = Dream ? Dream->GetField(FieldId) : nullptr;
+	return Field && Field->Time != ExistsIn;
+}

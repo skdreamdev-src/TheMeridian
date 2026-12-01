@@ -59,7 +59,7 @@ public:
 
 	/** Security camera or drone at Location facing Yaw; a detected player is returned to Recovery. */
 	AMeridianSecurityDetector* Detector(const FString& Label, const FVector& Location, float Yaw, const FMeridianDetectorParams& Params,
-		const FVector& Recovery, float RecoveryYaw);
+		const FVector& Recovery, float RecoveryYaw, TSubclassOf<AMeridianSecurityDetector> Class = nullptr);
 
 	/** A wild animal (graybox cylinder of Size) at Location. */
 	AMeridianWildlife* Wildlife(const FString& Label, const FVector& Location, const FVector& Size, FName SpeciesId, const FString& SpeciesName,
@@ -129,4 +129,6 @@ namespace MeridianGraybox
 	/** Int world-state Key >= Value (bNegate: below Value). */
 	FMeridianDialogueCondition WorldStateAtLeast(const TCHAR* Key, int32 Value, bool bNegate = false);
 	FMeridianGameplayAction ShowEpilogue();
+	/** A lure: the detector tagged Tag turns toward (or swims to) Point for Seconds. */
+	FMeridianGameplayAction DistractDetector(const TCHAR* Tag, const FVector& Point, float Seconds, const TCHAR* SoundPath = nullptr);
 }

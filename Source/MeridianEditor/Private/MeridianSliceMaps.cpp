@@ -768,7 +768,44 @@ namespace
 		Ray->Speed = 90.0f;
 		Ray->RetreatPoint = FVector(5800, 1800, -1420);
 		Ray->SonarActions = { Objective(S.SilentCity, TEXT("ObserveLanternRay"), false), StartQuest(S.HullOfTheAncients),
-			Message(TEXT("It ignores you and glides on, a faint light pulsing along its wings.")) };
+			Message(TEXT("It ignores you and glides on, a faint light pulsing along its wings.")),
+			Message(TEXT("Beyond the canyon lip something far larger turns, slow and pale. It hunts by sound and light: keep the pulse quiet near the edge.")) };
+
+		// The canyon hunter (5.3; decision 0017 E1; 05_Project_Deep_Blue.md: "a large predator encounter should be about light,
+		// noise, route and concealment"). It wakes when 5.3 begins and patrols the canyon lip south of the arch. Echo Pulse
+		// near it is heard; a lure's light draws it away; the kelp hides the southern approach. Being seen costs position, never life.
+		B.Box(TEXT("KelpBedSouth"), FVector(5250, -1350, -1350), FVector(150, 400, 300));
+		FMeridianDetectorParams HunterSenses;
+		HunterSenses.RangeCm = 1300.0f;
+		HunterSenses.HalfAngleDegrees = 45.0f;
+		HunterSenses.SecondsToAlert = 1.6f;
+		HunterSenses.SecondsToForget = 3.0f;
+		AMeridianSecurityDetector* Hunter = B.Detector(TEXT("CanyonHunter"), FVector(5900, -1500, -1350), 90.0f, HunterSenses, FVector(4200, 0, -1400), 0.0f);
+		Hunter->SetActorScale3D(FVector(3.0f, 3.0f, 1.5f));
+		Hunter->DisplayName = FText::FromString(TEXT("canyon hunter"));
+		Hunter->ReadoutLabel = FText::FromString(TEXT("Predator"));
+		Hunter->SensorPitchDegrees = -10.0f;
+		Hunter->PatrolPoints = { FVector(5900, -1500, -1350), FVector(5900, -100, -1350) };
+		Hunter->PatrolSpeed = 160.0f;
+		Hunter->ActiveWhen = { QuestActive(S.HullOfTheAncients) };
+		Hunter->HearingRadiusCm = 1300.0f;
+		Hunter->HeardAbilities.AddTag(MeridianTags::Ability_EchoPulse);
+		Hunter->HeardMessage = FText::FromString(TEXT("The pulse carries. Out past the canyon lip, something very large turns toward the sound."));
+		Hunter->HeardSeconds = 5.0f;
+		Hunter->bApproachesDistraction = true;
+		Hunter->ApproachStopCm = 450.0f;
+		Hunter->bAlwaysWarnWhenSuspicious = true;
+		Hunter->SuspiciousWarning = FText::FromString(TEXT("The water goes still. Out at the lip, the hunter has stopped to listen."));
+		Hunter->AlertMessage = FText::FromString(TEXT("A pale shape longer than the dock turns toward you. You flatten into the ruins until it slides past, then work your way back to the settlement steps."));
+		Hunter->AlertSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W05/SW_HunterTurn.SW_HunterTurn")));
+		Hunter->MovementCueSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W05/SW_HunterGlide.SW_HunterGlide")));
+		Hunter->MovementCueInterval = 3.5f;
+		// Light: an old lure beacon on a cable. Its lamp out on the south rim draws the hunter away from the submersible.
+		AMeridianInteractableActor* Lure = B.Interactable(TEXT("LureBeacon"), FVector(4600, -700, -1450), FVector(60, 60, 100), TEXT("Pull"), TEXT("Lure beacon lever"),
+			{ DistractDetector(TEXT("CanyonHunter"), FVector(5900, -2100, -1350), 20.0f, TEXT("/Game/Core/Audio/W05/SW_LureBeacon.SW_LureBeacon")),
+			  Message(TEXT("Out on the south rim, an old lamp flares and starts to tick. The pale shape turns toward the light.")) });
+		Lure->Conditions = { QuestActive(S.HullOfTheAncients) };
+		Lure->ConditionFailedMessage = FText::FromString(TEXT("A lure beacon lever, its cable running out to the south rim. Nothing out there to lure, for now."));
 
 		// Pressure canyon (45 m: beyond the suit's rating) and the submersible.
 		B.Box(TEXT("Canyon_Floor"), FVector(6500, 0, -4525), FVector(1000, 1500, 50));
@@ -1100,7 +1137,7 @@ namespace
 		B.Volume(TEXT("EnterCathedral"), FVector(16700, 0, 100), FVector(200, 500, 200), { Objective(S.ConvergenceInterface, TEXT("EnterCathedral"), false) });
 		TimeLens(TEXT("CathedralLensNave"), Cathedral, FVector(17000, 500, 5),
 			TEXT("A time lens. Through it the scaffold still stands, before it fell across the anchor, and the great bell is not yet cast."));
-		B.Interactable(TEXT("CathedralPlaque"), FVector(18000, -500, 90), FVector(100, 30, 120), TEXT("Read"), TEXT("Plaque"),
+		B.Interactable(TEXT("CathedralPlaque"), FVector(17300, -650, 90), FVector(100, 30, 120), TEXT("Read"), TEXT("Plaque"),
 			{ Message(TEXT("A gold ring lies buried under the fallen scaffold. Before the scaffold fell, the ring was clear.")) });
 		GravityAnchor(TEXT("CathedralAnchorLow"), Cathedral, FVector(18000, 0, 5), FVector(18000, 0, 1310),
 			TEXT("A gold ring. Turn gravity here to fall up into the vault."), TEXT("You fall upward into the vault."));
@@ -1114,6 +1151,27 @@ namespace
 		GravityAnchor(TEXT("CathedralAnchorHigh"), Cathedral, FVector(18000, 0, 1205), FVector(18000, 0, 110),
 			TEXT("The twin ring. Below, the anchor it answers to."), TEXT("You drop back into the nave."));
 		TimeLens(TEXT("CathedralLensVault"), Cathedral, FVector(18200, 300, 1205), TEXT("A lens in the vault. In the present, the great bell hangs across the gap."));
+		// The guardian (7.4; decision 0017 E2; 07_Dreamwalker.md "one guardian encounter … test understanding of rules"): a stone
+		// sentinel watches the buried anchor, but only in the present. Turned to the past at the nave lens, it has not been carved yet.
+		FMeridianDetectorParams SentinelSight;
+		SentinelSight.RangeCm = 1000.0f;
+		SentinelSight.HalfAngleDegrees = 40.0f;
+		SentinelSight.SecondsToAlert = 1.2f;
+		SentinelSight.SecondsToForget = 3.0f;
+		AMeridianDreamSentinel* Sentinel = Cast<AMeridianDreamSentinel>(B.Detector(TEXT("CathedralSentinel"), FVector(18700, 0, 150), 180.0f, SentinelSight,
+			CathedralStart, 0.0f, AMeridianDreamSentinel::StaticClass()));
+		Sentinel->FieldId = Cathedral;
+		Sentinel->ExistsIn = EMeridianDreamTime::Present;
+		Sentinel->SetActorScale3D(FVector(2.0f, 2.0f, 3.0f));
+		Sentinel->DisplayName = FText::FromString(TEXT("sentinel"));
+		Sentinel->ReadoutLabel = FText::FromString(TEXT("Sentinel"));
+		Sentinel->SensorPitchDegrees = -15.0f;
+		Sentinel->SweepDegrees = 30.0f;
+		Sentinel->SweepPeriodSeconds = 8.0f;
+		Sentinel->bAlwaysWarnWhenSuspicious = true;
+		Sentinel->SuspiciousWarning = FText::FromString(TEXT("Stone grinds at the far end of the nave. The sentinel is turning its head."));
+		Sentinel->AlertMessage = FText::FromString(TEXT("The sentinel's stone eyes find you, and the dream folds you back to the cathedral door. It only stands in the present."));
+		Sentinel->AlertSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W07/SW_SentinelWake.SW_SentinelWake")));
 		B.Volume(TEXT("ReachTheVault"), FVector(18000, 0, 1300), FVector(430, 430, 150), { Objective(S.ConvergenceInterface, TEXT("ReachTheVault"), false) });
 		B.Box(TEXT("Observatory_Floor"), FVector(19700, 0, 1175), FVector(1000, 1000, 50));
 		B.Volume(TEXT("CrossTheBell"), FVector(19500, 0, 1300), FVector(250, 450, 150), { Objective(S.ConvergenceInterface, TEXT("CrossTheBell"), false) });
