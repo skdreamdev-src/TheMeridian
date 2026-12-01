@@ -68,7 +68,7 @@ bool FMeridianSubmersibleTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("no tether, no limit"), MeridianSubmersible::ClampToTether(Far, FVector::ZeroVector, 0.0f));
 
 	// Autopilot (vehicle assist) flies the authored canyon route (the map's AssistRoute) to the dock with no help.
-	const TArray<FVector> Route = { FVector(5900, -300, -1390), FVector(6150, 450, -2700), FVector(6550, 400, -3900), FVector(6880, 0, -4250) };
+	const TArray<FVector> Route = { FVector(5900, -300, -1390), FVector(6150, 300, -2700), FVector(6550, 300, -3900), FVector(6880, 0, -4250) };
 	FMeridianSubmersibleState Auto;
 	FVector Location(5400.0f, -650.0f, -1390.0f);
 	int32 Waypoint = 0;

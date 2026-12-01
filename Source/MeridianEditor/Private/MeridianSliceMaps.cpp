@@ -858,7 +858,7 @@ namespace
 		Sub->DockRadius = 250.0f;
 		Sub->ExitLocation = FVector(7450, 0, -4900);
 		Sub->ExitYaw = 0.0f;
-		Sub->AssistRoute = { FVector(5900, -300, -1390), FVector(6150, 450, -2700), FVector(6550, 400, -3900), FVector(6880, 0, -4250) };
+		Sub->AssistRoute = { FVector(5900, -300, -1390), FVector(6150, 300, -2700), FVector(6550, 300, -3900), FVector(6880, 0, -4250) };
 		Sub->ScrapeSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W05/SW_HullScrape.SW_HullScrape")));
 		Sub->DockActions = { Objective(S.HullOfTheAncients, TEXT("RideTheSubmersible"), false),
 			Message(TEXT("The submersible locks onto the observatory airlock at forty-five metres. The hatch sighs open onto dry air.")) };

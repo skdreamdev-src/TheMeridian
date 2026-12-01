@@ -1805,10 +1805,11 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	}
 	{
 		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> ScrapesBefore = MakeShared<int32>(0);
 		FStep Step;
-		Step.Name = TEXT("Vehicle assist on: the submersible flies the canyon route by itself and docks at the observatory airlock (dry, the dock mix)");
+		Step.Name = TEXT("Vehicle assist on: the submersible flies the canyon route by itself without touching rock and docks at the observatory airlock (dry, the dock mix)");
 		Step.TimeoutSeconds = 75.0f;
-		Step.Run = [this, Phase, Sub, SetVehicleAssist, Dive, Audio, FrontEnd](double, FString& Note) -> EStatus
+		Step.Run = [this, Phase, ScrapesBefore, Sub, SetVehicleAssist, Dive, Audio, FrontEnd](double, FString& Note) -> EStatus
 		{
 			AMeridianSubmersible* Hull = Sub();
 			AMeridianCharacter* Player = GetPlayer();
@@ -1819,6 +1820,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			if (*Phase == 0)
 			{
 				Hull->TeleportHull(FVector(5400.0f, -650.0f, -1390.0f), 0.0f);
+				*ScrapesBefore = Hull->GetScrapeCount();
 				SetVehicleAssist(true);
 				*Phase = 1;
 				return EStatus::Running;
@@ -1831,7 +1833,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Audio()->GetCurrentStateId() == FName(TEXT("Audio.W05.Dock")) && SawMessage(TEXT("locks onto the observatory airlock")))
 			{
 				SetVehicleAssist(false);
-				return FrontEnd()->GetSettings().Accessibility.bVehicleAssist ? EStatus::Failed : EStatus::Passed;
+				return !FrontEnd()->GetSettings().Accessibility.bVehicleAssist && Hull->GetScrapeCount() == *ScrapesBefore ? EStatus::Passed : EStatus::Failed;
 			}
 			return EStatus::Running;
 		};
