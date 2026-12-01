@@ -241,6 +241,8 @@ M10 evidence:
 |---|---|
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label M10_2` | `Result: Succeeded`, 0 compiler warnings; `Tests: 60 passed, 0 failed, 60 total`. M10_1 had 59/60: the palette test found the blue-yellow calm/danger lightness problem, fixed for M10_2 |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `Build.bat Meridian Win64 Development` + `RunUAT BuildCookRun ... -nocompileeditor -cook -stage -pak -archive` | `BUILD SUCCESSFUL` (ExitCode=0), cook `0 error(s), 0 warning(s)` |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m10` | `Autoplay: 306/306 steps, all steps passed (exit 0)` on the packaged build |
 | `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m10_1` | `Autoplay: 306/306 steps, all steps passed (exit 0)`, first run. It launched on a v2 save (migrated on read).<br>• Interact remapped to F, and the context shows F, not E.<br>• Escape refused for Jump ("reserved").<br>• Red-green colours and the high-contrast HUD were saved to disk, and all of it survived the main-menu round trip.<br>• Then everything was reset to defaults. |
 
 M9 evidence:
