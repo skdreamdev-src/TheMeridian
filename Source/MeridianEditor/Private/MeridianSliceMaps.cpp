@@ -1440,7 +1440,7 @@ namespace
 		StegoParams.AwarenessRadius = 1000.0f;
 		StegoParams.ComfortRadius = 500.0f;
 		StegoParams.ReactSeconds = 2.0f;
-		RosterAnimal(TEXT("Stegosaurus"), FVector(7500, -1500, 130), FVector(8100, -1500, 130), FVector(400, 120, 260), TEXT("Stegosaurus"), TEXT("Stegosaurus"),
+		RosterAnimal(TEXT("Stegosaurus"), FVector(6300, -1850, 130), FVector(6900, -1850, 130), FVector(400, 120, 260), TEXT("Stegosaurus"), TEXT("Stegosaurus"),
 			StegoParams, 80.0f, TEXT("ObserveStegosaurus"),
 			TEXT("Field Study: Stegosaurus. Low browsing posture, two rows of plates, a spiked tail held off the ground."),
 			TEXT("The stegosaurus turns side-on and raises its tail: it wants space."),

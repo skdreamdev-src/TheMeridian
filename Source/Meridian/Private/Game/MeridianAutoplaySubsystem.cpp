@@ -2615,7 +2615,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& ObjectiveDone(TEXT("Quest.W08.BasinRoster"), TEXT("ObserveBrachiosaurus")) && SawMessage(TEXT("head twelve metres up")); }));
 	Steps.Add(Act(TEXT("Read the cropped ferns: a low browser"), TEXT("CroppedFerns"), Interact,
 		[this, HasW08Sign]() { return HasW08Sign(TEXT("Stegosaurus"), EMeridianSignKind::Feeding); }));
-	Steps.Add(WatchFrom(TEXT("Field Study on the Stegosaurus from a respectful distance: filed, not disturbed"), FVector(7800, -300, 110), TEXT("Stegosaurus"),
+	Steps.Add(WatchFrom(TEXT("Field Study on the Stegosaurus from a respectful distance: filed, not disturbed"), FVector(6600, -700, 110), TEXT("Stegosaurus"),
 		[this, HasW08Sign, Undisturbed]() { return HasW08Sign(TEXT("Stegosaurus"), EMeridianSignKind::Sighting) && Undisturbed(TEXT("Stegosaurus"))
 			&& ObjectiveDone(TEXT("Quest.W08.BasinRoster"), TEXT("ObserveStegosaurus")); }));
 	{

@@ -21,6 +21,16 @@ namespace
 		return GameInstance ? GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr;
 	}
 
+	/**
+	 * Seconds to blend the view between the character and the vehicle: a short blend when they are close (stepping into
+	 * the submersible beside it), a cut when they are far apart (the cab on the snow pass, the observatory airlock), so the
+	 * camera never sweeps across the map and interaction never looks from the old view.
+	 */
+	float ViewBlendSeconds(const FVector& From, const FVector& To)
+	{
+		return FVector::Dist(From, To) < 1500.0f ? 0.4f : 0.0f;
+	}
+
 	/** The display name of the key the player has on Slot ("W", "Space"). */
 	FText KeyName(const AActor* Context, const TCHAR* Slot)
 	{
@@ -79,12 +89,13 @@ FMeridianResult AMeridianVehicle::Board(AMeridianCharacter* Character)
 	Driver = Character;
 	PilotMove = FVector2D::ZeroVector;
 	PilotVertical = 0.0f;
+	const FVector Boarding = Character->GetActorLocation(); // before the character is tucked inside
 	Character->EnterVehicle(this);
+	OnBoarded(); // a vehicle may move to its start (the cab on its line) before the view arrives
 	if (APlayerController* Controller = Cast<APlayerController>(Character->GetController()))
 	{
-		Controller->SetViewTargetWithBlend(this, 0.4f);
+		Controller->SetViewTargetWithBlend(this, ViewBlendSeconds(Boarding, GetActorLocation()));
 	}
-	OnBoarded();
 	const FText Message = !BoardMessage.IsEmpty() ? BoardMessage : DefaultBoardMessage();
 	if (UMeridianFeedbackSubsystem* Feedback = VehicleFeedback(this); Feedback && !Message.IsEmpty())
 	{
@@ -104,10 +115,11 @@ void AMeridianVehicle::Disembark(const FVector& Location, float Yaw)
 	{
 		return;
 	}
+	const FVector From = GetActorLocation();
 	Character->LeaveVehicle(Location, Yaw);
 	if (APlayerController* Controller = Cast<APlayerController>(Character->GetController()))
 	{
-		Controller->SetViewTargetWithBlend(Character, 0.4f);
+		Controller->SetViewTargetWithBlend(Character, ViewBlendSeconds(From, Location));
 	}
 	UE_LOG(LogMeridian, Log, TEXT("Vehicle: left %s"), *GetName());
 }
@@ -232,6 +244,8 @@ void AMeridianSubmersible::Tick(float DeltaSeconds)
 		Notify(NSLOCTEXT("Meridian", "SubScrape", "The hull scrapes rock. The lamps shudder, the seals hold. Ease off and steer clear."), NextScrapeMessage, 2.5f);
 		if (NextScrapeMessage != Before)
 		{
+			UE_LOG(LogMeridian, Log, TEXT("Vehicle: %s scraped %s at (%.0f, %.0f, %.0f)%s"), *GetName(), Hit.GetActor() ? *Hit.GetActor()->GetActorNameOrLabel() : TEXT("?"),
+				GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z, IsAssistOn() ? TEXT(" (assist)") : TEXT(""));
 			++Scrapes;
 			PlayCue(ScrapeSound);
 		}
