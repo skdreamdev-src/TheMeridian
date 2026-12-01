@@ -211,6 +211,8 @@ M6 evidence:
 | `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `3 imported`; `61 asset(s) in the slice, 10 written (10 new), 51 unchanged`; `Saved map .../L_W06_LastTrain.umap (result 0)`; 1 expected warning (`World.W07.Dreamwalker has no audio state`) |
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label M6_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 52 passed, 0 failed, 52 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `Build.bat Meridian Win64 Development` + `RunUAT BuildCookRun ... -nocompileeditor -cook -stage -pak -archive` | `BUILD SUCCESSFUL` (ExitCode=0) |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m6` | `Autoplay: 199/199 steps, all steps passed (exit 0)` on the packaged build |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 199/199 steps, all steps passed (exit 0)`, first run. Chapter 6 steps:<br>• gate; yard mix; yard; locomotive; power core (6.1, Train Command, engine coupled); board;<br>• plan → Survey: snow pass refused ("needs 2 heat … Train Command [Q]"); → Cold: departs (departure cue);<br>• survivors; Mara (warm offer → trust 6); survivors aboard (6.2); notice and crate (side);<br>• board; tunnel refused on Cold ("needs 2 light"); → Survey: junction; points repaired with House and Last Signal evidence; lever (6.3);<br>• board; field lab refused ("needs 2 workshop power"); → Workshop: coupled (the upgrade); route map → "follow the signal";<br>• yard; return; platform shuttered → train docked (chapter 6 complete, W07 unlocked) → platform opens;<br>• the Dreamwalker gate refuses safely |
 
 M5 evidence:
