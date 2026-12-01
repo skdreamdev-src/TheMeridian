@@ -21,7 +21,7 @@ One profile = two slots in the engine's save directory (`Saved/SaveGames/` in ed
 |---|---|---|
 | 0 | uint32 | Magic `0x4E44524D` ("MRDN") |
 | 4 | uint32 | Envelope version (1) |
-| 8 | int32 | Schema version (2) |
+| 8 | int32 | Schema version (3) |
 | 12 | uint32 | Payload size in bytes |
 | 16 | uint32 | CRC-32 of the payload |
 | 20 | bytes | Payload: `UGameplayStatics::SaveGameToMemory(UMeridianSaveGame)` (tagged UE property serialization) |
@@ -51,7 +51,8 @@ Corrupt or truncated files fail the size or CRC check before any deserialization
 | `Narrative` | `ChoiceFlags`, `RelationshipStates` | explicit choice variables (Story Bible) |
 | `Journal` | `EvidenceIds`, `DossierConfidence` | evidence board, Field Ecology/Field Study dossiers |
 | `Settings.Audio` | Master, Music, Ambience, Sfx, Ui, Dialogue, Vehicle, Creature volumes (0–1) | one slider per bus (Audio design) |
-| `Settings.Accessibility` | subtitles on/size/background opacity/speaker labels, text scale (0.5–2), camera shake, motion blur, reduced flashes, interact Hold/Toggle, House reduced intensity | UI/UX accessibility list; House reduced-intensity mode |
+| `Settings.Accessibility` | subtitles on/size/background opacity/speaker labels, text scale (0.5–2), camera shake, motion blur, reduced flashes, interact Hold/Toggle, House reduced intensity, colour vision (Standard / Red-green / Blue-yellow, v3), high-contrast HUD (v3) | UI/UX accessibility list; House reduced-intensity mode |
+| `Settings.Controls` (v3) | `KeyBindings`: slot ID → key for the remappable slots (`MeridianControls::Slots`). A slot that is not listed uses its default. No key may be used twice, and reserved keys (Escape, Start, B, 1–4, the D-pad, the left mouse button, axes) are rejected | UI/UX accessibility list: remapping (decision 0014) |
 
 New profile: located at `World.W00.Meridian` / `Arrival.Hub.Main`, with the hub and `World.W01.Echoes` unlocked.
 
@@ -112,6 +113,9 @@ Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<K
 5. Update this document.
 
 Renaming or removing a stable ID (any namespace above, or a world-state key) also counts as a schema change. Saves that still contain the old ID must be migrated, or validation rejects them.
+
+### v2 → v3 step (M10)
+Kept from v2: everything. Added with defaults: `Settings.Controls` (no remaps), `Accessibility.ColourVision` (Standard), `Accessibility.bHighContrastHud` (off). Tested by `Meridian.Save.V2ToV3AddsControls`. The autoplay also loads a real v2 save from disk at launch and continues it.
 
 ### v1 → v2 step
 Kept from v1: master/music/SFX/dialogue volumes, subtitles on/size, camera shake, reduced flashes and all progression fields. Reset to v2 defaults: Meridian storage, quest log, journal, ambience/UI/vehicle/creature volumes and the remaining accessibility options.

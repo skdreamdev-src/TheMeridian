@@ -3,6 +3,8 @@
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Dive/MeridianDiveActors.h"
 #include "Dream/MeridianDreamActors.h"
+#include "Game/MeridianControls.h"
+#include "Game/MeridianInputConfig.h"
 #include "Ability/MeridianAbilityDefinition.h"
 #include "Components/CapsuleComponent.h"
 #include "Train/MeridianTrainTypes.h"
@@ -2067,6 +2069,32 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	}
 	{
 		FStep Step;
+		Step.Name = TEXT("Remap Interact to F, try a reserved key, choose red-green colours and a high-contrast HUD; all saved to disk");
+		Step.Run = [FrontEnd](double, FString& Note) -> EStatus
+		{
+			FText Message;
+			const FMeridianResult Rebound = FrontEnd()->RebindKey(TEXT("Interact"), EKeys::F, Message);
+			FText Refusal;
+			const FMeridianResult Reserved = FrontEnd()->RebindKey(TEXT("Jump"), EKeys::Escape, Refusal);
+			FMeridianSettingsData Settings = FrontEnd()->GetSettings();
+			Settings.Accessibility.ColourVision = EMeridianColourVision::RedGreen;
+			Settings.Accessibility.bHighContrastHud = true;
+			FrontEnd()->ApplySettings(Settings, /*bSave*/ true);
+			UMeridianInputConfig* Input = UMeridianInputConfig::Get();
+			FMeridianSaveData FromDisk;
+			bool bBackup = false;
+			const FMeridianResult Read = UMeridianSaveSubsystem::ReadProfileFromSlots(FrontEnd()->GetProfileId(), FromDisk, bBackup);
+			Note = FString::Printf(TEXT("'%s' / '%s' read=%s"), *Message.ToString(), *Refusal.ToString(), *Read.ToString());
+			return Rebound.IsOk() && !Reserved.IsOk() && Input->KeysFor(Input->Interact).Contains(EKeys::F) && !Input->KeysFor(Input->Interact).Contains(EKeys::E)
+				&& Read.IsOk() && MeridianControls::KeyFor(FromDisk.Settings.Controls, TEXT("Interact")) == EKeys::F
+				&& MeridianControls::KeyFor(FromDisk.Settings.Controls, TEXT("Jump")) == EKeys::SpaceBar
+				&& FromDisk.Settings.Accessibility.ColourVision == EMeridianColourVision::RedGreen && FromDisk.Settings.Accessibility.bHighContrastHud
+				? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
 		Step.Name = TEXT("Save, then read the slot back: identical to the live profile");
 		Step.Run = [this, Profile](double, FString& Note) -> EStatus
 		{
@@ -2128,7 +2156,25 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				bTheme ? Theme.PlaybackSerial : -1, *ThemeSerial);
 			return QuestDone(TEXT("Quest.W01.ReturnToMeridian")) && QuestDone(TEXT("Quest.W00.Convergence")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ArchiveWing")))
 				&& FMath::IsNearlyEqual(FrontEnd()->GetSettings().Accessibility.TextScale, 1.25f) && bTheme && Theme.PlaybackSerial == *ThemeSerial
+				&& MeridianControls::KeyFor(FrontEnd()->GetSettings().Controls, TEXT("Interact")) == EKeys::F
+				&& UMeridianInputConfig::Get()->KeysFor(UMeridianInputConfig::Get()->Interact).Contains(EKeys::F)
+				&& FrontEnd()->GetSettings().Accessibility.ColourVision == EMeridianColourVision::RedGreen
 				? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Reset controls and colours to the defaults (saved; the next run starts clean)");
+		Step.Run = [FrontEnd](double, FString&) -> EStatus
+		{
+			FrontEnd()->ResetControls();
+			FMeridianSettingsData Settings = FrontEnd()->GetSettings();
+			Settings.Accessibility.ColourVision = EMeridianColourVision::Standard;
+			Settings.Accessibility.bHighContrastHud = false;
+			FrontEnd()->ApplySettings(Settings, /*bSave*/ true);
+			UMeridianInputConfig* Input = UMeridianInputConfig::Get();
+			return Input->KeysFor(Input->Interact).Contains(EKeys::E) && FrontEnd()->GetSettings().Controls.KeyBindings.Num() == 0 ? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}

@@ -5,7 +5,11 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Game/MeridianCharacter.h"
+#include "Game/MeridianControls.h"
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Game/MeridianInputConfig.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -184,8 +188,37 @@ FMeridianResult UMeridianFrontEndSubsystem::ApplySettings(const FMeridianSetting
 	return FMeridianResult::Ok();
 }
 
+FMeridianResult UMeridianFrontEndSubsystem::RebindKey(FName Slot, const FKey& Key, FText& OutMessage)
+{
+	FMeridianSettingsData Settings = GetSettings();
+	const FMeridianResult Result = MeridianControls::Rebind(Settings.Controls, Slot, Key, OutMessage);
+	if (!Result.IsOk())
+	{
+		return Result;
+	}
+	return ApplySettings(Settings, /*bSave*/ true);
+}
+
+FMeridianResult UMeridianFrontEndSubsystem::ResetControls()
+{
+	FMeridianSettingsData Settings = GetSettings();
+	MeridianControls::ResetToDefaults(Settings.Controls);
+	return ApplySettings(Settings, /*bSave*/ true);
+}
+
 void UMeridianFrontEndSubsystem::ApplyToRunningGame(const FMeridianSettingsData& Settings)
 {
+	// Controls: rebuild the shared mapping context and ask the local player's input to pick it up.
+	UMeridianInputConfig::Get()->ApplyBindings(Settings.Controls);
+	if (const UWorld* InputWorld = GetGameInstance()->GetWorld())
+	{
+		const APlayerController* Controller = InputWorld->GetFirstPlayerController();
+		if (UEnhancedInputLocalPlayerSubsystem* Input = Controller ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller->GetLocalPlayer()) : nullptr)
+		{
+			Input->RequestRebuildControlMappings();
+		}
+	}
+
 	// Audio reads the profile every frame; before a profile exists it uses these.
 	GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>()->SetFallbackSettings(Settings.Audio);
 	if (const UWorld* World = GetGameInstance()->GetWorld())

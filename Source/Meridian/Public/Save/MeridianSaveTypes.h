@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "InputCoreTypes.h"
 #include "Inventory/MeridianInventoryTypes.h"
 #include "Quest/MeridianQuestTypes.h"
 #include "World/MeridianWorldStateTypes.h"
@@ -13,7 +14,7 @@
  */
 namespace MeridianSave
 {
-	inline constexpr int32 CurrentSchemaVersion = 2;
+	inline constexpr int32 CurrentSchemaVersion = 3;
 }
 
 UENUM(BlueprintType)
@@ -30,6 +31,15 @@ enum class EMeridianInputHoldMode : uint8
 {
 	Hold,
 	Toggle
+};
+
+/** HUD colour sets for common colour-vision differences (v3). */
+UENUM(BlueprintType)
+enum class EMeridianColourVision : uint8
+{
+	Standard,
+	RedGreen UMETA(DisplayName = "Red-green"),
+	BlueYellow UMETA(DisplayName = "Blue-yellow")
 };
 
 USTRUCT(BlueprintType)
@@ -181,6 +191,20 @@ struct MERIDIAN_API FMeridianAccessibilitySettings
 	UPROPERTY(BlueprintReadWrite, Category = "Save") bool bReducedFlashes = false;
 	UPROPERTY(BlueprintReadWrite, Category = "Save") EMeridianInputHoldMode InteractHoldMode = EMeridianInputHoldMode::Hold;
 	UPROPERTY(BlueprintReadWrite, Category = "Save") bool bHouseReducedIntensity = false;
+	/** HUD signal colours for common colour-vision differences (v3). Text labels always accompany colours. */
+	UPROPERTY(BlueprintReadWrite, Category = "Save") EMeridianColourVision ColourVision = EMeridianColourVision::Standard;
+	/** Dark plates behind HUD text (v3). */
+	UPROPERTY(BlueprintReadWrite, Category = "Save") bool bHighContrastHud = false;
+};
+
+/** Remapped controls (v3): slot ID (MeridianControls::Slots) -> key. A slot that is not listed uses its default key. */
+USTRUCT(BlueprintType)
+struct MERIDIAN_API FMeridianControlSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, Category = "Save")
+	TMap<FName, FKey> KeyBindings;
 };
 
 USTRUCT(BlueprintType)
@@ -193,6 +217,9 @@ struct MERIDIAN_API FMeridianSettingsData
 
 	UPROPERTY(BlueprintReadWrite, Category = "Save")
 	FMeridianAccessibilitySettings Accessibility;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Save")
+	FMeridianControlSettings Controls;
 };
 
 /** Root of one profile save. */

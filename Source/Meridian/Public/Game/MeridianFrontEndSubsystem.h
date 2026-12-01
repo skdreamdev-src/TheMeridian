@@ -66,6 +66,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian|FrontEnd")
 	FMeridianResult ApplySettings(const FMeridianSettingsData& Settings, bool bSave);
 
+	/** Remaps one control (MeridianControls::Rebind), applies it at once and saves. OutMessage says what changed. */
+	FMeridianResult RebindKey(FName Slot, const FKey& Key, FText& OutMessage);
+
+	/** Restores every control to its default key and saves. */
+	FMeridianResult ResetControls();
+
 	/** A message for the main menu (e.g. "the save could not be read"); empty when none. */
 	UFUNCTION(BlueprintPure, Category = "Meridian|FrontEnd")
 	FText GetNotice() const { return Notice; }

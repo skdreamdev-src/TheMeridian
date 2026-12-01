@@ -6,6 +6,7 @@
 
 class UInputAction;
 class UInputMappingContext;
+struct FMeridianControlSettings;
 
 /**
  * Default Enhanced Input actions and key mapping, built in code so the game is playable without
@@ -30,6 +31,11 @@ public:
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> DialogueChoices;
 	UPROPERTY() TObjectPtr<UInputMappingContext> Context;
 
+	/** Rebuilds the mapping context with the player's keys (MeridianControls), keeping the fixed ones (pause, look, dialogue). */
+	void ApplyBindings(const FMeridianControlSettings& Controls);
+
+	/** The key currently mapped to Action on the keyboard (or the gamepad), for prompts and tests. */
+	TArray<FKey> KeysFor(const UInputAction* Action) const;
 private:
 	void Build();
 };

@@ -47,6 +47,7 @@ Play it yourself (needs a GPU): run `UnrealEditor.exe Meridian.uproject -game` (
 - **Interact or continue dialogue:** E / X. **Dialogue choices:** 1–4 / D-pad.
 - **World ability:** Q / Y (Memory Vision in Echoes; Signal Hijack on network nodes in Last Signal; Spatial Echo pulse in the House; Field Ecology observation in Wild Earth; Echo Pulse sonar in Deep Blue; Train Command power plans on the Last Train; Dream Rules at gravity anchors and time lenses in Dreamwalker; Field Study in Primeval). **Quick save:** F5.
 - **Pause menu:** Escape / Start. In menus: arrows / stick / mouse to move, Enter / A to choose, Escape / B to go back.
+- **Remapping and accessibility:** Settings > Controls remaps movement, jump, interact, the world ability and quick save (keyboard), and jump, interact and the world ability (gamepad). Settings also has colour-vision sets for the HUD, a high-contrast HUD, subtitle and text options, and comfort toggles.
 
 The same steps by hand:
 

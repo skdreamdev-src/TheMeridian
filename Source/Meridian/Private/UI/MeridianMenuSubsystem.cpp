@@ -3,6 +3,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Game/MeridianControls.h"
 #include "Game/MeridianFrontEndSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -77,17 +78,21 @@ namespace
 	}
 
 	/** Escape / B / Start go one step back. */
+	DECLARE_DELEGATE_RetVal_OneParam(bool, FMeridianKeyCapture, const FKey&);
+
 	class SMeridianMenuRoot : public SCompoundWidget
 	{
 	public:
 		SLATE_BEGIN_ARGS(SMeridianMenuRoot) {}
 			SLATE_DEFAULT_SLOT(FArguments, Content)
 			SLATE_EVENT(FSimpleDelegate, OnBack)
+			SLATE_EVENT(FMeridianKeyCapture, OnKeyCapture)
 		SLATE_END_ARGS()
 
 		void Construct(const FArguments& InArgs)
 		{
 			OnBack = InArgs._OnBack;
+			OnKeyCapture = InArgs._OnKeyCapture;
 			ChildSlot[InArgs._Content.Widget];
 		}
 
@@ -96,6 +101,10 @@ namespace
 		virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& KeyEvent) override
 		{
 			const FKey Key = KeyEvent.GetKey();
+			if (OnKeyCapture.IsBound() && OnKeyCapture.Execute(Key))
+			{
+				return FReply::Handled(); // a control is being remapped
+			}
 			if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Gamepad_Special_Right)
 			{
 				OnBack.ExecuteIfBound();
@@ -106,6 +115,7 @@ namespace
 
 	private:
 		FSimpleDelegate OnBack;
+		FMeridianKeyCapture OnKeyCapture;
 	};
 
 	TSharedRef<SWidget> MakeMainMenu(const FMenuWeak& Menu, const FFrontEndWeak& FrontEnd, TSharedPtr<SWidget>& OutFocus)
@@ -115,7 +125,7 @@ namespace
 		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
 		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "Title", "THE MERIDIAN"), 56.0f, MenuText, true), 0.0f);
 		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "Subtitle", "EIGHT WORLDS"), 26.0f, MenuAccent), 0.0f);
-		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "BuildTag", "Graybox vertical slice"), 14.0f, MenuDim), 4.0f);
+		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "BuildTag", "Graybox build: the whole campaign, placeholder art and sound"), 14.0f, MenuDim), 4.0f);
 		AddRow(Rows, SNew(SSpacer).Size(FVector2D(1.0f, 28.0f)), 0.0f);
 
 		TSharedRef<SButton> Continue = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Continue", "Continue"), [Menu]() { if (Menu.IsValid()) { Menu->ChooseContinue(); } }, bCanContinue);
@@ -184,7 +194,8 @@ namespace
 	TSharedRef<SWidget> MakeSettings(const FMenuWeak& Menu, const FFrontEndWeak& FrontEnd, TSharedPtr<SWidget>& OutFocus)
 	{
 		TSharedRef<FMeridianSettingsData> Working = MakeShared<FMeridianSettingsData>(FrontEnd->GetSettings());
-		auto Apply = [FrontEnd, Working]() { if (FrontEnd.IsValid()) { FrontEnd->ApplySettings(*Working, false); } };
+		// Controls change through RebindKey, so take the live bindings before applying the rest.
+		auto Apply = [FrontEnd, Working]() { if (FrontEnd.IsValid()) { Working->Controls = FrontEnd->GetSettings().Controls; FrontEnd->ApplySettings(*Working, false); } };
 
 		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 		auto Heading = [&](const FText& Text) { AddRow(List, Label(FrontEnd, Text, 24.0f, MenuAccent, true), 18.0f); };
@@ -244,6 +255,16 @@ namespace
 		}));
 		Slider(NSLOCTEXT("Meridian", "SubtitleBackground", "Subtitle background"), &Access.SubtitleBackgroundOpacity, 0.0f, 1.0f, true);
 		Slider(NSLOCTEXT("Meridian", "TextSize", "Text size"), &Access.TextScale, 0.75f, 2.0f, false);
+		Row(NSLOCTEXT("Meridian", "ColourVision", "Colour vision"), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Working]()
+		{
+			return StaticEnum<EMeridianColourVision>()->GetDisplayNameTextByValue(static_cast<int64>(Working->Accessibility.ColourVision));
+		}), [Working, Apply]()
+		{
+			const uint8 Next = (static_cast<uint8>(Working->Accessibility.ColourVision) + 1) % (static_cast<uint8>(EMeridianColourVision::BlueYellow) + 1);
+			Working->Accessibility.ColourVision = static_cast<EMeridianColourVision>(Next);
+			Apply();
+		}));
+		Toggle(NSLOCTEXT("Meridian", "HighContrast", "High-contrast HUD"), &Access.bHighContrastHud);
 
 		Heading(NSLOCTEXT("Meridian", "ComfortHeading", "Comfort"));
 		Toggle(NSLOCTEXT("Meridian", "CameraShake", "Camera shake"), &Access.bCameraShake);
@@ -260,6 +281,21 @@ namespace
 			Apply();
 		}));
 
+		Heading(NSLOCTEXT("Meridian", "ControlsHeading", "Controls"));
+		AddRow(List, Label(FrontEnd, TAttribute<FText>::CreateLambda([Menu]() { return Menu.IsValid() ? Menu->GetStatusText() : FText::GetEmpty(); }), 16.0f, MenuDim), 2.0f);
+		for (const FName Slot : MeridianControls::Slots())
+		{
+			Row(MeridianControls::SlotName(Slot), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Menu, FrontEnd, Slot]()
+			{
+				if (Menu.IsValid() && Menu->GetPendingRebind() == Slot)
+				{
+					return NSLOCTEXT("Meridian", "PressAKey", "Press a key (Escape cancels)");
+				}
+				return FrontEnd.IsValid() ? MeridianControls::KeyFor(FrontEnd->GetSettings().Controls, Slot).GetDisplayName() : FText::GetEmpty();
+			}), [Menu, Slot]() { if (Menu.IsValid()) { Menu->BeginRebind(Slot); } }));
+		}
+		AddRow(List, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "ResetControls", "Reset controls"), [FrontEnd]() { if (FrontEnd.IsValid()) { FrontEnd->ResetControls(); } }), 6.0f);
+
 		TSharedRef<SButton> Back = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Back", "Back"), [Menu]() { if (Menu.IsValid()) { Menu->GoBack(); } });
 		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
 		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "SettingsTitle", "Settings"), 40.0f, MenuText, true), 0.0f);
@@ -267,7 +303,11 @@ namespace
 		AddRow(Rows, SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 8.0f, 0.0f)
 			[
-				MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Defaults", "Reset to defaults"), [Working, Apply]() { *Working = FMeridianSettingsData(); Apply(); })
+				MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Defaults", "Reset to defaults"), [FrontEnd, Working]()
+				{
+					*Working = FMeridianSettingsData(); // everything, controls included
+					if (FrontEnd.IsValid()) { FrontEnd->ApplySettings(*Working, false); }
+				})
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.0f)[Back], 12.0f);
 		OutFocus = Back;
@@ -356,6 +396,31 @@ void UMeridianMenuSubsystem::CloseMenus()
 	{
 		UGameplayStatics::SetGamePaused(World, false);
 	}
+}
+
+void UMeridianMenuSubsystem::BeginRebind(FName Slot)
+{
+	PendingRebindSlot = Slot;
+	StatusText = FText::Format(NSLOCTEXT("Meridian", "RebindPrompt", "Press a key for {0}. Escape cancels."), MeridianControls::SlotName(Slot));
+}
+
+bool UMeridianMenuSubsystem::HandleRebindKey(const FKey& Key)
+{
+	if (PendingRebindSlot.IsNone())
+	{
+		return false;
+	}
+	const FName Slot = PendingRebindSlot;
+	PendingRebindSlot = NAME_None;
+	if (Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right)
+	{
+		StatusText = NSLOCTEXT("Meridian", "RebindCancelled", "Nothing changed.");
+		return true;
+	}
+	FText Message;
+	GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>()->RebindKey(Slot, Key, Message);
+	StatusText = Message;
+	return true;
 }
 
 void UMeridianMenuSubsystem::ShowEpilogue(const TArray<FText>& Lines)
@@ -508,7 +573,10 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 		break;
 	}
 
-	Widget = SNew(SMeridianMenuRoot).OnBack_Lambda([WeakMenu]() { if (WeakMenu.IsValid()) { WeakMenu->GoBack(); } })[Content.ToSharedRef()];
+	Widget = SNew(SMeridianMenuRoot)
+		.OnBack_Lambda([WeakMenu]() { if (WeakMenu.IsValid()) { WeakMenu->GoBack(); } })
+		.OnKeyCapture_Lambda([WeakMenu](const FKey& Key) { return WeakMenu.IsValid() && WeakMenu->HandleRebindKey(Key); })
+		[Content.ToSharedRef()];
 	Viewport->AddViewportWidgetContent(Widget.ToSharedRef(), 100);
 	WidgetViewport = Viewport;
 	if (Player)

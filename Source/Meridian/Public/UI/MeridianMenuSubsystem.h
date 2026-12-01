@@ -54,6 +54,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
 	void CloseMenus();
 
+	/** Settings > Controls: the next key pressed (Escape cancels) is bound to Slot. */
+	void BeginRebind(FName Slot);
+	/** Consumes Key if a rebinding is waiting for one; returns whether it did. */
+	bool HandleRebindKey(const FKey& Key);
+	FName GetPendingRebind() const { return PendingRebindSlot; }
+
 	/** Pauses and shows the finale epilogue (MeridianEpilogue::Compose). */
 	void ShowEpilogue(const TArray<FText>& Lines);
 	const TArray<FText>& GetEpilogueLines() const { return EpilogueLines; }
@@ -87,5 +93,6 @@ private:
 	TWeakObjectPtr<class UGameViewportClient> WidgetViewport;
 	FText StatusText;
 	TArray<FText> EpilogueLines;
+	FName PendingRebindSlot;
 	FDelegateHandle PreLoadMapHandle;
 };

@@ -22,4 +22,7 @@ public:
 
 private:
 	void DrawLine(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale);
+
+	/** Set each frame from the profile: dark plates behind HUD text. */
+	bool bHighContrast = false;
 };

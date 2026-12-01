@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval) and **M9 the finale, The Convergence (the worlds overlap in the Meridian, the decision gated by rule mastery, three ending families, an epilogue composed from the save)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale) and **M10 accessibility completion (control remapping, colour-vision HUD sets, high-contrast HUD; save schema v3)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **57/57 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 304/304 steps**: the whole campaign from the main menu through chapters 1–8 and the finale, then a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **60/60 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 306/306 steps**: the whole campaign from the main menu through chapters 1–8 and the finale, then remapping and colour settings and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Owner review: play the packaged build on a GPU machine (D1), answer the open questions in each `Docs/Design/*_Data.md`, and choose the asset and audio direction. Headless work left: front-end extras (input remapping, save-slot picker, colour-blind options) |
+| Next task | Owner review: play the packaged build on a GPU machine (D1), answer the open questions in each `Docs/Design/*_Data.md`, and choose the asset and audio direction. Headless work left: a save-slot picker (one slot today, decision 0005 F4) |
 
 ---
 
@@ -176,6 +176,13 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Decision rules | Condition type `WorldStateEnumIs` (negatable); key `Convergence_Choice`; action `ShowEpilogue`; menu screen `Epilogue` (pauses; Continue returns to the Meridian) | `Meridian.Finale.EnumWorldStateConditions`, `Meridian.World.StateRegistryRules` |
 | Content | Quest `Quest.W00.Convergence` (after 7.4 and 8.5); dialogue `Dialogue.W00.Convergence` (three families + "Not yet"). Hub: overlap pieces while the finale is active, the Convergence table (gated by rule mastery), the commit core, one final shape per family | `Meridian.Content.*`, autoplay |
 
+### M10 — Accessibility completion (decision 0014, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Remapping | `MeridianControls`: 11 slots (keyboard and gamepad). Reserved keys are refused; a taken key swaps; validation rejects duplicates. The mapping context is rebuilt from the profile (`UMeridianInputConfig::ApplyBindings`). Settings > Controls captures the next key (Escape cancels). Prompts show the player's key | `Meridian.Controls.RebindingIsSafe`, autoplay |
+| Colour vision and contrast | `MeridianHudPalette`: Standard, Red-green and Blue-yellow sets for every HUD state colour, with text labels kept. High-contrast HUD plates. Both in Settings | `Meridian.Controls.HudColoursStayDistinct` (it caught a blue-yellow set whose calm and danger were too close in lightness; fixed) |
+| Save schema v3 | `Settings.Controls`, `ColourVision`, `bHighContrastHud`; v2→v3 migration; bindings validated | `Meridian.Save.V2ToV3AddsControls`; the autoplay loads a real v2 save at launch |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -227,6 +234,14 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M10 evidence:
+
+| Command | Outcome |
+|---|---|
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M10_2` | `Result: Succeeded`, 0 compiler warnings; `Tests: 60 passed, 0 failed, 60 total`. M10_1 had 59/60: the palette test found the blue-yellow calm/danger lightness problem, fixed for M10_2 |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m10_1` | `Autoplay: 306/306 steps, all steps passed (exit 0)`, first run. It launched on a v2 save (migrated on read).<br>• Interact remapped to F, and the context shows F, not E.<br>• Escape refused for Jump ("reserved").<br>• Red-green colours and the high-contrast HUD were saved to disk, and all of it survived the main-menu round trip.<br>• Then everything was reset to defaults. |
 
 M9 evidence:
 
@@ -338,7 +353,7 @@ Issues found and fixed during the work:
 | How the menus and HUD look and read | Built and driven headless; never seen on a screen | GPU machine (D1) |
 | What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay mostly teleports next to targets. Chapters 7–8 add real walks with movement input over the dream bridges and across the ash field, including a negative-control fall, but most routes and jumps have not been proven walkable by a person | GPU machine (D1) |
 | A real engine-side portal travel *failure* | Only simulated in `Meridian.Integration.*` | Packaged-build test with a missing map |
-| Input bindings with real devices | The autoplay calls the same functions the bindings call, but the key and gamepad mappings themselves are unexercised | GPU machine |
+| Input bindings with real devices | The autoplay calls the same functions the bindings call. The mapping context is checked after remapping (the right keys are mapped), but no real key press or gamepad has driven it, and Settings > Controls' key capture has never been used by a person | GPU machine |
 
 ## 4. Tool installs (M0.2)
 
@@ -357,7 +372,7 @@ Per decision 0002, functional work proceeds headless. Visual, performance and li
 
 **The functional campaign is complete as a graybox:** prologue, chapters 1–8, the finale and the front end, all verified headless (57 tests, a 304-step full-campaign autoplay, packaged build).
 
-**Headless work still possible:** front-end extras (input remapping, save-slot picker, colour-blind options; decision 0005); deeper variants listed as open questions in each design doc (for example the guardian chase, real gravity flips, more species).
+**Headless work still possible:** a save-slot picker (decision 0005 F4); deeper variants listed as open questions in each design doc (for example the guardian chase, real gravity flips, more species).
 
 **Needs the owner:**
 - answers to the open questions at the end of each `Docs/Design/*_Data.md`;

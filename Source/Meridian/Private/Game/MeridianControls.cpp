@@ -77,8 +77,10 @@ namespace MeridianControls
 
 	bool IsReserved(const FKey& Key)
 	{
-		return Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_Special_Left || Key.IsAxis1D() || Key.IsAxis2D()
-			|| Key.IsAxis3D() || Key == EKeys::LeftMouseButton || !Key.IsValid();
+		static const TSet<FKey> Fixed = { EKeys::Escape, EKeys::Gamepad_Special_Right, EKeys::Gamepad_Special_Left, EKeys::Gamepad_FaceButton_Right,
+			EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_DPad_Down,
+			EKeys::Gamepad_DPad_Left, EKeys::LeftMouseButton };
+		return !Key.IsValid() || Fixed.Contains(Key) || Key.IsAxis1D() || Key.IsAxis2D() || Key.IsAxis3D();
 	}
 
 	FMeridianResult Rebind(FMeridianControlSettings& Settings, FName Slot, const FKey& Key, FText& OutMessage)
@@ -169,10 +171,10 @@ namespace MeridianHudPalette
 			case EMeridianHudSignal::Accent: return Srgb(204, 121, 167);
 			}
 			break;
-		case EMeridianColourVision::BlueYellow: // tritan-safe: bluish green / reddish purple / vermillion
+		case EMeridianColourVision::BlueYellow: // tritan-safe: the red-cyan axis survives; calm is also much lighter than danger
 			switch (Signal)
 			{
-			case EMeridianHudSignal::Calm: return Srgb(0, 158, 115);
+			case EMeridianHudSignal::Calm: return Srgb(86, 180, 233);
 			case EMeridianHudSignal::Caution: return Srgb(204, 121, 167);
 			case EMeridianHudSignal::Danger: return Srgb(213, 94, 0);
 			case EMeridianHudSignal::Accent: return Srgb(230, 230, 230);

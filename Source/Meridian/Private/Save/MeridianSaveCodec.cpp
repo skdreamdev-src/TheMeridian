@@ -2,6 +2,7 @@
 #include "Save/MeridianSaveGame.h"
 #include "Core/MeridianGameplayTags.h"
 #include "Core/MeridianIds.h"
+#include "Game/MeridianControls.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Crc.h"
 #include "Serialization/MemoryReader.h"
@@ -103,6 +104,10 @@ namespace MeridianSave
 		if (!State.IsOk())
 		{
 			Issues.Add(TEXT("world state: ") + State.Detail);
+		}
+		if (const FMeridianResult Controls = MeridianControls::Validate(Data.Settings.Controls); !Controls.IsOk())
+		{
+			Issues.Add(TEXT("controls: ") + Controls.Detail);
 		}
 
 		for (const TPair<FName, FMeridianQuestRecord>& Quest : Data.WorldProgress.QuestLog.Quests)
@@ -215,7 +220,17 @@ namespace MeridianSave
 			Data.SchemaVersion = 2;
 		}
 
-		// Future steps go here: if (Data.SchemaVersion == 2) { ...; Data.SchemaVersion = 3; }
+		if (Data.SchemaVersion == 2)
+		{
+			// v3 adds remapped controls, colour vision and the high-contrast HUD. v2 had none of them: defaults.
+			const FMeridianSaveData Defaults;
+			Data.Settings.Controls = Defaults.Settings.Controls;
+			Data.Settings.Accessibility.ColourVision = Defaults.Settings.Accessibility.ColourVision;
+			Data.Settings.Accessibility.bHighContrastHud = Defaults.Settings.Accessibility.bHighContrastHud;
+			Data.SchemaVersion = 3;
+		}
+
+		// Future steps go here: if (Data.SchemaVersion == 3) { ...; Data.SchemaVersion = 4; }
 		check(Data.SchemaVersion == CurrentSchemaVersion);
 		return FMeridianResult::Ok();
 	}

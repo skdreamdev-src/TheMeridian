@@ -3,6 +3,8 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "InputCoreTypes.h"
+#include "Game/MeridianControls.h"
+#include "Save/MeridianSaveTypes.h"
 
 namespace
 {
@@ -56,12 +58,32 @@ void UMeridianInputConfig::Build()
 	}
 
 	Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
+	ApplyBindings(FMeridianControlSettings());
+}
 
-	// Move: W/S on Y (swizzle), A/D on X; gamepad left stick.
-	MapDirection(Context, Move, EKeys::W, /*Swizzle*/ true, /*Negate*/ false);
-	MapDirection(Context, Move, EKeys::S, true, true);
-	MapDirection(Context, Move, EKeys::D, false, false);
-	MapDirection(Context, Move, EKeys::A, false, true);
+TArray<FKey> UMeridianInputConfig::KeysFor(const UInputAction* Action) const
+{
+	TArray<FKey> Keys;
+	for (const FEnhancedActionKeyMapping& Mapping : Context->GetMappings())
+	{
+		if (Mapping.Action == Action)
+		{
+			Keys.Add(Mapping.Key);
+		}
+	}
+	return Keys;
+}
+
+void UMeridianInputConfig::ApplyBindings(const FMeridianControlSettings& Controls)
+{
+	using namespace MeridianControls;
+	Context->UnmapAll();
+
+	// Move: forward/back on Y (swizzle), left/right on X; gamepad left stick.
+	MapDirection(Context, Move, KeyFor(Controls, TEXT("MoveForward")), /*Swizzle*/ true, /*Negate*/ false);
+	MapDirection(Context, Move, KeyFor(Controls, TEXT("MoveBack")), true, true);
+	MapDirection(Context, Move, KeyFor(Controls, TEXT("MoveRight")), false, false);
+	MapDirection(Context, Move, KeyFor(Controls, TEXT("MoveLeft")), false, true);
 	Context->MapKey(Move, EKeys::Gamepad_Left2D);
 
 	// Look: mouse (Y inverted to camera pitch convention) and right stick.
@@ -72,15 +94,15 @@ void UMeridianInputConfig::Build()
 	Mouse.Modifiers.Add(InvertY);
 	Context->MapKey(Look, EKeys::Gamepad_Right2D);
 
-	Context->MapKey(Jump, EKeys::SpaceBar);
-	Context->MapKey(Jump, EKeys::Gamepad_FaceButton_Bottom);
-	Context->MapKey(Interact, EKeys::E);
-	Context->MapKey(Interact, EKeys::Gamepad_FaceButton_Left);
-	Context->MapKey(UseAbility, EKeys::Q);
-	Context->MapKey(Pause, EKeys::Escape);
+	Context->MapKey(Jump, KeyFor(Controls, TEXT("Jump")));
+	Context->MapKey(Jump, KeyFor(Controls, TEXT("PadJump")));
+	Context->MapKey(Interact, KeyFor(Controls, TEXT("Interact")));
+	Context->MapKey(Interact, KeyFor(Controls, TEXT("PadInteract")));
+	Context->MapKey(UseAbility, KeyFor(Controls, TEXT("Ability")));
+	Context->MapKey(UseAbility, KeyFor(Controls, TEXT("PadAbility")));
+	Context->MapKey(Save, KeyFor(Controls, TEXT("QuickSave")));
+	Context->MapKey(Pause, EKeys::Escape); // reserved: menus must always open
 	Context->MapKey(Pause, EKeys::Gamepad_Special_Right);
-	Context->MapKey(UseAbility, EKeys::Gamepad_FaceButton_Top);
-	Context->MapKey(Save, EKeys::F5);
 
 	const FKey ChoiceKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
 	const FKey ChoicePads[] = { EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left };
