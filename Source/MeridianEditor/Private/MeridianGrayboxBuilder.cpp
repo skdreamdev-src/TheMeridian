@@ -450,6 +450,14 @@ namespace MeridianGraybox
 		return Action;
 	}
 
+	FMeridianGameplayAction BoardVehicle(const TCHAR* Tag)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::BoardVehicle;
+		Action.TargetTag = Tag;
+		return Action;
+	}
+
 	FMeridianDialogueCondition WorldStateAtLeast(const TCHAR* Key, int32 Value, bool bNegate)
 	{
 		FMeridianDialogueCondition Condition;

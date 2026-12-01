@@ -14,7 +14,7 @@
  */
 namespace MeridianSave
 {
-	inline constexpr int32 CurrentSchemaVersion = 3;
+	inline constexpr int32 CurrentSchemaVersion = 4;
 }
 
 UENUM(BlueprintType)
@@ -40,6 +40,15 @@ enum class EMeridianColourVision : uint8
 	Standard,
 	RedGreen UMETA(DisplayName = "Red-green"),
 	BlueYellow UMETA(DisplayName = "Blue-yellow")
+};
+
+/** How timed challenges are timed (v4). The reward is the same in every mode. */
+UENUM(BlueprintType)
+enum class EMeridianTimingAssist : uint8
+{
+	Standard,
+	Relaxed UMETA(DisplayName = "Relaxed (+50% time)"),
+	Untimed
 };
 
 USTRUCT(BlueprintType)
@@ -195,6 +204,12 @@ struct MERIDIAN_API FMeridianAccessibilitySettings
 	UPROPERTY(BlueprintReadWrite, Category = "Save") EMeridianColourVision ColourVision = EMeridianColourVision::Standard;
 	/** Dark plates behind HUD text (v3). */
 	UPROPERTY(BlueprintReadWrite, Category = "Save") bool bHighContrastHud = false;
+	/** Vehicle assist (v4): the submersible and the train drive themselves; the player watches. */
+	UPROPERTY(BlueprintReadWrite, Category = "Save") bool bVehicleAssist = false;
+	/** Timed challenges (v4): standard, relaxed (+50% time) or untimed. */
+	UPROPERTY(BlueprintReadWrite, Category = "Save") EMeridianTimingAssist TimingAssist = EMeridianTimingAssist::Standard;
+	/** Gravity turns cut to the new orientation instead of rolling the camera (v4). */
+	UPROPERTY(BlueprintReadWrite, Category = "Save") bool bInstantGravityTurns = false;
 };
 
 /** Remapped controls (v3): slot ID (MeridianControls::Slots) -> key. A slot that is not listed uses its default key. */

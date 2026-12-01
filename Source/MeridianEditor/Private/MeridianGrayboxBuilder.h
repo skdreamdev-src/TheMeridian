@@ -91,6 +91,16 @@ public:
 
 	AMeridianArrivalPoint* Arrival(const FVector& Location, float Yaw, FGameplayTag ArrivalId);
 
+	/** Any actor class at Location with Scale; labelled and tagged with Label (gravity plates, room bounds). */
+	template <typename T>
+	T* ActorOf(const FString& Label, const FVector& Location, const FVector& Scale = FVector::OneVector)
+	{
+		T* Actor = World->SpawnActor<T>(T::StaticClass(), FTransform(FRotator::ZeroRotator, Location, Scale));
+		Actor->SetActorLabel(Label);
+		Actor->Tags.Add(FName(*Label));
+		return Actor;
+	}
+
 	/** Saves the map package; returns false on failure. The world is destroyed afterwards. */
 	bool Save();
 
@@ -131,4 +141,6 @@ namespace MeridianGraybox
 	FMeridianGameplayAction ShowEpilogue();
 	/** A lure: the detector tagged Tag turns toward (or swims to) Point for Seconds. */
 	FMeridianGameplayAction DistractDetector(const TCHAR* Tag, const FVector& Point, float Seconds, const TCHAR* SoundPath = nullptr);
+	/** Puts the player in the driving seat of the vehicle tagged Tag. */
+	FMeridianGameplayAction BoardVehicle(const TCHAR* Tag);
 }

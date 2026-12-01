@@ -92,7 +92,6 @@ bool FMeridianSaveV3Test::RunTest(const FString& Parameters)
 	V2.Settings.Accessibility.bHighContrastHud = true;                         // v3 field -> default
 	ExpectResult(*this, TEXT("v2 -> v3"), MeridianSave::Migrate(V2), EMeridianReason::None);
 	TestEqual(TEXT("now current"), V2.SchemaVersion, MeridianSave::CurrentSchemaVersion);
-	TestEqual(TEXT("current is 3"), MeridianSave::CurrentSchemaVersion, 3);
 	TestEqual(TEXT("v2 text scale kept"), V2.Settings.Accessibility.TextScale, 1.5f);
 	TestEqual(TEXT("controls start at the defaults"), V2.Settings.Controls.KeyBindings.Num(), 0);
 	TestEqual(TEXT("standard colours"), V2.Settings.Accessibility.ColourVision, EMeridianColourVision::Standard);

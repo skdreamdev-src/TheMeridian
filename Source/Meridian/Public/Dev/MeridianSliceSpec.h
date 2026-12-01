@@ -87,6 +87,7 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* HullOfTheAncients = nullptr;       // 5.3
 	UMeridianQuestDefinition* SignalBelow = nullptr;             // 5.4
 	UMeridianQuestDefinition* LostProbe = nullptr;               // side
+	UMeridianQuestDefinition* RuinChamber = nullptr;             // side (reached only by swimming)
 
 	// Chapter 6 — The Last Train Home
 	UMeridianQuestDefinition* TheYard = nullptr;                 // 6.1
@@ -99,7 +100,8 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* InvertedGarden = nullptr;          // 7.2
 	UMeridianQuestDefinition* MirrorCity = nullptr;              // 7.3
 	UMeridianQuestDefinition* ConvergenceInterface = nullptr;    // 7.4
-	UMeridianQuestDefinition* SymbolicMemories = nullptr;        // side
+	UMeridianQuestDefinition* SymbolicMemories = nullptr;
+	UMeridianQuestDefinition* TurningRoom = nullptr;             // side: real gravity and the time trial (decision 0018)        // side
 	// Chapter 8 — Primeval: The Lost Kingdom
 	UMeridianQuestDefinition* BeforeTheMap = nullptr;            // 8.1
 	UMeridianQuestDefinition* HerdsAtTheRiver = nullptr;         // 8.2

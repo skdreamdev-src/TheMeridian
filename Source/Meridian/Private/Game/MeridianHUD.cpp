@@ -16,6 +16,7 @@
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveTypes.h"
 #include "Dive/MeridianDiveActors.h"
+#include "Vehicle/MeridianVehicle.h"
 #include "Train/MeridianTrainTypes.h"
 #include "Game/MeridianControls.h"
 #include "Dream/MeridianDreamActors.h"
@@ -162,6 +163,12 @@ void AMeridianHUD::DrawHUD()
 		const bool bTooDeep = DiveState.DepthMetres > DiveParams.SafeDepthMetres;
 		DrawLine(FString::Printf(TEXT("Depth: %.0f m (suit %.0f m)"), DiveState.DepthMetres, DiveParams.SafeDepthMetres), X, Y,
 			bTooDeep ? Signal(EMeridianHudSignal::Danger) : FLinearColor::White, Scale);
+	}
+
+	// Vehicle readout (lower left) while driving: speed, limits, depth, tether.
+	if (const AMeridianVehicle* Ride = Character ? Character->GetVehicle() : nullptr)
+	{
+		DrawLine(Ride->GetStatusText().ToString(), 40.0f, Height * 0.88f, FLinearColor(0.7f, 0.95f, 0.8f), Scale);
 	}
 
 	// Train power plan (top right) while in the Last Train's world with the train running.

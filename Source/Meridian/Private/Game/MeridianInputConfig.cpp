@@ -47,6 +47,7 @@ void UMeridianInputConfig::Build()
 	Move = MakeInputAction(this, TEXT("IA_Move"), EInputActionValueType::Axis2D);
 	Look = MakeInputAction(this, TEXT("IA_Look"), EInputActionValueType::Axis2D);
 	Jump = MakeInputAction(this, TEXT("IA_Jump"), EInputActionValueType::Boolean);
+	Descend = MakeInputAction(this, TEXT("IA_Descend"), EInputActionValueType::Boolean);
 	Interact = MakeInputAction(this, TEXT("IA_Interact"), EInputActionValueType::Boolean);
 	UseAbility = MakeInputAction(this, TEXT("IA_UseAbility"), EInputActionValueType::Boolean);
 	Save = MakeInputAction(this, TEXT("IA_QuickSave"), EInputActionValueType::Boolean);
@@ -96,6 +97,8 @@ void UMeridianInputConfig::ApplyBindings(const FMeridianControlSettings& Control
 
 	Context->MapKey(Jump, KeyFor(Controls, TEXT("Jump")));
 	Context->MapKey(Jump, KeyFor(Controls, TEXT("PadJump")));
+	Context->MapKey(Descend, KeyFor(Controls, TEXT("Descend")));
+	Context->MapKey(Descend, KeyFor(Controls, TEXT("PadDescend")));
 	Context->MapKey(Interact, KeyFor(Controls, TEXT("Interact")));
 	Context->MapKey(Interact, KeyFor(Controls, TEXT("PadInteract")));
 	Context->MapKey(UseAbility, KeyFor(Controls, TEXT("Ability")));

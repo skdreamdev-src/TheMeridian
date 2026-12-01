@@ -14,7 +14,7 @@ enum class EMeridianColourVision : uint8;
  */
 namespace MeridianControls
 {
-	/** Keyboard slots: MoveForward, MoveBack, MoveLeft, MoveRight, Jump, Interact, Ability, QuickSave. Gamepad slots: PadJump, PadInteract, PadAbility. */
+	/** Keyboard slots: MoveForward, MoveBack, MoveLeft, MoveRight, Jump, Descend, Interact, Ability, QuickSave. Gamepad slots: PadJump, PadDescend, PadInteract, PadAbility. */
 	MERIDIAN_API const TArray<FName>& Slots();
 	MERIDIAN_API bool IsGamepadSlot(FName Slot);
 	MERIDIAN_API FKey DefaultKey(FName Slot);

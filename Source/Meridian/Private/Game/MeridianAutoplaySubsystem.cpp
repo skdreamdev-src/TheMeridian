@@ -8,6 +8,7 @@
 #include "Ability/MeridianAbilityDefinition.h"
 #include "Components/CapsuleComponent.h"
 #include "Train/MeridianTrainTypes.h"
+#include "Vehicle/MeridianVehicle.h"
 #include "Ecology/MeridianEcologyTypes.h"
 #include "Ecology/MeridianWildlifeActors.h"
 #include "House/MeridianHouseActors.h"
@@ -45,7 +46,7 @@
 
 namespace
 {
-	constexpr double AutoplayRunTimeout = 420.0;
+	constexpr double AutoplayRunTimeout = 600.0;
 	constexpr double AutoplaySettleSeconds = 0.35; // let the camera follow a teleport before interacting
 }
 
@@ -1361,6 +1362,144 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		};
 		Steps.Add(Step);
 	}
+
+	// --- Swimming (decision 0018): kick off from the seabed, swim up into a chamber no diver in boots can reach, read it,
+	// rise to the surface to breathe, and haul out at the dock edge. Real movement input throughout.
+	auto SwimTo = [this](const FString& Name, TArray<FVector> Waypoints, TFunction<bool()> Check)
+	{
+		TSharedRef<int32> Next = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = Name;
+		Step.TimeoutSeconds = 45.0f;
+		Step.Run = [this, Waypoints, Check, Next](double, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStepStatus::Running;
+			}
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("at (%.0f, %.0f, %.0f) swimming=%d waypoint %d of %d"), Where.X, Where.Y, Where.Z, Player->IsSwimming() ? 1 : 0, *Next, Waypoints.Num());
+			if (*Next < Waypoints.Num())
+			{
+				if (!Player->IsSwimming())
+				{
+					return Check() ? EStepStatus::Passed : EStepStatus::Failed; // left the water early: only fine if the goal is met
+				}
+				const FVector Target = Waypoints[*Next];
+				if (FVector::Dist(Where, Target) < 60.0f)
+				{
+					++*Next;
+					return EStepStatus::Running;
+				}
+				Player->AddMovementInput((Target - Where).GetSafeNormal(), 1.0f);
+				return EStepStatus::Running;
+			}
+			return Check() ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<float> StartZ = MakeShared<float>(0.0f);
+		FStep Step;
+		Step.Name = TEXT("Kick off the settlement floor (Jump) and swim: the boots come off and the diver rises");
+		Step.Run = [this, Phase, StartZ](double Elapsed, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(4400.0f, 1300.0f, -1400.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				if (Elapsed < 0.5 || !Player->GetCharacterMovement()->IsMovingOnGround())
+				{
+					return EStatus::Running;
+				}
+				*StartZ = Player->GetActorLocation().Z;
+				Note = Player->TryStartSwimming() ? TEXT("swimming") : TEXT("did not start");
+				Player->SetVerticalInput(1.0f); // Jump held: rise
+				*Phase = 2;
+				return EStatus::Running;
+			}
+			const float Risen = Player->GetActorLocation().Z - *StartZ;
+			Note = FString::Printf(TEXT("swimming=%d mode=%d risen=%.0f"), Player->IsSwimming() ? 1 : 0, static_cast<int32>(Player->GetCharacterMovement()->MovementMode), Risen);
+			if (Player->IsSwimming() && Player->GetCharacterMovement()->MovementMode == MOVE_Flying && Risen > 150.0f && SawMessage(TEXT("You kick off and swim")))
+			{
+				Player->SetVerticalInput(0.0f);
+				return EStatus::Passed;
+			}
+			return EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(SwimTo(TEXT("Swim up and in through the chamber doorway (real movement): the side quest starts"), { FVector(4400, 1450, -760), FVector(4400, 2000, -760) },
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.RuinChamber"), TEXT("ReachUpperChamber")) && SawMessage(TEXT("A chamber no diver in boots could reach")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("Sink onto the chamber floor (Descend): the boots go down, walking again");
+		Step.TimeoutSeconds = 15.0f;
+		Step.Run = [this](double, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStatus::Running;
+			}
+			if (Player->IsSwimming())
+			{
+				Player->SetVerticalInput(-1.0f);
+			}
+			const FVector Where = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("swimming=%d ground=%d z=%.0f"), Player->IsSwimming() ? 1 : 0, Player->GetCharacterMovement()->IsMovingOnGround() ? 1 : 0, Where.Z);
+			return !Player->IsSwimming() && Player->GetCharacterMovement()->IsMovingOnGround() && Where.Z > -850.0f ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Read the carved mural (side quest complete)"), TEXT("ChamberMural"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W05.RuinChamber")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.ChamberMural"))); }));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Low on air, rise to the surface: the head comes out, the suit breathes and refills");
+		Step.TimeoutSeconds = 20.0f;
+		Step.Run = [this, Phase, Dive](double, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Dive()->SetOxygenForTesting(40.0f);
+				Note = Player->TryStartSwimming() ? TEXT("swimming") : TEXT("did not start");
+				Player->SetVerticalInput(1.0f);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			const FMeridianDiveState& State = Dive()->GetState();
+			Note = FString::Printf(TEXT("z=%.0f underwater=%d air=%.1f"), Player->GetActorLocation().Z, State.bUnderwater ? 1 : 0, State.OxygenSeconds);
+			if (Player->IsSwimming() && Player->GetActorLocation().Z > -70.0f && !State.bUnderwater && State.OxygenSeconds > 45.0f)
+			{
+				Player->SetVerticalInput(0.0f);
+				return EStatus::Passed;
+			}
+			return EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(SwimTo(TEXT("Swim to the dock along the surface and haul out at its edge (real movement)"), { FVector(1250, 450, -60), FVector(900, 450, -60) },
+		[this]() { AMeridianCharacter* Player = GetPlayer(); return Player && !Player->IsSwimming() && Player->GetActorLocation().Z > 50.0f
+			&& SawMessage(TEXT("You haul yourself out")); }));
 	Steps.Add(ObserveFrom(TEXT("Echo Pulse at the north arch: a hard-structure return with distance"), SettlementPost, ActorAt(TEXT("NorthArch")),
 		[this, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W05.SilentCity"), TEXT("PingNorthArch")) && PlayedCue(TEXT("SW_EchoPulse")) && SawMessage(TEXT("Sonar: hard structure")); }));
 	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
@@ -1522,9 +1661,121 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		};
 		Steps.Add(Step);
 	}
-	Steps.Add(Act(TEXT("Board the submersible: down the canyon to the observatory (dry, the dock mix returns)"), TEXT("Submersible"), Interact,
-		[this, Dive, Audio]() { return ObjectiveDone(TEXT("Quest.W05.HullOfTheAncients"), TEXT("RideTheSubmersible")) && GetPlayer()->GetActorLocation().X > 7100.0f
-			&& !Dive()->GetState().bUnderwater && Audio()->GetCurrentStateId() == FName(TEXT("Audio.W05.Dock")); }));
+	// --- The piloted submersible (decision 0018): board, scrape a wall, reach the end of the tether, then let vehicle assist
+	// fly the canyon route to the observatory airlock.
+	auto Sub = [this]() { return Cast<AMeridianSubmersible>(FindTagged(TEXT("Submersible"))); };
+	auto SetVehicleAssist = [FrontEnd](bool bOn)
+	{
+		FMeridianSettingsData Settings = FrontEnd()->GetSettings();
+		Settings.Accessibility.bVehicleAssist = bOn;
+		FrontEnd()->ApplySettings(Settings, true);
+	};
+	Steps.Add(Act(TEXT("Board the submersible: the pilot's seat, the view moves to the hull, the cabin is dry"), TEXT("Submersible"), Interact,
+		[this, Sub, Dive]()
+		{
+			const AMeridianSubmersible* Hull = Sub();
+			AMeridianCharacter* Player = GetPlayer();
+			const APlayerController* Controller = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
+			return Hull && Hull->IsOccupied() && Player->IsInVehicle() && Player->IsHidden() && !Dive()->GetState().bUnderwater
+				&& SawMessage(TEXT("You take the pilot's seat")) && Controller && Controller->GetViewTarget() == Hull;
+		}));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> Before = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Pilot (real controls): throttle into the canyon's north wall; the hull scrapes, slows and holds");
+		Step.Run = [this, Phase, Before, Sub, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianSubmersible* Hull = Sub();
+			if (!Hull)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Hull->TeleportHull(FVector(6300.0f, 550.0f, -2200.0f), 90.0f);
+				*Before = Hull->GetScrapeCount();
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			Hull->SetPilotMove(FVector2D(0.0f, 1.0f));
+			const FVector Where = Hull->GetActorLocation();
+			Note = FString::Printf(TEXT("hull at (%.0f, %.0f, %.0f) speed %.0f scrapes %d"), Where.X, Where.Y, Where.Z, Hull->GetHandlingState().Speed, Hull->GetScrapeCount());
+			if (Hull->GetScrapeCount() > *Before && SawMessage(TEXT("The hull scrapes rock")) && PlayedCue(TEXT("SW_HullScrape")) && Hull->IsOccupied() && Where.Y < 700.0f)
+			{
+				Hull->SetPilotMove(FVector2D::ZeroVector);
+				return EStatus::Passed;
+			}
+			return EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> Before = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Pilot west under the settlement: the winch stops paying out cable at the end of the tether");
+		Step.TimeoutSeconds = 25.0f;
+		Step.Run = [this, Phase, Before, Sub](double, FString& Note) -> EStatus
+		{
+			AMeridianSubmersible* Hull = Sub();
+			if (!Hull)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Hull->TeleportHull(FVector(5400.0f, -650.0f, -2500.0f), 180.0f);
+				*Before = Hull->GetTetherStops();
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			Hull->SetPilotMove(FVector2D(0.0f, 1.0f));
+			const float Paid = FVector::Dist(Hull->GetActorLocation(), Hull->TetherAnchor);
+			Note = FString::Printf(TEXT("tether paid out %.0f of %.0f, stops %d"), Paid, Hull->Handling.TetherLengthCm, Hull->GetTetherStops());
+			if (Hull->GetTetherStops() > *Before && SawMessage(TEXT("The tether is at full length")) && Paid <= Hull->Handling.TetherLengthCm + 1.0f)
+			{
+				Hull->SetPilotMove(FVector2D::ZeroVector);
+				return EStatus::Passed;
+			}
+			return EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Vehicle assist on: the submersible flies the canyon route by itself and docks at the observatory airlock (dry, the dock mix)");
+		Step.TimeoutSeconds = 75.0f;
+		Step.Run = [this, Phase, Sub, SetVehicleAssist, Dive, Audio, FrontEnd](double, FString& Note) -> EStatus
+		{
+			AMeridianSubmersible* Hull = Sub();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Hull || !Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Hull->TeleportHull(FVector(5400.0f, -650.0f, -1390.0f), 0.0f);
+				SetVehicleAssist(true);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			const FVector Where = Hull->GetActorLocation();
+			Note = FString::Printf(TEXT("hull at (%.0f, %.0f, %.0f) scrapes %d dockings %d player x %.0f"), Where.X, Where.Y, Where.Z, Hull->GetScrapeCount(),
+				Hull->GetDockings(), Player->GetActorLocation().X);
+			if (Hull->GetDockings() > 0 && !Player->IsInVehicle() && Player->GetActorLocation().X > 7100.0f
+				&& ObjectiveDone(TEXT("Quest.W05.HullOfTheAncients"), TEXT("RideTheSubmersible")) && !Dive()->GetState().bUnderwater
+				&& Audio()->GetCurrentStateId() == FName(TEXT("Audio.W05.Dock")) && SawMessage(TEXT("locks onto the observatory airlock")))
+			{
+				SetVehicleAssist(false);
+				return FrontEnd()->GetSettings().Accessibility.bVehicleAssist ? EStatus::Failed : EStatus::Passed;
+			}
+			return EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Recover the pressure-rated power cell (5.3 complete)"), TEXT("PowerCell"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W05.HullOfTheAncients"))
 			&& MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.PowerCell.W05")) == 1; }));
@@ -1586,8 +1837,68 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Depart with too little heat: refused, and told why and how to fix it"), TEXT("DepartForStation"), Interact,
 		[this, PlayedCue]() { return SawMessage(TEXT("The snow pass needs 2 heat")) && !ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard")) && PlayedCue(TEXT("SW_TrainCommand")); }));
 	Steps.Add(SetPowerTo(EMeridianPowerPreset::Cold));
-	Steps.Add(Act(TEXT("Depart on the Cold plan: through the snow pass to the ruined station"), TEXT("DepartForStation"), Interact,
-		[this, PlayerNear, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard")) && PlayerNear(FVector(8500, 0, 0), 200.0f) && PlayedCue(TEXT("SW_TrainDepart")); }));
+	// The Snow Pass, driven (decision 0018 T1): the lever puts you in the cab; full power into the icy curve slips the
+	// wheels (the emergency brake stops the train, nothing worse); then drive on with real controls and stop at the platform.
+	auto Cab = [this]() { return Cast<AMeridianTrainCab>(FindTagged(TEXT("SnowPassCab"))); };
+	Steps.Add(Act(TEXT("Depart on the Cold plan: the lever puts you in the locomotive cab for the snow pass"), TEXT("DepartForStation"), Interact,
+		[this, Cab, PlayedCue]()
+		{
+			const AMeridianTrainCab* Loco = Cab();
+			return Loco && Loco->IsOccupied() && GetPlayer()->IsInVehicle() && SawMessage(TEXT("You take the cab")) && PlayedCue(TEXT("SW_TrainDepart"))
+				&& !ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard"));
+		}));
+	{
+		FStep Step;
+		Step.Name = TEXT("Drive (real controls): full power into the curve over the ice; the wheels slip and the emergency brake stops the train, nothing worse");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, Cab, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianTrainCab* Loco = Cab();
+			if (!Loco)
+			{
+				return EStatus::Running;
+			}
+			const FMeridianTrainDriveState& Drive = Loco->GetDriveState();
+			Note = FString::Printf(TEXT("at %.0f m, %.1f km/h, slips %d, emergency %d"), Drive.PositionMetres, Drive.SpeedKmh, Drive.WheelSlips, Drive.bEmergencyBrake ? 1 : 0);
+			if (Drive.WheelSlips == 0 || Drive.bEmergencyBrake || Drive.SpeedKmh > 1.0f)
+			{
+				Loco->SetPilotMove(FVector2D(0.0f, 1.0f)); // full power (ignored while the emergency brake holds)
+				return EStatus::Running;
+			}
+			Loco->SetPilotMove(FVector2D::ZeroVector);
+			return SawMessage(TEXT("Curve over the ice ahead")) && SawMessage(TEXT("The wheels slip on the ice")) && PlayedCue(TEXT("SW_TrainBrake"))
+				&& Loco->IsOccupied() ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Drive on carefully (power and brake): under the limit on the ice, stop with the cab at the platform, step down at the station");
+		Step.TimeoutSeconds = 90.0f;
+		Step.Run = [this, Cab, PlayerNear](double, FString& Note) -> EStatus
+		{
+			AMeridianTrainCab* Loco = Cab();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Loco || !Player)
+			{
+				return EStatus::Running;
+			}
+			const FMeridianTrainDriveState& Drive = Loco->GetDriveState();
+			Note = FString::Printf(TEXT("at %.0f m, %.1f km/h, slips %d, arrived %d"), Drive.PositionMetres, Drive.SpeedKmh, Drive.WheelSlips, Drive.bArrived ? 1 : 0);
+			if (Loco->IsOccupied())
+			{
+				// What a careful driver does with the stick: the assist model's throttle/brake, through the real controls.
+				float Throttle = 0.0f;
+				float Brake = 0.0f;
+				MeridianTrainDrive::Assist(Drive, Loco->Drive, Throttle, Brake);
+				Loco->SetPilotMove(FVector2D(0.0f, Throttle > 0.0f ? Throttle : -Brake));
+				return EStatus::Running;
+			}
+			return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard")) && Drive.WheelSlips == 1 && !Player->IsInVehicle()
+				&& PlayerNear(FVector(8500, 0, 0), 200.0f) && SawMessage(TEXT("The train draws up at the ruined station")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Enter(TEXT("Find the survivors"), TEXT("FindSurvivors"), [this]() { return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("FindSurvivors")); }));
 	Steps.Add(Act(TEXT("Talk to Mara"), TEXT("Mara"), Interact, [this, Dialogue]() { return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("TalkToMara")) && Dialogue()->IsRunning(); }));
 	Steps.Add(TalkThrough(TEXT("Offer the heated carriage: the crew's trust rises (shown in her answer)"), TEXT("OfferWarmth"),

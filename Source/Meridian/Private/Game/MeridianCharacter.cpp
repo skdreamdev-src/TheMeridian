@@ -7,6 +7,11 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Core/MeridianProfileAccess.h"
+#include "Dive/MeridianDiveActors.h"
+#include "Dream/MeridianGravityRoom.h"
+#include "Engine/World.h"
+#include "Game/MeridianControls.h"
+#include "Vehicle/MeridianVehicle.h"
 #include "EnhancedInputComponent.h"
 #include "Game/MeridianDialogueSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
@@ -51,6 +56,9 @@ AMeridianCharacter::AMeridianCharacter()
 	GetCharacterMovement()->JumpZVelocity = 520.0f;
 	GetCharacterMovement()->AirControl = 0.35f;
 	GetCharacterMovement()->MaxWalkSpeed = 450.0f;
+	// Swimming uses the flying mode (free 3D movement, no gravity) with the drag of water.
+	GetCharacterMovement()->MaxFlySpeed = SwimSpeed;
+	GetCharacterMovement()->BrakingDecelerationFlying = 600.0f;
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
@@ -78,8 +86,18 @@ void AMeridianCharacter::BeginPlay()
 void AMeridianCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (IsInVehicle())
+	{
+		return; // hidden inside the vehicle; it moves us
+	}
+	if (bSwimming)
+	{
+		TickSwimming();
+	}
+	TickGravityTurn(DeltaSeconds);
 	SafeLocationTimer += DeltaSeconds;
-	if (SafeLocationTimer >= 0.5f && GetCharacterMovement()->IsMovingOnGround())
+	// Only ordinary ground is a safe place to come back to (never a ceiling walked under turned gravity).
+	if (SafeLocationTimer >= 0.5f && GetCharacterMovement()->IsMovingOnGround() && !HasTurnedGravity())
 	{
 		SafeLocationTimer = 0.0f;
 		LastSafeLocation = GetActorLocation();
@@ -88,6 +106,7 @@ void AMeridianCharacter::Tick(float DeltaSeconds)
 
 void AMeridianCharacter::FellOutOfWorld(const UDamageType& DamageType)
 {
+	ResetGravity();
 	// Safe fall recovery (Echoes 1.1): return to the last solid ground instead of dying.
 	SetActorLocation(LastSafeLocation + FVector(0.0f, 0.0f, 50.0f), false, nullptr, ETeleportType::ResetPhysics);
 	GetCharacterMovement()->StopMovementImmediately();
@@ -116,9 +135,12 @@ void AMeridianCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	}
 	const UMeridianInputConfig* Config = UMeridianInputConfig::Get();
 	Input->BindAction(Config->Move, ETriggerEvent::Triggered, this, &AMeridianCharacter::HandleMove);
+	Input->BindAction(Config->Move, ETriggerEvent::Completed, this, &AMeridianCharacter::HandleMoveReleased);
 	Input->BindAction(Config->Look, ETriggerEvent::Triggered, this, &AMeridianCharacter::HandleLook);
-	Input->BindAction(Config->Jump, ETriggerEvent::Started, this, &ACharacter::Jump);
-	Input->BindAction(Config->Jump, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+	Input->BindAction(Config->Jump, ETriggerEvent::Started, this, &AMeridianCharacter::HandleJumpPressed);
+	Input->BindAction(Config->Jump, ETriggerEvent::Completed, this, &AMeridianCharacter::HandleJumpReleased);
+	Input->BindAction(Config->Descend, ETriggerEvent::Started, this, &AMeridianCharacter::HandleDescendPressed);
+	Input->BindAction(Config->Descend, ETriggerEvent::Completed, this, &AMeridianCharacter::HandleDescendReleased);
 	Input->BindAction(Config->Interact, ETriggerEvent::Started, this, &AMeridianCharacter::HandleInteract);
 	Input->BindAction(Config->UseAbility, ETriggerEvent::Started, this, &AMeridianCharacter::HandleAbility);
 	Input->BindAction(Config->Save, ETriggerEvent::Started, this, &AMeridianCharacter::HandleQuickSave);
@@ -132,13 +154,258 @@ void AMeridianCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 void AMeridianCharacter::HandleMove(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
+	if (AMeridianVehicle* Ride = Vehicle.Get())
+	{
+		Ride->SetPilotMove(Axis); // forward/back = throttle/brake, left/right = turn
+		return;
+	}
 	if (!Controller)
 	{
 		return;
 	}
-	const FRotator Yaw(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
+	// Forward is the camera's yaw measured on the current floor, so walking stays intuitive on a ceiling.
+	const FVector Gravity = GetCharacterMovement()->GetGravityDirection();
+	const FRotator OnFloor = MeridianGravity::ToGravityRelative(Controller->GetControlRotation(), Gravity);
+	const FRotator Yaw = MeridianGravity::ToWorld(FRotator(0.0f, OnFloor.Yaw, 0.0f), Gravity);
 	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Axis.Y);
 	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Axis.X);
+}
+
+void AMeridianCharacter::HandleMoveReleased(const FInputActionValue& Value)
+{
+	if (AMeridianVehicle* Ride = Vehicle.Get())
+	{
+		Ride->SetPilotMove(FVector2D::ZeroVector);
+	}
+}
+
+void AMeridianCharacter::HandleJumpPressed()
+{
+	if (IsInVehicle() || bSwimming || TryStartSwimming())
+	{
+		SetVerticalInput(1.0f); // rise
+		return;
+	}
+	Jump();
+}
+
+void AMeridianCharacter::HandleJumpReleased()
+{
+	if (VerticalInput > 0.0f)
+	{
+		SetVerticalInput(0.0f);
+	}
+	StopJumping();
+}
+
+void AMeridianCharacter::HandleDescendPressed()
+{
+	SetVerticalInput(-1.0f); // sink (swimming or driving); nothing on land
+}
+
+void AMeridianCharacter::HandleDescendReleased()
+{
+	if (VerticalInput < 0.0f)
+	{
+		SetVerticalInput(0.0f);
+	}
+}
+
+void AMeridianCharacter::SetVerticalInput(float Value)
+{
+	VerticalInput = FMath::Clamp(Value, -1.0f, 1.0f);
+	if (AMeridianVehicle* Ride = Vehicle.Get())
+	{
+		Ride->SetPilotVertical(VerticalInput);
+	}
+}
+
+void AMeridianCharacter::EnterVehicle(AMeridianVehicle* InVehicle)
+{
+	bSwimming = false;
+	VerticalInput = 0.0f;
+	Vehicle = InVehicle;
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	SetActorEnableCollision(false);
+	SetActorHiddenInGame(true);
+	AttachToActor(InVehicle, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, EAttachmentRule::KeepWorld, false));
+}
+
+void AMeridianCharacter::LeaveVehicle(const FVector& Location, float Yaw)
+{
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Vehicle.Reset();
+	VerticalInput = 0.0f;
+	SetActorHiddenInGame(false);
+	SetActorEnableCollision(true);
+	ResetGravity();
+	SetActorLocationAndRotation(Location, FRotator(0.0f, Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	if (Controller)
+	{
+		Controller->SetControlRotation(FRotator(0.0f, Yaw, 0.0f));
+	}
+	LastSafeLocation = Location;
+}
+
+void AMeridianCharacter::TurnGravity(const FVector& NewDown)
+{
+	const FVector Target = NewDown.GetSafeNormal();
+	if (Target.IsNearlyZero() || Target.Equals(GravityTarget, 0.01f))
+	{
+		return;
+	}
+	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
+	const bool bInstant = Profile && Profile->Settings.Accessibility.bInstantGravityTurns;
+	GravityFrom = GetCharacterMovement()->GetGravityDirection();
+	GravityTarget = Target;
+	GravityRollAxis = Controller ? Controller->GetControlRotation().Vector() : GetActorForwardVector();
+	GravityTurnAlpha = bInstant ? 1.0f : 0.0f;
+	if (bInstant)
+	{
+		GetCharacterMovement()->SetGravityDirection(GravityTarget);
+	}
+	if (GetCharacterMovement()->IsMovingOnGround())
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling); // step off the floor: you fall toward the new "down"
+	}
+}
+
+void AMeridianCharacter::ResetGravity()
+{
+	GravityFrom = FVector::DownVector;
+	GravityTarget = FVector::DownVector;
+	GravityTurnAlpha = 1.0f;
+	if (!GetCharacterMovement()->GetGravityDirection().Equals(FVector::DownVector, 0.001f))
+	{
+		GetCharacterMovement()->SetGravityDirection(FVector::DownVector);
+	}
+}
+
+void AMeridianCharacter::TickGravityTurn(float DeltaSeconds)
+{
+	if (GravityTurnAlpha >= 1.0f)
+	{
+		return;
+	}
+	GravityTurnAlpha = FMath::Min(1.0f, GravityTurnAlpha + DeltaSeconds / MeridianGravity::TurnSeconds);
+	GetCharacterMovement()->SetGravityDirection(MeridianGravity::Blend(GravityFrom, GravityTarget, GravityTurnAlpha, GravityRollAxis));
+}
+
+bool AMeridianCharacter::TryStartSwimming()
+{
+	if (bSwimming || IsInVehicle())
+	{
+		return bSwimming;
+	}
+	const UMeridianDiveSubsystem* Dive = GetWorld()->GetSubsystem<UMeridianDiveSubsystem>();
+	const AMeridianWaterVolume* Water = Dive ? Dive->WaterAt(GetActorLocation()) : nullptr;
+	if (!Water || GetActorLocation().Z > Water->SurfaceZ)
+	{
+		return false; // not in open water: an ordinary jump
+	}
+	bSwimming = true;
+	GetCharacterMovement()->MaxFlySpeed = SwimSpeed;
+	GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+	if (!bToldHowToSwim)
+	{
+		bToldHowToSwim = true;
+		const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
+		const FMeridianControlSettings Controls = Profile ? Profile->Settings.Controls : FMeridianControlSettings();
+		if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
+		{
+			Feedback->PushMessage(FText::Format(NSLOCTEXT("Meridian", "SwimHowTo", "You kick off and swim. {0}: rise. {1}: sink. Sink onto the seabed to walk in the boots again."),
+				MeridianControls::KeyFor(Controls, TEXT("Jump")).GetDisplayName(), MeridianControls::KeyFor(Controls, TEXT("Descend")).GetDisplayName()),
+				EMeridianFeedbackKind::Info, 6.0f);
+		}
+	}
+	return true;
+}
+
+void AMeridianCharacter::StopSwimming()
+{
+	if (!bSwimming)
+	{
+		return;
+	}
+	bSwimming = false;
+	VerticalInput = 0.0f;
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling); // lands on the seabed (or a ledge) and walks
+}
+
+void AMeridianCharacter::TickSwimming()
+{
+	const UMeridianDiveSubsystem* Dive = GetWorld()->GetSubsystem<UMeridianDiveSubsystem>();
+	const AMeridianWaterVolume* Water = Dive ? Dive->WaterAt(GetActorLocation()) : nullptr;
+	if (!Water)
+	{
+		StopSwimming(); // swam out through the edge of the water
+		return;
+	}
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement->MovementMode != MOVE_Flying)
+	{
+		Movement->SetMovementMode(MOVE_Flying);
+	}
+	if (!FMath::IsNearlyZero(VerticalInput))
+	{
+		AddMovementInput(FVector::UpVector, VerticalInput);
+	}
+
+	// The surface: the swimmer floats with head and shoulders out (and breathes).
+	const float SurfaceLimit = Water->SurfaceZ - SwimSurfaceOffset;
+	FVector Location = GetActorLocation();
+	if (Location.Z > SurfaceLimit)
+	{
+		Location.Z = SurfaceLimit;
+		SetActorLocation(Location);
+		Movement->Velocity.Z = FMath::Min(Movement->Velocity.Z, 0.0f);
+	}
+	if (Location.Z >= SurfaceLimit - 5.0f && !GetLastMovementInputVector().IsNearlyZero(0.1f) && TryClimbOut(Water->SurfaceZ))
+	{
+		return;
+	}
+
+	// Sinking onto the seabed puts the boots down.
+	if (VerticalInput < 0.0f)
+	{
+		FHitResult Floor;
+		const FCollisionQueryParams Params(SCENE_QUERY_STAT(MeridianSwimFloor), false, this);
+		const float Reach = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 15.0f;
+		if (GetWorld()->LineTraceSingleByChannel(Floor, Location, Location - FVector(0.0f, 0.0f, Reach), ECC_Visibility, Params) && Floor.ImpactNormal.Z > 0.7f)
+		{
+			StopSwimming();
+		}
+	}
+}
+
+bool AMeridianCharacter::TryClimbOut(float SurfaceZ)
+{
+	// A ledge just ahead whose top is near the waterline (a dock edge, a jetty): haul out onto it.
+	const FVector Location = GetActorLocation();
+	const FVector Probe = Location + GetLastMovementInputVector().GetSafeNormal2D() * 90.0f; // where the swimmer is pushing
+	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(MeridianSwimLedge), false, this);
+	FHitResult Ledge;
+	if (!GetWorld()->LineTraceSingleByChannel(Ledge, Probe + FVector(0.0f, 0.0f, 250.0f), Probe - FVector(0.0f, 0.0f, 150.0f), ECC_Visibility, Params)
+		|| Ledge.ImpactNormal.Z < 0.7f || Ledge.ImpactPoint.Z < SurfaceZ - 100.0f || Ledge.ImpactPoint.Z > SurfaceZ + 150.0f)
+	{
+		return false;
+	}
+	const FVector Stand = Ledge.ImpactPoint + FVector(0.0f, 0.0f, HalfHeight + 5.0f);
+	if (GetWorld()->OverlapBlockingTestByChannel(Stand, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Radius, HalfHeight), Params))
+	{
+		return false;
+	}
+	SetActorLocation(Stand, false, nullptr, ETeleportType::TeleportPhysics);
+	StopSwimming();
+	if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
+	{
+		Feedback->PushMessage(NSLOCTEXT("Meridian", "ClimbOut", "You haul yourself out of the water."), EMeridianFeedbackKind::Info, 3.0f);
+	}
+	return true;
 }
 
 void AMeridianCharacter::HandleLook(const FInputActionValue& Value)
@@ -203,6 +470,10 @@ FMeridianResult AMeridianCharacter::InteractOrAdvance()
 		}
 		return Advanced;
 	}
+	if (IsInVehicle())
+	{
+		return FMeridianResult::Fail(EMeridianReason::InteractionRejected, TEXT("at the controls of a vehicle"));
+	}
 	Interaction->UpdateFocus();
 	const FMeridianResult Result = Interaction->TryInteract();
 	if (Result.IsOk())
@@ -236,6 +507,14 @@ const UMeridianAbilityDefinition* AMeridianCharacter::GetCurrentWorldAbility() c
 
 FMeridianResult AMeridianCharacter::UseWorldAbility()
 {
+	if (IsInVehicle())
+	{
+		if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
+		{
+			Feedback->PushMessage(NSLOCTEXT("Meridian", "NotWhileDriving", "Not from the controls."), EMeridianFeedbackKind::Refusal);
+		}
+		return FMeridianResult::Fail(EMeridianReason::AbilityRefusedHere, TEXT("driving"));
+	}
 	const UMeridianAbilityDefinition* Ability = GetCurrentWorldAbility();
 	if (!Ability)
 	{

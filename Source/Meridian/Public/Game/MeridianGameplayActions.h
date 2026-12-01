@@ -33,7 +33,9 @@ enum class EMeridianActionType : uint8
 	/** Shows the finale's epilogue, composed from the active profile's world state (MeridianEpilogue). */
 	ShowEpilogue,
 	/** A lure: the detector tagged TargetTag turns toward (or swims to) TargetLocation for DurationSeconds. */
-	DistractDetector
+	DistractDetector,
+	/** Puts the player in the driving seat of the vehicle tagged TargetTag (a departure lever boarding the train cab). */
+	BoardVehicle
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */

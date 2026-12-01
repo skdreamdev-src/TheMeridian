@@ -131,6 +131,16 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 		const FMeridianResult MasteryResult = R.Register(Mastery);
 		check(MasteryResult.IsOk());
 
+		FMeridianStateKeyDef TrialBest;
+		TrialBest.Key = TEXT("Dream_TrialBestTenths");
+		TrialBest.Type = EMeridianStateType::Int;
+		TrialBest.DefaultInt = 0;
+		TrialBest.MinInt = 0;
+		TrialBest.MaxInt = 100000;
+		TrialBest.Description = TEXT("Optional (decision 0018 G4): the Turning Room trial's best time in tenths of a second (0 = not yet run). Visible consequence: shown when a trial is finished.");
+		const FMeridianResult TrialBestResult = R.Register(TrialBest);
+		check(TrialBestResult.IsOk());
+
 		FMeridianStateKeyDef Convergence;
 		Convergence.Key = TEXT("Convergence_Choice");
 		Convergence.Type = EMeridianStateType::Enum;

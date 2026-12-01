@@ -39,9 +39,9 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal,
 		TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew,
-		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe,
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, RuinChamber,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
-		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories,
+		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, TurningRoom,
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, Convergence };
 	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
 	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread };
@@ -58,9 +58,9 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes, DistrictWithoutName, BlindTheWatchers, RelayTower,
 		RouteThatShouldNotExist, SurvivorSignal, TheInheritance, ThreeRoomsOneDoor, MissingOccupant, PlanBeneathThePlan, RecordedMessages,
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew, DeepBlue,
-		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, LastTrain, PowerCell,
+		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, RuinChamber, LastTrain, PowerCell,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
-		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, DreamRules, Reflection, DreamwalkerAudio,
+		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, TurningRoom, DreamRules, Reflection, DreamwalkerAudio,
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, FieldStudy, StationChoice, PrimevalAudio,
 		Convergence, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
@@ -870,6 +870,11 @@ namespace MeridianSlice
 		S.LostProbe = MakeQuestDef(TEXT("Quest.W05.LostProbe"), W05, EMeridianQuestCategory::Side, { S.DescentWindow->QuestId }, {
 			Stage(TEXT("Recover"), { Objective(TEXT("FindProbe")), Objective(TEXT("RecoverProbe")) }) }, Factory);
 		S.LostProbe->RewardEvidenceIds = { TEXT("Evidence.W05.ProbeLog") };
+
+		// Optional ruin chamber (05_Project_Deep_Blue.md "optional ruin chambers"): a raised room only a swimmer can reach.
+		S.RuinChamber = MakeQuestDef(TEXT("Quest.W05.RuinChamber"), W05, EMeridianQuestCategory::Side, { S.DescentWindow->QuestId }, {
+			Stage(TEXT("Explore"), { Objective(TEXT("ReachUpperChamber")), Objective(TEXT("ReadChamberMural")) }) }, Factory);
+		S.RuinChamber->RewardEvidenceIds = { TEXT("Evidence.W05.ChamberMural") };
 
 		// Chapter 6 — The Last Train Home (Docs/Design/W06_LastTrain_Data.md)
 		const FGameplayTag W06 = MeridianTags::World_W06_LastTrain;

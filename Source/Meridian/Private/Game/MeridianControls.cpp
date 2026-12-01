@@ -21,10 +21,12 @@ namespace MeridianControls
 				{ TEXT("MoveLeft"), EKeys::A, false, NSLOCTEXT("Meridian", "SlotLeft", "Move left") },
 				{ TEXT("MoveRight"), EKeys::D, false, NSLOCTEXT("Meridian", "SlotRight", "Move right") },
 				{ TEXT("Jump"), EKeys::SpaceBar, false, NSLOCTEXT("Meridian", "SlotJump", "Jump") },
+				{ TEXT("Descend"), EKeys::C, false, NSLOCTEXT("Meridian", "SlotDescend", "Sink (swimming, submersible)") },
 				{ TEXT("Interact"), EKeys::E, false, NSLOCTEXT("Meridian", "SlotInteract", "Interact") },
 				{ TEXT("Ability"), EKeys::Q, false, NSLOCTEXT("Meridian", "SlotAbility", "World ability") },
 				{ TEXT("QuickSave"), EKeys::F5, false, NSLOCTEXT("Meridian", "SlotSave", "Quick save") },
 				{ TEXT("PadJump"), EKeys::Gamepad_FaceButton_Bottom, true, NSLOCTEXT("Meridian", "SlotPadJump", "Jump (gamepad)") },
+				{ TEXT("PadDescend"), EKeys::Gamepad_LeftShoulder, true, NSLOCTEXT("Meridian", "SlotPadDescend", "Sink (gamepad)") },
 				{ TEXT("PadInteract"), EKeys::Gamepad_FaceButton_Left, true, NSLOCTEXT("Meridian", "SlotPadInteract", "Interact (gamepad)") },
 				{ TEXT("PadAbility"), EKeys::Gamepad_FaceButton_Top, true, NSLOCTEXT("Meridian", "SlotPadAbility", "World ability (gamepad)") },
 			};

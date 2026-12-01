@@ -109,6 +109,10 @@ namespace MeridianSave
 		{
 			Issues.Add(TEXT("controls: ") + Controls.Detail);
 		}
+		if (static_cast<uint8>(Data.Settings.Accessibility.TimingAssist) > static_cast<uint8>(EMeridianTimingAssist::Untimed))
+		{
+			Issues.Add(TEXT("timing assist outside its range"));
+		}
 
 		for (const TPair<FName, FMeridianQuestRecord>& Quest : Data.WorldProgress.QuestLog.Quests)
 		{
@@ -230,7 +234,18 @@ namespace MeridianSave
 			Data.SchemaVersion = 3;
 		}
 
-		// Future steps go here: if (Data.SchemaVersion == 3) { ...; Data.SchemaVersion = 4; }
+		if (Data.SchemaVersion == 3)
+		{
+			// v4 adds vehicle assist, timing assist and instant gravity turns. v3 had none of them: defaults.
+			const FMeridianAccessibilitySettings Defaults;
+			FMeridianAccessibilitySettings& Access = Data.Settings.Accessibility;
+			Access.bVehicleAssist = Defaults.bVehicleAssist;
+			Access.TimingAssist = Defaults.TimingAssist;
+			Access.bInstantGravityTurns = Defaults.bInstantGravityTurns;
+			Data.SchemaVersion = 4;
+		}
+
+		// Future steps go here: if (Data.SchemaVersion == 4) { ...; Data.SchemaVersion = 5; }
 		check(Data.SchemaVersion == CurrentSchemaVersion);
 		return FMeridianResult::Ok();
 	}

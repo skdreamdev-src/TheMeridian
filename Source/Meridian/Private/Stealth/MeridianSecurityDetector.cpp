@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Game/MeridianCharacter.h"
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -216,7 +217,9 @@ void AMeridianSecurityDetector::Tick(float DeltaSeconds)
 
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
-	const bool bSeen = Pawn && !IsBlind() && !bRecoveryPending && CanSee(Pawn);
+	const AMeridianCharacter* Character = Cast<AMeridianCharacter>(Pawn);
+	const bool bInVehicle = Character && Character->IsInVehicle(); // a hull, not a swimmer: creatures and cameras ignore it
+	const bool bSeen = Pawn && !bInVehicle && !IsBlind() && !bRecoveryPending && CanSee(Pawn);
 	const float Distance = Pawn ? FVector::Dist(GetSensorLocation(), Pawn->GetActorLocation()) : Params.RangeCm;
 
 	const EMeridianAlertState Before = DetectorState.State;

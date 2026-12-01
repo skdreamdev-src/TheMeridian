@@ -1129,6 +1129,110 @@ def sentinel_wake(seed: int = 14004) -> np.ndarray:
     return normalise(fade_edges(out, 0.01, 0.5), peak_dbfs=-8.0)
 
 
+# ------------------------------------------------------------------------- Movement systems (M14-M17)
+
+def hull_scrape(seed: int = 15001) -> np.ndarray:
+    """The submersible's hull scraping rock: a jagged metal grind over a low creak (it holds; a warning, not damage)."""
+    rng = np.random.default_rng(seed)
+    seconds = 1.8
+    n = int(1.2 * SR)
+    tt = np.arange(n) / SR
+    grind = spectral_filter(noise(rng, n), lo=250.0, hi=2600.0)
+    grind = grind / np.std(grind)
+    judder = 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 9.0 * tt + rng.uniform(0, np.pi)))
+    grind = grind * judder * env_ar(n, 0.02, 0.5) * 0.35
+    freq = 95.0 - 25.0 * (tt / 1.2)
+    creak = np.sin(2 * np.pi * np.cumsum(freq) / SR) * env_ar(n, 0.1, 0.6) * 0.5
+    out = np.zeros(int(seconds * SR))
+    add_linear(out, 0, grind + spectral_filter(creak, hi=600.0))
+    out = spectral_filter(out, hi=3000.0, order=1)  # heard through the hull and water
+    out = reverb_linear(out, reverb_ir(rng, 1.4, 0.5, brightness=1500.0), wet=0.3)
+    return normalise(fade_edges(out, 0.003, 0.4), peak_dbfs=-9.0)
+
+
+def train_brake(seed: int = 15002) -> np.ndarray:
+    """The emergency brake: a wheel squeal over an air-brake hiss, settling to a stop."""
+    rng = np.random.default_rng(seed)
+    seconds = 2.6
+    n = int(2.2 * SR)
+    tt = np.arange(n) / SR
+    freq = 2150.0 + 60.0 * np.sin(2 * np.pi * 7.0 * tt) - 300.0 * (tt / 2.2)
+    squeal = (np.sin(2 * np.pi * np.cumsum(freq) / SR) + 0.2 * np.sin(4 * np.pi * np.cumsum(freq) / SR)) * env_ar(n, 0.08, 0.7) * 0.22
+    hiss = spectral_filter(noise(rng, n), lo=2500.0, hi=8000.0)
+    hiss = hiss / np.std(hiss) * 0.12 * np.exp(-tt / 0.9)
+    out = np.zeros(int(seconds * SR))
+    add_linear(out, 0, squeal + hiss)
+    m = int(0.3 * SR)
+    t2 = np.arange(m) / SR
+    add_linear(out, int(2.1 * SR), np.sin(2 * np.pi * 60.0 * t2) * np.exp(-t2 / 0.08) * 0.4)  # the stop: a buffer thud
+    out = reverb_linear(out, reverb_ir(rng, 1.2, 0.4, brightness=5000.0), wet=0.2)
+    return normalise(fade_edges(out, 0.01, 0.3), peak_dbfs=-10.0)
+
+
+def trial_checkpoint(seed: int = 15003) -> np.ndarray:
+    """A time-trial gate passed: one clear glass ping."""
+    rng = np.random.default_rng(seed)
+    out = bell(1318.5, 0.9, rng) * 0.6
+    out = reverb_linear(np.pad(out, (0, int(0.4 * SR))), reverb_ir(rng, 1.2, 0.4, brightness=7000.0), wet=0.3)
+    return normalise(fade_edges(out, 0.002, 0.2), peak_dbfs=-12.0)
+
+
+def trial_finish(seed: int = 15004) -> np.ndarray:
+    """The trial finished: a rising three-note glass arpeggio."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(2.0 * SR))
+    for index, note in enumerate((76, 81, 88)):
+        add_linear(out, int(index * 0.16 * SR), bell(midi_hz(note), 1.4, rng) * 0.45)
+    out = reverb_linear(out, reverb_ir(rng, 1.6, 0.5, brightness=7000.0), wet=0.35)
+    return normalise(fade_edges(out, 0.002, 0.3), peak_dbfs=-10.0)
+
+
+def presence_rush(seed: int = 15005) -> np.ndarray:
+    """The presence gives chase: footsteps on old boards quickening under a rush of cold air (learnable, never a shriek)."""
+    rng = np.random.default_rng(seed)
+    seconds = 2.8
+    out = np.zeros(int(seconds * SR))
+    when = 0.0
+    gap = 0.42
+    for index in range(8):
+        m = int(0.2 * SR)
+        tt = np.arange(m) / SR
+        thud = np.sin(2 * np.pi * rng.uniform(70.0, 90.0) * tt) * np.exp(-tt / 0.05)
+        board = spectral_filter(noise(rng, m), lo=300.0, hi=1500.0) * np.exp(-tt / 0.025)
+        add_linear(out, int(when * SR), (thud * 0.6 + board / np.std(board) * 0.07) * (0.6 + 0.05 * index))
+        when += gap
+        gap *= 0.85
+    n = int(2.4 * SR)
+    air = band_noise_sweep(rng, n, np.linspace(300.0, 1400.0, n)) * env_ar(n, 1.2, 0.8) * 0.12
+    add_linear(out, int(0.2 * SR), air)
+    out = spectral_filter(out, hi=2200.0, order=1)
+    out = reverb_linear(out, reverb_ir(rng, 1.5, 0.45, brightness=2000.0), wet=0.3)
+    return normalise(fade_edges(out, 0.005, 0.3), peak_dbfs=-9.0)
+
+
+def guardian_charge(seed: int = 15006) -> np.ndarray:
+    """The guardian commits to a chase: heavy footfalls closing fast under a low, rising growl."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.0
+    out = np.zeros(int(seconds * SR))
+    when = 0.0
+    gap = 0.5
+    for index in range(6):
+        m = int(0.35 * SR)
+        tt = np.arange(m) / SR
+        foot = np.sin(2 * np.pi * rng.uniform(38.0, 46.0) * tt) * np.exp(-tt / 0.09)
+        add_linear(out, int(when * SR), foot * (0.5 + 0.08 * index))
+        when += gap
+        gap *= 0.88
+    n = int(2.6 * SR)
+    tt = np.arange(n) / SR
+    freq = 60.0 + 30.0 * (tt / 2.6)
+    growl = np.sin(2 * np.pi * np.cumsum(freq) / SR) * (0.6 + 0.4 * np.sin(2 * np.pi * 23.0 * tt))
+    add_linear(out, int(0.2 * SR), spectral_filter(growl * env_ar(n, 0.6, 0.8) * 0.35, hi=500.0))
+    out = reverb_linear(out, reverb_ir(rng, 2.0, 0.55, brightness=1200.0), wet=0.3)
+    return normalise(fade_edges(out, 0.005, 0.4), peak_dbfs=-8.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -1216,6 +1320,18 @@ SOUNDS = [
      "The old lure beacon flares: lamp thump and a slow ticking ping"),
     ("SW_SentinelWake", sentinel_wake, False, "Creature", "/Game/Core/Audio/W07", "W07", "Guardian",
      "The dream sentinel sees you: stone grind into a hollow chord that folds back on itself"),
+    ("SW_HullScrape", hull_scrape, False, "Vehicle", "/Game/Core/Audio/W05", "W05", "Submersible",
+     "The submersible's hull scraping rock: jagged grind over a low creak"),
+    ("SW_TrainBrake", train_brake, False, "Vehicle", "/Game/Core/Audio/W06", "W06", "Train",
+     "Emergency brake: wheel squeal over an air-brake hiss, then the stop"),
+    ("SW_TrialCheckpoint", trial_checkpoint, False, "Sfx", "/Game/Core/Audio/W07", "W07", "Trial",
+     "A time-trial gate passed: one clear glass ping"),
+    ("SW_TrialFinish", trial_finish, False, "Sfx", "/Game/Core/Audio/W07", "W07", "Trial",
+     "Time trial finished: a rising three-note glass arpeggio"),
+    ("SW_PresenceRush", presence_rush, False, "Creature", "/Game/Core/Audio/W03", "W03", "Pursuit",
+     "The presence gives chase: quickening footsteps under a rush of cold air"),
+    ("SW_GuardianCharge", guardian_charge, False, "Creature", "/Game/Core/Audio/W08", "W08", "Pursuit",
+     "The guardian commits to a chase: heavy footfalls closing under a rising growl"),
 ]
 
 

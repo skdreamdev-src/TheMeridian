@@ -50,6 +50,10 @@ namespace MeridianNetwork
 		{
 			return;
 		}
+		if (AMeridianCharacter* Wayfinder = Cast<AMeridianCharacter>(Character))
+		{
+			Wayfinder->ResetGravity(); // a recovery or a ride always lands you the right way up
+		}
 		Character->GetCharacterMovement()->StopMovementImmediately();
 		Character->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
 		Player->SetControlRotation(FRotator(0.0f, Yaw, 0.0f));

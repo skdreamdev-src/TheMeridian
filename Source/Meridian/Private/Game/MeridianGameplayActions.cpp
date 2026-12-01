@@ -16,6 +16,8 @@
 #include "Stealth/MeridianSecurityDetector.h"
 #include "EngineUtils.h"
 #include "Train/MeridianTrainTypes.h"
+#include "Game/MeridianCharacter.h"
+#include "Vehicle/MeridianVehicle.h"
 #include "World/MeridianTravelSubsystem.h"
 #include "World/MeridianWorldDefinition.h"
 #include "Engine/GameInstance.h"
@@ -248,6 +250,24 @@ namespace MeridianActions
 				}
 			}
 			return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("no detector tagged %s"), *Action.TargetTag.ToString()));
+		}
+		case EMeridianActionType::BoardVehicle:
+		{
+			UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+			const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+			AMeridianCharacter* Character = Player ? Cast<AMeridianCharacter>(Player->GetPawn()) : nullptr;
+			if (!Character || Action.TargetTag.IsNone())
+			{
+				return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("BoardVehicle needs the player and a target tag"));
+			}
+			for (TActorIterator<AMeridianVehicle> It(World); It; ++It)
+			{
+				if (It->ActorHasTag(Action.TargetTag))
+				{
+					return It->Board(Character);
+				}
+			}
+			return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("no vehicle tagged %s"), *Action.TargetTag.ToString()));
 		}
 		}
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));

@@ -8,6 +8,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Game/MeridianCharacter.h"
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -205,6 +206,18 @@ void UMeridianDiveSubsystem::Recover(const AMeridianWaterVolume* Water, const FT
 	MeridianDive::Refill(State, Params);
 }
 
+AMeridianWaterVolume* UMeridianDiveSubsystem::WaterAt(const FVector& Location) const
+{
+	for (const TWeakObjectPtr<AMeridianWaterVolume>& Candidate : Waters)
+	{
+		if (Candidate.IsValid() && Candidate->Contains(Location))
+		{
+			return Candidate.Get();
+		}
+	}
+	return nullptr;
+}
+
 void UMeridianDiveSubsystem::Tick(float DeltaTime)
 {
 	if (!bInitialised)
@@ -223,14 +236,14 @@ void UMeridianDiveSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	const FVector Location = Pawn->GetActorLocation();
-	AMeridianWaterVolume* Water = nullptr;
-	for (const TWeakObjectPtr<AMeridianWaterVolume>& Candidate : Waters)
+	AMeridianWaterVolume* Water = WaterAt(Location);
+	// Breathing air: inside a vehicle (the submersible cabin is dry and pressurised) or floating with the head above
+	// the surface (a swimmer at the top refills, as on the dock).
+	constexpr float HeadAboveCentre = 70.0f;
+	const AMeridianCharacter* Character = Cast<AMeridianCharacter>(Pawn);
+	if (Water && ((Character && Character->IsInVehicle()) || Location.Z + HeadAboveCentre > Water->SurfaceZ))
 	{
-		if (Candidate.IsValid() && Candidate->Contains(Location))
-		{
-			Water = Candidate.Get();
-			break;
-		}
+		Water = nullptr;
 	}
 	bool bAtAir = false;
 	for (const TWeakObjectPtr<AMeridianAirStation>& Air : AirStations)

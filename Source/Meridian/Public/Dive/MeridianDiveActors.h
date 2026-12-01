@@ -141,6 +141,9 @@ public:
 	void RegisterAir(AMeridianAirStation* Air) { AirStations.AddUnique(Air); }
 	void UnregisterAir(AMeridianAirStation* Air) { AirStations.Remove(Air); }
 
+	/** The water volume containing Location, if any. */
+	AMeridianWaterVolume* WaterAt(const FVector& Location) const;
+
 	/** True when the map has water (the HUD shows air and depth only then). */
 	bool HasWater() const { return Waters.Num() > 0; }
 	const FMeridianDiveState& GetState() const { return State; }

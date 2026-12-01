@@ -11,6 +11,8 @@
 #include "House/MeridianHouseActors.h"
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
+#include "Vehicle/MeridianVehicle.h"
+#include "Components/StaticMeshComponent.h"
 #include "Game/MeridianFrontEndSubsystem.h"
 #include "Game/MeridianMenuGameMode.h"
 #include "GameFramework/WorldSettings.h"
@@ -727,7 +729,8 @@ namespace
 			{ Objective(S.SignalBelow, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
 		B.Interactable(TEXT("SuitLocker"), FVector(300, -450, 100), FVector(150, 60, 200), TEXT("Check"), TEXT("Dive suit"),
 			{ Objective(S.DescentWindow, TEXT("CheckSuit")),
-			  Message(TEXT("Suit rated to 40 m. Air for about two minutes, less the deeper you go. Air bells refill it.")) });
+			  Message(TEXT("Suit rated to 40 m. Air for about two minutes, less the deeper you go. Air bells refill it.")),
+			  Message(TEXT("Weighted boots walk the seabed. Jump to kick off and swim; sink onto the seabed to walk again. At the surface you breathe.")) });
 		B.InteractableOf<AMeridianAirStation>(TEXT("DockAir"), FVector(700, 450, 80), FVector(80, 80, 160), TEXT("Refill"), TEXT("Dock air station"));
 
 		// The water: everything from the dock edge out, surface at Z = 0.
@@ -759,6 +762,19 @@ namespace
 			{ StartQuest(S.LostProbe, /*bRequired*/ true), Objective(S.LostProbe, TEXT("FindProbe"), false) });
 		B.Interactable(TEXT("LostProbe"), FVector(5300, 1400, -1470), FVector(60, 60, 40), TEXT("Recover"), TEXT("Research probe"),
 			{ Objective(S.LostProbe, TEXT("RecoverProbe")), Message(TEXT("The probe's log ends mid-sentence: 'the current is running uphill'.")) });
+
+		// An optional ruin chamber raised six metres above the settlement on a pillar: no stair reaches it, only a swimmer.
+		B.Box(TEXT("RuinChamber_Pillar"), FVector(4400, 2050, -1225), FVector(300, 300, 550));
+		B.Box(TEXT("RuinChamber_Floor"), FVector(4400, 2050, -925), FVector(700, 700, 50));
+		B.Box(TEXT("RuinChamber_WallN"), FVector(4400, 2380, -750), FVector(700, 40, 300));
+		B.Box(TEXT("RuinChamber_WallE"), FVector(4730, 2050, -750), FVector(40, 700, 300));
+		B.Box(TEXT("RuinChamber_WallW"), FVector(4070, 2050, -750), FVector(40, 700, 300));
+		B.Volume(TEXT("ReachUpperChamber"), FVector(4400, 2050, -800), FVector(300, 300, 100),
+			{ StartQuest(S.RuinChamber, /*bRequired*/ true), Objective(S.RuinChamber, TEXT("ReachUpperChamber"), false),
+			  Message(TEXT("A chamber no diver in boots could reach, its doorway facing the settlement. The walls are carved.")) });
+		B.Interactable(TEXT("ChamberMural"), FVector(4400, 2330, -800), FVector(300, 40, 200), TEXT("Read"), TEXT("Carved mural"),
+			{ Objective(S.RuinChamber, TEXT("ReadChamberMural")),
+			  Message(TEXT("The mural shows the city sinking, and above it a ring of gates exactly like the Meridian's, every one of them lit.")) });
 		FMeridianWildlifeParams RayParams;
 		RayParams.Temperament = EMeridianTemperament::Skittish;
 		RayParams.AwarenessRadius = 900.0f;
@@ -782,6 +798,7 @@ namespace
 		HunterSenses.SecondsToForget = 3.0f;
 		AMeridianSecurityDetector* Hunter = B.Detector(TEXT("CanyonHunter"), FVector(5900, -1500, -1350), 90.0f, HunterSenses, FVector(4200, 0, -1400), 0.0f);
 		Hunter->SetActorScale3D(FVector(3.0f, 3.0f, 1.5f));
+		Hunter->Body->SetCollisionProfileName(TEXT("OverlapAllDynamic")); // a creature: it glides past hulls and divers rather than walling them
 		Hunter->DisplayName = FText::FromString(TEXT("canyon hunter"));
 		Hunter->ReadoutLabel = FText::FromString(TEXT("Predator"));
 		Hunter->SensorPitchDegrees = -10.0f;
@@ -807,11 +824,31 @@ namespace
 		Lure->Conditions = { QuestActive(S.HullOfTheAncients) };
 		Lure->ConditionFailedMessage = FText::FromString(TEXT("A lure beacon lever, its cable running out to the south rim. Nothing out there to lure, for now."));
 
-		// Pressure canyon (45 m: beyond the suit's rating) and the submersible.
+		// Pressure canyon (45 m: beyond the suit's rating): a narrow route between two walls, with a rock shelf to steer around
+		// (05_Project_Deep_Blue.md "Pressure Canyon: narrow deep route with limited visibility and submersible navigation").
 		B.Box(TEXT("Canyon_Floor"), FVector(6500, 0, -4525), FVector(1000, 1500, 50));
-		B.Interactable(TEXT("Submersible"), FVector(5400, -650, -1400), FVector(300, 200, 200), TEXT("Board"), TEXT("Submersible"),
-			{ Objective(S.HullOfTheAncients, TEXT("RideTheSubmersible")), MovePlayer(FVector(7450, 0, -4900), 0.0f),
-			  Message(TEXT("The submersible's lamps sweep the canyon walls as it sinks: forty, sixty, eighty metres. It docks at the observatory airlock.")) });
+		B.Box(TEXT("Canyon_WallN"), FVector(6300, 840, -3000), FVector(1400, 80, 3000));
+		B.Box(TEXT("Canyon_WallS"), FVector(6300, -840, -3000), FVector(1400, 80, 3000));
+		B.Box(TEXT("Canyon_Shelf"), FVector(6300, -350, -2850), FVector(400, 900, 300));
+
+		// The submersible, piloted (decision 0018): throttle, turn, rise and sink, real collision (a scrape slows it, never breaks
+		// it), a winch tether from the lip, and the observatory airlock at the bottom. Vehicle assist flies the same route itself.
+		AMeridianSubmersible* Sub = B.InteractableOf<AMeridianSubmersible>(TEXT("Submersible"), FVector(5400, -650, -1400), FVector(300, 200, 200),
+			TEXT("Board"), TEXT("Submersible"));
+		Sub->Conditions = { QuestActive(S.HullOfTheAncients) };
+		Sub->ConditionFailedMessage = FText::FromString(TEXT("The submersible is moored to its winch. It goes down when the expedition does."));
+		Sub->TetherAnchor = FVector(5400, -650, -1400);
+		Sub->Handling.TetherLengthCm = 3800.0f;
+		Sub->CeilingZ = -150.0f;
+		Sub->DockLocation = FVector(6880, 0, -4250);
+		Sub->DockRadius = 250.0f;
+		Sub->ExitLocation = FVector(7450, 0, -4900);
+		Sub->ExitYaw = 0.0f;
+		Sub->AssistRoute = { FVector(5900, -300, -1390), FVector(6150, 450, -2700), FVector(6550, 400, -3900), FVector(6880, 0, -4250) };
+		Sub->ScrapeSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W05/SW_HullScrape.SW_HullScrape")));
+		Sub->DockActions = { Objective(S.HullOfTheAncients, TEXT("RideTheSubmersible"), false),
+			Message(TEXT("The submersible locks onto the observatory airlock at forty-five metres. The hatch sighs open onto dry air.")) };
+		B.Box(TEXT("Observatory_Airlock"), FVector(7050, 0, -4250), FVector(100, 400, 400));
 
 		// Trench observatory (a dry, pressurised interior beyond the water).
 		B.Box(TEXT("Observatory_Floor"), FVector(7800, 0, -5025), FVector(1200, 1200, 50));
@@ -869,8 +906,8 @@ namespace
 		B.Box(TEXT("Carriage_EndE"), FVector(7070, 0, 150), FVector(40, 600, 300));
 		B.InteractableOf<AMeridianPowerPanel>(TEXT("PowerPanel"), FVector(5700, 250, 100), FVector(60, 30, 120), TEXT("Switch"), TEXT("Power panel"));
 		AMeridianPowerGate* ToStation = B.InteractableOf<AMeridianPowerGate>(TEXT("DepartForStation"), FVector(6950, 180, 100), FVector(50, 50, 140), TEXT("Depart"),
-			TEXT("Lever: Ruined Station"), { Objective(S.Passengers, TEXT("DepartYard")), MovePlayer(StationPlatform, 0.0f),
-				Message(TEXT("The train eases out through the snow pass. Frost climbs the windows, but the heaters hold.")) });
+			TEXT("Lever: Ruined Station"), { BoardVehicle(TEXT("SnowPassCab")),
+				Message(TEXT("The train eases out of the yard. Mara: 'She is yours to the station. Mind the curve over the ice.'")) });
 		ToStation->Needs.MinHeating = 2;
 		ToStation->Needs.MinPropulsion = 2;
 		ToStation->Needs.Purpose = FText::FromString(TEXT("The snow pass"));
@@ -906,6 +943,43 @@ namespace
 			TEXT("Junction"), { MovePlayer(JunctionPlatform, 0.0f) });
 		DoorJunction->Conditions = { ObjectiveDone(S.BrokenInterchange, TEXT("ReachJunction")) };
 		DoorJunction->ConditionFailedMessage = FText::FromString(TEXT("The train hasn't reached the junction yet."));
+
+		// The Snow Pass, driven (decision 0018 T1): 620 m of line from the yard to the ruined station, a 30 km/h curve over the
+		// ice (brakes at half strength there) and the station platform. The cab runs along the line; at the platform the
+		// player steps down at the station. Too fast on the curve: the wheels slip and the emergency brake stops the train.
+		const FVector LineStart(0, 6000, 160);
+		B.Box(TEXT("SnowPass_Bed"), FVector(30500, 6000, -25), FVector(63000, 1000, 50));
+		B.Box(TEXT("SnowPass_Ice"), FVector(33000, 6000, 1), FVector(14000, 900, 2));
+		B.Box(TEXT("SnowPass_LimitSign"), FVector(13000, 6600, 200), FVector(40, 40, 400));
+		B.Box(TEXT("SnowPass_CurveWall"), FVector(34000, 6700, 300), FVector(12000, 80, 600));
+		B.Box(TEXT("SnowPass_Platform"), FVector(56500, 6700, 50), FVector(5000, 600, 100));
+		AMeridianTrainCab* Cab = B.InteractableOf<AMeridianTrainCab>(TEXT("SnowPassCab"), LineStart, FVector(1200, 300, 300), TEXT("Take the controls"),
+			TEXT("Locomotive cab"));
+		Cab->bEnabled = false; // boarded from the departure lever, never by walking up to it
+		Cab->LineStart = LineStart;
+		Cab->LineDirection = FVector(1, 0, 0);
+		Cab->Drive.MaxSpeedKmh = 60.0f;
+		Cab->Drive.AccelerationKmhPerSecond = 8.0f;
+		Cab->Drive.BrakeKmhPerSecond = 15.0f;
+		Cab->Drive.CoastKmhPerSecond = 1.0f;
+		Cab->Drive.IceBrakeFactor = 0.5f;
+		Cab->Drive.LineLengthMetres = 620.0f;
+		Cab->Drive.LimitStartMetres = 280.0f;
+		Cab->Drive.LimitEndMetres = 400.0f;
+		Cab->Drive.LimitKmh = 30.0f;
+		Cab->Drive.OverspeedGraceSeconds = 1.0f;
+		Cab->Drive.IceStartMetres = 260.0f;
+		Cab->Drive.IceEndMetres = 400.0f;
+		Cab->Drive.PlatformStartMetres = 540.0f;
+		Cab->Drive.PlatformEndMetres = 590.0f;
+		Cab->ExitLocation = StationPlatform;
+		Cab->ExitYaw = 0.0f;
+		Cab->ArriveActions = { Objective(S.Passengers, TEXT("DepartYard")),
+			Message(TEXT("The train draws up at the ruined station. Frost has climbed the windows, but the heaters held.")) };
+		Cab->LimitMessage = FText::FromString(TEXT("Mara: 'Curve over the ice ahead. Thirty, no more, and brake early: the ice halves your brakes.'"));
+		Cab->WheelSlipMessage = FText::FromString(TEXT("The wheels slip on the ice! Mara throws the emergency brake and sand onto the rails. 'Thirty on the curve. Take her again.'"));
+		Cab->OvershootMessage = FText::FromString(TEXT("You run past the platform. Mara takes the brake and backs her up, muttering about lost minutes."));
+		Cab->BrakeSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W06/SW_TrainBrake.SW_TrainBrake")));
 
 		// Ruined station.
 		B.Box(TEXT("Station_Floor"), FVector(9000, 0, -25), FVector(2000, 2400, 50));

@@ -24,6 +24,8 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Move;
 	UPROPERTY() TObjectPtr<UInputAction> Look;
 	UPROPERTY() TObjectPtr<UInputAction> Jump;
+	/** Sink while swimming or driving a submersible (Jump rises). */
+	UPROPERTY() TObjectPtr<UInputAction> Descend;
 	UPROPERTY() TObjectPtr<UInputAction> Interact;
 	UPROPERTY() TObjectPtr<UInputAction> UseAbility;
 	UPROPERTY() TObjectPtr<UInputAction> Save;

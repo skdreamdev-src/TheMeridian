@@ -320,6 +320,18 @@ namespace
 		Toggle(NSLOCTEXT("Meridian", "CameraShake", "Camera shake"), &Access.bCameraShake);
 		Toggle(NSLOCTEXT("Meridian", "MotionBlur", "Motion blur"), &Access.bMotionBlur);
 		Toggle(NSLOCTEXT("Meridian", "ReducedFlashes", "Reduce flashing"), &Access.bReducedFlashes);
+		Toggle(NSLOCTEXT("Meridian", "ReducedPursuit", "Reduced pursuit intensity (slower, warned pursuers)"), &Access.bHouseReducedIntensity);
+		Toggle(NSLOCTEXT("Meridian", "InstantGravity", "Gravity turns cut instantly (no camera roll)"), &Access.bInstantGravityTurns);
+		Toggle(NSLOCTEXT("Meridian", "VehicleAssist", "Vehicle assist (the submersible and the train drive themselves)"), &Access.bVehicleAssist);
+		Row(NSLOCTEXT("Meridian", "TimingAssist", "Timed challenges"), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Working]()
+		{
+			return StaticEnum<EMeridianTimingAssist>()->GetDisplayNameTextByValue(static_cast<int64>(Working->Accessibility.TimingAssist));
+		}), [Working, Apply]()
+		{
+			const uint8 Next = (static_cast<uint8>(Working->Accessibility.TimingAssist) + 1) % (static_cast<uint8>(EMeridianTimingAssist::Untimed) + 1);
+			Working->Accessibility.TimingAssist = static_cast<EMeridianTimingAssist>(Next);
+			Apply();
+		}));
 		Row(NSLOCTEXT("Meridian", "InteractMode", "Interact input"), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Working]()
 		{
 			return Working->Accessibility.InteractHoldMode == EMeridianInputHoldMode::Hold
