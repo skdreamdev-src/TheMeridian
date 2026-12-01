@@ -71,9 +71,34 @@ namespace MeridianEpilogue
 		{
 			Lines.Add(Line(TEXT("The canopy city's Anchor still glows under its roots, and the rain-dark city keeps its trains running on a route no map shows.")));
 		}
+		// The chapter outcomes (decision 0016): what was protected in Echoes, where Last Signal's power went, the House's memory.
+		const FName Archive = Choice(Profile, TEXT("Choice.W01.ArchivePriority"));
+		if (Archive == TEXT("Preserved"))
+		{
+			Lines.Add(Line(TEXT("In Echoes, the sealed vaults stay dry, and the records wait where their people left them.")));
+		}
+		else if (Archive == TEXT("Extracted"))
+		{
+			Lines.Add(Line(TEXT("The star plate from Echoes' observatory rests in the Meridian's archive wing, and visitors come a long way to see it.")));
+		}
+		else if (Archive == TEXT("Stabilized"))
+		{
+			Lines.Add(Line(TEXT("Echoes' flooded chamber holds. One day the forest city's own descendants may walk its galleries again.")));
+		}
+		const FName District = Choice(Profile, TEXT("Choice.W02.DistrictPower"));
+		if (District == TEXT("Survivors"))
+		{
+			Lines.Add(Line(TEXT("In Last Signal, lamps still hang between the market balconies, and the survivors' channel is never quiet.")));
+		}
+		else if (District == TEXT("Gate"))
+		{
+			Lines.Add(Line(TEXT("Last Signal's district stayed dark so the Meridian's gate could hold, and its survivors learned to live by the relay's light.")));
+		}
 		if (EnumState(Profile, TEXT("House_MemoryThread_Resolved")) == TEXT("Resolved"))
 		{
-			Lines.Add(Line(TEXT("The House lets its last memory rest. Its rooms stay where you leave them now.")));
+			Lines.Add(Choice(Profile, TEXT("Choice.W03.MemoryThread")) == TEXT("Preserved")
+				? Line(TEXT("The House keeps its last memory. Its rooms hold their shape for the one who stayed, and a music box still plays upstairs."))
+				: Line(TEXT("The House lets its last memory rest. Its rooms stay where you leave them now.")));
 		}
 		if (EnumState(Profile, TEXT("WildEarth_Corridor_Status")) == TEXT("Restored"))
 		{

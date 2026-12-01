@@ -58,5 +58,7 @@
 | Wildlife audio is spatially credible and not repetitive | Not done yet: calls are 2D one-shots with random intervals. Spatial attenuation needs D1 and listening tests. |
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Water and disturbance stay local. The species roster waits for the asset pass.
+
 1. **Water condition and disturbance level** are only tracked locally (the quest step, per-animal disturbance counts). The matrix lists only `WildEarth_Corridor_Status`. Should either become a saved world-state key?
 2. **Species roster:** red deer, grey heron, moose, Eurasian lynx and curlew are placeholders that suit a temperate/boreal region. The world doc asks for "a small number of hero species with robust animation"; choose these before asset work.

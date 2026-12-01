@@ -44,7 +44,7 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories,
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, Convergence };
 	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
-	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision };
+	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread };
 	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio, PrimevalAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
@@ -62,7 +62,7 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
 		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, DreamRules, Reflection, DreamwalkerAudio,
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, FieldStudy, StationChoice, PrimevalAudio,
-		Convergence, ConvergenceDecision,
+		Convergence, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
 		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
 	Objects.Remove(nullptr);
@@ -147,6 +147,30 @@ namespace MeridianSlice
 		return Result;
 	}
 
+	/** A choice-flag condition: Narrative.ChoiceFlags[Key] == Value (bNegate: anything else, including unset). */
+	FMeridianDialogueCondition ChoiceFlagIs(const TCHAR* Key, const TCHAR* Value, bool bNegate = false)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::ChoiceFlagEquals;
+		Condition.Key = Key;
+		Condition.FlagValue = Value;
+		Condition.bNegate = bNegate;
+		return Condition;
+	}
+
+	/** A dialogue answer that records Choice flag Key = Value, then goes to Next. */
+	FMeridianDialogueChoice FlagChoice(const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Key, const TCHAR* Value, const TCHAR* Next)
+	{
+		FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+		Result.Text = FText::FromString(Text);
+		FMeridianDialogueConsequence Flag;
+		Flag.Type = EMeridianDialogueConsequenceType::SetChoiceFlag;
+		Flag.Key = Key;
+		Flag.FlagValue = Value;
+		Result.Consequences = { Flag };
+		return Result;
+	}
+
 	UMeridianDialogueDefinition* MakeKeeperIntro(const FMeridianDefFactory* Factory)
 	{
 		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W00_KeeperIntro"));
@@ -166,28 +190,155 @@ namespace MeridianSlice
 		Trust.RelationshipDelta = 1;
 		AskGates.Consequences = { Flag, Trust };
 
-		FMeridianDialogueChoice AskArchive = Choice(TEXT("AskArchive"));
-		AskArchive.Text = FText::FromString(TEXT("The archive wing is open again."));
 		FMeridianDialogueCondition Restored;
 		Restored.Type = EMeridianDialogueConditionType::WorldStateBoolIs;
 		Restored.Key = TEXT("Anchor_Echoes_Restored");
 		Restored.bBoolValue = true;
-		AskArchive.Conditions = { Restored };
 		FMeridianDialogueConsequence Evidence;
 		Evidence.Type = EMeridianDialogueConsequenceType::RecordEvidence;
 		Evidence.Key = TEXT("Evidence.W00.KeeperArchiveAccount");
-		AskArchive.Consequences = { Evidence };
+		// The archive topic: the Keeper's answer follows what the Wayfinder protected in Echoes (decision 0016 O1).
+		// "AskArchive" is offered when no choice was recorded (a save from before the choice existed).
+		auto ArchiveTopic = [&Restored, &Evidence](const TCHAR* ChoiceId, const TCHAR* Priority, const TCHAR* Next)
+		{
+			FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+			Result.Text = FText::FromString(TEXT("The archive wing is open again."));
+			Result.Conditions = { Restored };
+			if (Priority)
+			{
+				Result.Conditions.Add(ChoiceFlagIs(TEXT("Choice.W01.ArchivePriority"), Priority));
+			}
+			else
+			{
+				for (const TCHAR* Value : { TEXT("Preserved"), TEXT("Extracted"), TEXT("Stabilized") })
+				{
+					Result.Conditions.Add(ChoiceFlagIs(TEXT("Choice.W01.ArchivePriority"), Value, /*bNegate*/ true));
+				}
+			}
+			Result.Consequences = { Evidence };
+			return Result;
+		};
+		// The House topic, once chapter 3 is done: the Keeper reacts to the memory-thread outcome (decision 0016 O3).
+		auto HouseTopic = [](const TCHAR* ChoiceId, const TCHAR* Outcome, const TCHAR* Next)
+		{
+			FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+			Result.Text = FText::FromString(TEXT("I went to the House."));
+			FMeridianDialogueCondition Done;
+			Done.Type = EMeridianDialogueConditionType::QuestStateIs;
+			Done.Key = TEXT("Quest.W03.PlanBeneathThePlan");
+			Done.QuestState = EMeridianQuestState::Completed;
+			Result.Conditions = { Done, ChoiceFlagIs(TEXT("Choice.W03.MemoryThread"), Outcome) };
+			return Result;
+		};
 
 		FMeridianDialogueChoice Leave = Choice(TEXT("Leave"));
 		Leave.Text = FText::FromString(TEXT("Later."));
 
 		FMeridianDialogueNode Question = Line(TEXT("Question"), TEXT("What do you want to know first?"));
-		Question.Choices = { AskGates, AskArchive, Leave };
+		Question.Choices = { AskGates,
+			ArchiveTopic(TEXT("AskArchivePreserved"), TEXT("Preserved"), TEXT("ArchivePreservedAnswer")),
+			ArchiveTopic(TEXT("AskArchiveExtracted"), TEXT("Extracted"), TEXT("ArchiveExtractedAnswer")),
+			ArchiveTopic(TEXT("AskArchiveStabilized"), TEXT("Stabilized"), TEXT("ArchiveStabilizedAnswer")),
+			ArchiveTopic(TEXT("AskArchive"), nullptr, nullptr),
+			HouseTopic(TEXT("AskHousePreserved"), TEXT("Preserved"), TEXT("HousePreservedAnswer")),
+			HouseTopic(TEXT("AskHouseReleased"), TEXT("Released"), TEXT("HouseReleasedAnswer")),
+			Leave };
 
 		Dialogue->Nodes = {
 			Line(TEXT("Greeting"), TEXT("You made it through. Few do."), TEXT("Question")),
 			Question,
-			Line(TEXT("GatesAnswer"), TEXT("Only one gate answers right now."))
+			Line(TEXT("GatesAnswer"), TEXT("Only one gate answers right now.")),
+			Line(TEXT("ArchivePreservedAnswer"), TEXT("You left the records where they were written. Good. An archive carried away is only a souvenir.")),
+			Line(TEXT("ArchiveExtractedAnswer"), TEXT("A star plate, here, in our own wing. People will come a long way to see it. I hope Echoes can spare it.")),
+			Line(TEXT("ArchiveStabilizedAnswer"), TEXT("You saved the room instead of the things in it. That is a keeper's choice. The forest will be grateful.")),
+			Line(TEXT("HousePreservedAnswer"), TEXT("And you left it remembering. Some places should. Just don't let it remember you too well.")),
+			Line(TEXT("HouseReleasedAnswer"), TEXT("Then it is only a house now. Strange. I think I will miss the way it watched the gate."))
+		};
+		return Dialogue;
+	}
+
+	/**
+	 * Chapter 1 outcome (decision 0016 O1; 01_Echoes_of_the_Forgotten.md "World-state outcomes"): taking the fragment
+	 * sets the flooded archive moving again, and the Wayfinder protects one thing. Every answer completes the chapter.
+	 */
+	UMeridianDialogueDefinition* MakeArchiveChoice(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W01_ArchiveChoice"));
+		Dialogue->DialogueId = TEXT("Dialogue.W01.ArchiveChoice");
+		Dialogue->WorldId = MeridianTags::World_W01_Echoes;
+		Dialogue->StartNodeId = TEXT("Flood");
+		auto Protect = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			return FlagChoice(ChoiceId, Text, TEXT("Choice.W01.ArchivePriority"), Value, Next);
+		};
+		FMeridianDialogueNode Question = Line(TEXT("Question"), TEXT("There is time to protect one thing. What do you protect?"));
+		Question.Choices = {
+			Protect(TEXT("PreserveArchive"), TEXT("Seal the record vaults. The sequence stays where its people left it."), TEXT("Preserved"), TEXT("PreservedAnswer")),
+			Protect(TEXT("ExtractArtifact"), TEXT("Take the star plate from the instrument. It will be safe in the Meridian."), TEXT("Extracted"), TEXT("ExtractedAnswer")),
+			Protect(TEXT("StabilizeChamber"), TEXT("Shore up the flooded chamber, so the site itself survives."), TEXT("Stabilized"), TEXT("StabilizedAnswer")) };
+		Dialogue->Nodes = {
+			Line(TEXT("Flood"), TEXT("As the fragment comes free, the observatory shudders. Above you, water starts moving through the flooded archive again. The fragment was holding it back."), TEXT("Question")),
+			Question,
+			Line(TEXT("PreservedAnswer"), TEXT("The vault doors close on dry shelves. The records will wait here, as they were meant to.")),
+			Line(TEXT("ExtractedAnswer"), TEXT("The star plate comes away in your hands, still cold from the deep. The Meridian's archive wing will keep it.")),
+			Line(TEXT("StabilizedAnswer"), TEXT("Roots and stone take the weight, and the water settles. The archive is wet, but the chamber will stand."))
+		};
+		return Dialogue;
+	}
+
+	/**
+	 * Chapter 2 outcome (decision 0016 O2; 02_Last_Signal.md "World-state outcomes"): the relay can carry the district's
+	 * last power to the survivors or to the Meridian gate. The relay works either way; neither removes progression.
+	 */
+	UMeridianDialogueDefinition* MakeDistrictPower(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W02_DistrictPower"));
+		Dialogue->DialogueId = TEXT("Dialogue.W02.DistrictPower");
+		Dialogue->WorldId = MeridianTags::World_W02_LastSignal;
+		Dialogue->StartNodeId = TEXT("Greeting");
+		const TCHAR* Engineer = TEXT("Character.SignalEngineer");
+		auto Route = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			return FlagChoice(ChoiceId, Text, TEXT("Choice.W02.DistrictPower"), Value, Next);
+		};
+		FMeridianDialogueNode Question = Line(TEXT("Question"),
+			TEXT("Light the market for the people still living here, or send it all to the gate you came through. The relay runs either way. Your call."), nullptr, Engineer);
+		Question.Choices = {
+			Route(TEXT("PowerDistrict"), TEXT("Light the market. People live here."), TEXT("Survivors"), TEXT("SurvivorsAnswer")),
+			Route(TEXT("RerouteToGate"), TEXT("Send it to the gate. The network needs it to hold."), TEXT("Gate"), TEXT("GateAnswer")) };
+		Dialogue->Nodes = {
+			Line(TEXT("Greeting"), TEXT("You woke the relay. I can hear it from the market. Listen: it can carry the district's last power one way, not both."), TEXT("Question"), Engineer),
+			Question,
+			Line(TEXT("SurvivorsAnswer"), TEXT("Lamps on the balconies, first time in a year. We'll keep this channel open for you."), nullptr, Engineer),
+			Line(TEXT("GateAnswer"), TEXT("Dark again, then. Your gate will hold better for it. We'll manage. We always have."), nullptr, Engineer)
+		};
+		return Dialogue;
+	}
+
+	/**
+	 * Chapter 3 outcome (decision 0016 O3; 03_The_House_That_Remembers.md: "memory can preserve, distort or imprison"):
+	 * at the hidden plan, the occupant asks whether the House may keep its last memory.
+	 */
+	UMeridianDialogueDefinition* MakeMemoryThread(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W03_MemoryThread"));
+		Dialogue->DialogueId = TEXT("Dialogue.W03.MemoryThread");
+		Dialogue->WorldId = MeridianTags::World_W03_House;
+		Dialogue->StartNodeId = TEXT("Greeting");
+		const TCHAR* Occupant = TEXT("Character.Occupant");
+		auto Outcome = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			return FlagChoice(ChoiceId, Text, TEXT("Choice.W03.MemoryThread"), Value, Next);
+		};
+		FMeridianDialogueNode Question = Line(TEXT("Question"), TEXT("It holds on to me because it is afraid to forget. Will you let it?"), nullptr, Occupant);
+		Question.Choices = {
+			Outcome(TEXT("PreserveMemory"), TEXT("The House should remember you. Let it keep the record."), TEXT("Preserved"), TEXT("PreservedAnswer")),
+			Outcome(TEXT("ReleaseOccupant"), TEXT("You have been held long enough. Let it go."), TEXT("Released"), TEXT("ReleasedAnswer")) };
+		Dialogue->Nodes = {
+			Line(TEXT("Greeting"), TEXT("You found the plan they measured the rooms for. Then you know why the House never let me leave."), TEXT("Question"), Occupant),
+			Question,
+			Line(TEXT("PreservedAnswer"), TEXT("Then I will stay in the walls a while longer, and the rooms will keep their shape for me. Visit sometimes."), nullptr, Occupant),
+			Line(TEXT("ReleasedAnswer"), TEXT("Listen. The clocks have stopped arguing. Thank you. Close the door gently on your way out."), nullptr, Occupant)
 		};
 		return Dialogue;
 	}
@@ -833,6 +984,9 @@ namespace MeridianSlice
 		S.Reflection = MakeReflection(Factory);
 		S.StationChoice = MakeStationChoice(Factory);
 		S.ConvergenceDecision = MakeConvergenceDecision(Factory);
+		S.ArchiveChoice = MakeArchiveChoice(Factory);
+		S.DistrictPower = MakeDistrictPower(Factory);
+		S.MemoryThread = MakeMemoryThread(Factory);
 		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand, S.DreamRules, S.FieldStudy })
 		{
 			Ability->ActivateSound.Reset();

@@ -42,6 +42,12 @@ namespace
 			bValid = Def && Def->Type == EMeridianStateType::Enum && Def->EnumValues.Contains(Condition.FlagValue);
 			break;
 		}
+		case EMeridianDialogueConditionType::WorldStateIntAtLeast:
+		{
+			const FMeridianStateKeyDef* Def = FMeridianWorldStateRegistry::Project().Find(Condition.Key);
+			bValid = Def && Def->Type == EMeridianStateType::Int;
+			break;
+		}
 		}
 		if (!bValid)
 		{

@@ -288,6 +288,62 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 
 	auto Dialogue = [this]() { return GetGameInstance()->GetSubsystem<UMeridianDialogueSubsystem>(); };
 	auto Profile = [this]() { return MeridianProfile::GetActive(GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()); };
+	// Talks through the running dialogue, picking ChoiceId at its question, then checks the outcome.
+	auto TalkThrough = [this, Dialogue](const FString& Name, FName ChoiceId, TFunction<bool()> Check)
+	{
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [Dialogue, ChoiceId, Check](double, FString& Note) -> EStepStatus
+		{
+			UMeridianDialogueSubsystem* Talk = Dialogue();
+			if (Talk->IsRunning() && Talk->GetAvailableChoices().Num() == 0)
+			{
+				Talk->Advance();
+				return EStepStatus::Running;
+			}
+			if (Talk->IsRunning())
+			{
+				Note = Talk->Choose(ChoiceId).ToString();
+				return EStepStatus::Running;
+			}
+			return Check() ? EStepStatus::Passed : EStepStatus::Failed;
+		};
+		return Step;
+	};
+	// A room-state piece is shown (its changed state is visible).
+	auto Shown = [this](const TCHAR* Tag) { const AMeridianRoomStateActor* Piece = Cast<AMeridianRoomStateActor>(FindTagged(Tag)); return Piece && Piece->Mesh && Piece->Mesh->IsVisible(); };
+	auto ChoiceFlag = [Profile](const TCHAR* Key) { const FName* Value = Profile()->Narrative.ChoiceFlags.Find(Key); return Value ? *Value : NAME_None; };
+	// Talks to the Station Keeper: Expected must be offered and Forbidden must not; picks Expected and finishes.
+	auto AskKeeper = [this, Dialogue](const FString& Name, FName Expected, TArray<FName> Forbidden, TFunction<bool()> Check)
+	{
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [Dialogue, Expected, Forbidden, Check](double, FString& Note) -> EStepStatus
+		{
+			UMeridianDialogueSubsystem* Talk = Dialogue();
+			const TArray<FName> Choices = Talk->IsRunning() ? Talk->GetAvailableChoices() : TArray<FName>();
+			if (Talk->IsRunning() && Choices.Num() == 0)
+			{
+				Talk->Advance();
+				return EStepStatus::Running;
+			}
+			if (Talk->IsRunning())
+			{
+				for (const FName& Hidden : Forbidden)
+				{
+					if (Choices.Contains(Hidden))
+					{
+						Note = FString::Printf(TEXT("%s should not be offered"), *Hidden.ToString());
+						return EStepStatus::Failed;
+					}
+				}
+				Note = Talk->Choose(Expected).ToString();
+				return Choices.Contains(Expected) ? EStepStatus::Running : EStepStatus::Failed;
+			}
+			return Check() ? EStepStatus::Passed : EStepStatus::Failed;
+		};
+		return Step;
+	};
 	auto Audio = [this]() { return GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>(); };
 	// Waits until an ability's cooldown has really ended (game time, which can lag real time on a busy machine).
 	auto WaitForCooldown = [this](const FString& Name, FGameplayTag AbilityId)
@@ -586,6 +642,8 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Recover the Anchor fragment (1.3 complete, charges restored)"), TEXT("AnchorFragment"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W01.ObservatoryBelow")) && MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.AnchorFragment.W01")) == 1
 			&& GetPlayer()->Abilities->GetCharges(MeridianTags::Ability_MemoryVision) == 2; }));
+	Steps.Add(TalkThrough(TEXT("The archive floods again: protect the star plate (the chapter's outcome choice)"), TEXT("ExtractArtifact"),
+		[ChoiceFlag]() { return ChoiceFlag(TEXT("Choice.W01.ArchivePriority")) == FName(TEXT("Extracted")); }));
 	Steps.Add(Act(TEXT("Step through the return gate"), TEXT("ReturnGate"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.ReturnToMeridian"), TEXT("ReturnThroughGate")); }));
 
@@ -603,11 +661,14 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Profile]() { return QuestDone(TEXT("Quest.W01.ReturnToMeridian")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ArchiveWing")))
 			&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W02_LastSignal); }));
 	Steps.Add(Act(TEXT("Archive wing opens"), TEXT("ArchiveWingDoor"), Interact, [this]() { return SawMessage(TEXT("archive wing opens")); }));
+	Steps.Add(Enter(TEXT("The archive wing's exhibit is the star plate (the other two outcomes are not shown)"), TEXT("ArchiveExhibitNoteExtracted"),
+		[this, Shown]() { return SawMessage(TEXT("the star plate from the deep observatory")) && Shown(TEXT("ArchiveExhibitExtracted"))
+			&& !Shown(TEXT("ArchiveExhibitPreserved")) && !Shown(TEXT("ArchiveExhibitStabilized")); }));
 	Steps.Add(Act(TEXT("Station Keeper now discusses the archive"), TEXT("StationKeeper"), Interact, [this, Dialogue]() { return Dialogue()->IsRunning(); }));
 	{
 		FStep Step;
-		Step.Name = TEXT("Dialogue: the archive topic is offered and records evidence");
-		Step.Run = [this, Dialogue, Profile](double, FString&) -> EStatus
+		Step.Name = TEXT("Dialogue: the Keeper's archive topic follows the star plate choice and records evidence");
+		Step.Run = [this, Dialogue, Profile](double, FString& Note) -> EStatus
 		{
 			UMeridianDialogueSubsystem* Talk = Dialogue();
 			if (Talk->IsRunning() && Talk->GetAvailableChoices().Num() == 0)
@@ -617,7 +678,13 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			}
 			if (Talk->IsRunning())
 			{
-				return Talk->Choose(TEXT("AskArchive")).IsOk() ? EStatus::Running : EStatus::Failed;
+				const TArray<FName> Choices = Talk->GetAvailableChoices();
+				Note = FString::Printf(TEXT("%d choices"), Choices.Num());
+				if (Choices.Contains(FName(TEXT("AskArchive"))) || Choices.Contains(FName(TEXT("AskArchivePreserved"))))
+				{
+					return EStatus::Failed;
+				}
+				return Talk->Choose(TEXT("AskArchiveExtracted")).IsOk() ? EStatus::Running : EStatus::Failed;
 			}
 			return Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W00.KeeperArchiveAccount"))) ? EStatus::Passed : EStatus::Failed;
 		};
@@ -839,6 +906,9 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Profile]() { return QuestDone(TEXT("Quest.W02.RelayTower")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.NetworkRecording"))); }));
 	Steps.Add(Act(TEXT("Activate the transit relay (2.4)"), TEXT("TransitRelay"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("ActivateTransitRelay")); }));
+	Steps.Add(TalkThrough(TEXT("The Signal Engineer asks where the power goes: light the market (lamps appear, no conduit)"), TEXT("PowerDistrict"),
+		[ChoiceFlag, Shown]() { return ChoiceFlag(TEXT("Choice.W02.DistrictPower")) == FName(TEXT("Survivors")) && Shown(TEXT("MarketLampsNorth"))
+			&& Shown(TEXT("MarketLampsSouth")) && Shown(TEXT("PlatformLamps")) && !Shown(TEXT("GateConduit")); }));
 	Steps.Add(Act(TEXT("Step through the Last Signal return gate"), TEXT("W02ReturnGate"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Last Signal"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
@@ -853,6 +923,8 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.TrainRoute")));
 		}));
 	Steps.Add(Act(TEXT("Transit wing opens"), TEXT("TransitWingDoor"), Interact, [this]() { return SawMessage(TEXT("transit wing opens")); }));
+	Steps.Add(Enter(TEXT("The survivors' radio plays by the transit wing (no stabiliser over the gate)"), TEXT("SurvivorChannel"),
+		[this, Shown]() { return SawMessage(TEXT("tonight's lamp rota")) && Shown(TEXT("SurvivorRadio")) && !Shown(TEXT("LastSignalGateStabiliser")); }));
 	// --- Chapter 3: The House That Remembers (run with the reduced-intensity option on, then restored) ---
 	auto Hidden = [this]() { return Cast<AMeridianHiddenPassage>(FindTagged(TEXT("HiddenDoorway"))); };
 	auto SetReducedIntensity = [FrontEnd](bool bOn)
@@ -958,6 +1030,8 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Play the nursery cylinder (side quest complete)"), TEXT("NurseryCylinder"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W03.RecordedMessages")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.RecordedVoices"))); }));
 	Steps.Add(Act(TEXT("Align the hidden plan in the attic"), TEXT("AtticPlanTable"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("AlignHiddenPlan")); }));
+	Steps.Add(TalkThrough(TEXT("The occupant asks to be let go: release them (the House's outcome)"), TEXT("ReleaseOccupant"),
+		[ChoiceFlag]() { return ChoiceFlag(TEXT("Choice.W03.MemoryThread")) == FName(TEXT("Released")); }));
 	Steps.Add(Act(TEXT("Leave through the front-hall gate"), TEXT("W03ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from the House"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
 	Steps.Add(Act(TEXT("Crew quarters still locked"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("locked from the inside")); }));
@@ -971,6 +1045,9 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.CoordinatePattern")));
 		}));
 	Steps.Add(Act(TEXT("Crew quarters open"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("crew quarters open")); }));
+	Steps.Add(Act(TEXT("Talk to the Station Keeper after the House"), TEXT("StationKeeper"), Interact, [Dialogue]() { return Dialogue()->IsRunning(); }));
+	Steps.Add(AskKeeper(TEXT("The Keeper asks about the House, and knows it was released"), TEXT("AskHouseReleased"), { TEXT("AskHousePreserved") },
+		[Dialogue]() { return !Dialogue()->IsRunning(); }));
 	{
 		FStep Step;
 		Step.Name = TEXT("Reduced intensity turned back off");
@@ -1363,27 +1440,6 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		return Step;
 	};
 	auto InCarriage = [this]() { const FVector Where = GetPlayer()->GetActorLocation(); return Where.X > 5450.0f && Where.X < 7050.0f && FMath::Abs(Where.Y) < 320.0f; };
-	auto TalkThrough = [this, Dialogue](const FString& Name, FName ChoiceId, TFunction<bool()> Check)
-	{
-		FStep Step;
-		Step.Name = Name;
-		Step.Run = [Dialogue, ChoiceId, Check](double, FString& Note) -> EStepStatus
-		{
-			UMeridianDialogueSubsystem* Talk = Dialogue();
-			if (Talk->IsRunning() && Talk->GetAvailableChoices().Num() == 0)
-			{
-				Talk->Advance();
-				return EStepStatus::Running;
-			}
-			if (Talk->IsRunning())
-			{
-				Note = Talk->Choose(ChoiceId).ToString();
-				return EStepStatus::Running;
-			}
-			return Check() ? EStepStatus::Passed : EStepStatus::Failed;
-		};
-		return Step;
-	};
 
 	Steps.Add(Act(TEXT("Activate the Last Train gate (6.1 starts)"), TEXT("TrainGate"), Interact,
 		[this]() { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W06.TheYard")) == EMeridianQuestState::Active; }));
@@ -1444,6 +1500,8 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W07_Dreamwalker)
 			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.RouteLedger"))); }));
 	Steps.Add(Act(TEXT("Rail platform opens"), TEXT("RailPlatformDoor"), Interact, [this]() { return SawMessage(TEXT("rail platform opens")); }));
+	Steps.Add(Act(TEXT("A crew that trusts you (6) offers support at the platform: kit checked, progress saved"), TEXT("TrainCrew"), Interact,
+		[this]() { return SawMessage(TEXT("Mara's crew checks your kit")) && !SawMessage(TEXT("No one answers from the crew carriage")); }));
 
 	// --- Chapter 7: Dreamwalker ---
 	auto Dream = [this]() { return GetGameWorld() ? GetGameWorld()->GetSubsystem<UMeridianDreamSubsystem>() : nullptr; };
@@ -1561,6 +1619,12 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		FStep Step;
 		Step.Name = TEXT("The route chosen on the train is remembered on arrival (the signal line, not the tracks)");
 		Step.Run = [this](double, FString&) { return SawMessage(TEXT("Mara's line held")) && !SawMessage(TEXT("The train ran south")) ? EStatus::Passed : EStatus::Running; };
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("The trusting crew is on the radio as the Wayfinder arrives (not the silent version)");
+		Step.Run = [this](double, FString&) { return SawMessage(TEXT("We'll keep the engine warm")) && !SawMessage(TEXT("No one on board calls after you")) ? EStatus::Passed : EStatus::Running; };
 		Steps.Add(Step);
 	}
 	Steps.Add(Act(TEXT("Garden waystone is dark before 7.1"), TEXT("WaystoneGarden"), Interact, [this]() { return SawMessage(TEXT("The waystone is dark")); }));
@@ -1731,7 +1795,6 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	{
 		return Profile()->Journal.EvidenceIds.Contains(MeridianEcology::SignEvidenceId(FName(Species), Kind, TEXT("W08")));
 	};
-	auto Shown = [this](const TCHAR* Tag) { const AMeridianRoomStateActor* Piece = Cast<AMeridianRoomStateActor>(FindTagged(Tag)); return Piece && Piece->Mesh && Piece->Mesh->IsVisible(); };
 	auto GuardianActor = [this]() { return Cast<AMeridianSecurityDetector>(FindTagged(TEXT("Guardian"))); };
 	// Stand at Location and keep watching Tag with the world ability (cooldown permitting) until Check passes.
 	auto WatchFrom = [this](const FString& Name, FVector Location, const TCHAR* Tag, TFunction<bool()> Check)
@@ -1790,6 +1853,12 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		FStep Step;
 		Step.Name = TEXT("The kept reflection is remembered on arrival");
 		Step.Run = [this](double, FString&) { return SawMessage(TEXT("I'll keep the door")) && !SawMessage(TEXT("The reflection is at rest")) ? EStatus::Passed : EStatus::Running; };
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("The crew marked the river crossings: Mara on the radio in the basin");
+		Step.Run = [this](double, FString&) { return SawMessage(TEXT("marked the river crossings")) && !SawMessage(TEXT("No one speaks")) ? EStatus::Passed : EStatus::Running; };
 		Steps.Add(Step);
 	}
 	Steps.Add(Enter(TEXT("Step into the basin"), TEXT("EnterBasin"), [this, BeforeTheMap]() { return ObjectiveDone(BeforeTheMap, TEXT("EnterBasin")); }));
@@ -1993,7 +2062,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Menu, Paused, Finale]() { return QuestDone(Finale) && Menu()->GetScreen() == EMeridianMenuScreen::Epilogue && Paused() && SawMessage(TEXT("Progress saved")); }));
 	{
 		FStep Step;
-		Step.Name = TEXT("The epilogue reflects this playthrough: the ending, the anchors, the corridor, the station, the crew, the reflection, the nests, the oldest fracture");
+		Step.Name = TEXT("The epilogue reflects this playthrough: the ending, the anchors, the star plate, the lit market, the released House, the corridor, the station, the crew, the reflection, the nests, the oldest fracture");
 		Step.Run = [Menu](double, FString& Note) -> EStatus
 		{
 			const TArray<FText>& Lines = Menu()->GetEpilogueLines();
@@ -2001,7 +2070,9 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			Note = FString::Printf(TEXT("%d lines"), Lines.Num());
 			return Lines.Num() > 0 && Lines[0].ToString().StartsWith(TEXT("Shared Threshold")) && Has(TEXT("canopy city's Anchor")) && Has(TEXT("migration corridor stays open"))
 				&& Has(TEXT("Deep Blue's station")) && Has(TEXT("as a crew")) && Has(TEXT("keeps a door open")) && Has(TEXT("behind the cordon"))
-				&& Has(TEXT("older than anyone's experiment")) && Has(TEXT("meeting place")) && !Has(TEXT("on the ridge")) ? EStatus::Passed : EStatus::Failed;
+				&& Has(TEXT("older than anyone's experiment")) && Has(TEXT("meeting place")) && !Has(TEXT("on the ridge"))
+				&& Has(TEXT("star plate")) && !Has(TEXT("sealed vaults")) && Has(TEXT("lamps still hang")) && !Has(TEXT("stayed dark"))
+				&& Has(TEXT("lets its last memory rest")) && !Has(TEXT("keeps its last memory")) ? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}
@@ -2021,6 +2092,19 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		};
 		Steps.Add(Step);
 	}
+	auto Travelling = [this]() { return GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress(); };
+	Steps.Add(Act(TEXT("After the ending the gates stay open: step through the Echoes gate"), TEXT("EchoesGate"), Interact,
+		[this, Travelling]() { return Travelling() || IsMapLoaded(TEXT("L_W01_Echoes")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel after the ending: Echoes loaded"), TEXT("L_W01_Echoes"), MeridianTags::World_W01_Echoes));
+	{
+		FStep Step;
+		Step.Name = TEXT("Echoes remembers what was protected: the instrument without its star plate");
+		Step.Run = [this](double, FString&) { return SawMessage(TEXT("Without its star plate")) && !SawMessage(TEXT("vault doors are still shut")) ? EStatus::Passed : EStatus::Running; };
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Return to the Meridian through the observatory gate"), TEXT("ReturnGate"), Interact,
+		[this, Travelling]() { return Travelling() || IsMapLoaded(TEXT("L_Meridian_Hub")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the Meridian after the ending"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
 
 	{
 		FStep Step;

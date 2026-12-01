@@ -61,6 +61,8 @@ Next-quest starts are repeated at more than one point (the last objective's inte
 | Dinosaur vocalizations are species-specific and mixed naturally | **Placeholders exist:** Triceratops call, guardian footfalls and rumble. **Not done:** listening test (D1). |
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). The basin choice stays local to the basin and the epilogue. The harder chase waits for D1; more species wait for assets.
+
 1. **Basin choice consequences beyond the station:** the choice is recorded and visible. Should it also change the finale's options or the Wild Earth follow-ups ("ecology knowledge improves later optional objectives in Wild Earth")?
 2. **The guardian encounter** is avoidance by timing and cover. Should a harder variant (a chase with authored escape routes) exist for the final release?
 3. **Species roster:** the vertical slice has one predator and one herd species. Brachiosaurus, Stegosaurus and Spinosaurus are named in the design but not built.

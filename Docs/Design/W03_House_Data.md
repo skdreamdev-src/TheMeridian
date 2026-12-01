@@ -55,5 +55,7 @@ The open hidden doorway and the front-hall gate are the way back, so no explorat
 | Object interaction is consistent and clues are journaled | `GrantEvidence` on every clue; tested. |
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Question 1 is built: `Choice.W03.MemoryThread` = Preserved / Released, chosen at the hidden plan; `House_MemoryThread_Resolved` stays the progression key. Pursuit waits for D1.
+
 1. **Memory-thread outcome:** `House_MemoryThread_Resolved` is an enum, but its outcome variants (for example preserve the record or release the occupant) are not designed yet. It is registered as {Unresolved, Resolved}. Values can be added later without a save migration, because a new value is just another allowed name.
 2. **Pursuit:** the presence patrols and catches, but does not chase. The world doc allows "one sound-driven presence or pursuit system"; pursuit would need careful tuning on real hardware (D1).

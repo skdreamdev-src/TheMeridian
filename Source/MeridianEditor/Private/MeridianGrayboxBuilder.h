@@ -126,5 +126,7 @@ namespace MeridianGraybox
 	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value);
 	FMeridianDialogueCondition QuestActive(UMeridianQuestDefinition* Quest);
 	FMeridianDialogueCondition WorldStateIs(const TCHAR* Key, const TCHAR* Value, bool bNegate = false);
+	/** Int world-state Key >= Value (bNegate: below Value). */
+	FMeridianDialogueCondition WorldStateAtLeast(const TCHAR* Key, int32 Value, bool bNegate = false);
 	FMeridianGameplayAction ShowEpilogue();
 }

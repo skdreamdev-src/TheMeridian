@@ -54,6 +54,8 @@
 | Rail and carriage audio feels physical and spatial | **Placeholders exist:** yard bed and departure cue. **Not done:** wheel rhythm while moving and listening test (D1). |
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Trust now matters (`Train_Crew_Trust` >= 6: radio lines in chapters 7 and 8, the crew's support point in the hub). No driving.
+
 1. **Driving:** the design allows direct driving "only where it creates meaningful gameplay". None is built; journeys are guided. Is there a stretch you want drivable?
 2. **Trust consequences:** `Train_Crew_Trust` is recorded but nothing reads it yet. Chapters 7, 8 and the finale could use it for support and scenes.
 3. **`Choice.W06.NextRoute`** (Signal or Tracks) is recorded. Chapter order stays 7 then 8; the choice could change the arrival scene of the next chapter.

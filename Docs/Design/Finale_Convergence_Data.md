@@ -64,6 +64,8 @@ New condition type: `WorldStateEnumIs` (Key = value, can be negated), used by th
   - after a main-menu round trip the finale is still complete.
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Presentation waits for D1 and assets. All families stay offered. After the ending, every gate stays open.
+
 1. **Ending presentation:** the epilogue is text on a menu screen. Cinematics, music and voice for each family need the D1 machine and the asset pipeline.
 2. **Choice gating:** all three families are always offered. Should any depend on world state (for example, Shared Threshold only with the crew's trust)?
 3. **Post-game:** the player continues in the Meridian. Should the gates close, stay open, or change per ending?

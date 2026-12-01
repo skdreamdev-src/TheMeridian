@@ -436,6 +436,16 @@ namespace MeridianGraybox
 		return Condition;
 	}
 
+	FMeridianDialogueCondition WorldStateAtLeast(const TCHAR* Key, int32 Value, bool bNegate)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::WorldStateIntAtLeast;
+		Condition.Key = Key;
+		Condition.IntValue = Value;
+		Condition.bNegate = bNegate;
+		return Condition;
+	}
+
 	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value)
 	{
 		FMeridianDialogueCondition Condition;

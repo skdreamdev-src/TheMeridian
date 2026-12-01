@@ -173,6 +173,36 @@ namespace
 		Archive->Conditions = { WorldStateTrue(TEXT("Anchor_Echoes_Restored")) };
 		Archive->ConditionFailedMessage = FText::FromString(TEXT("The archive wing is sealed."));
 
+		// Chapter outcomes in the hub (decision 0016).
+		// O1: the archive wing's exhibit shows what the Wayfinder protected in Echoes; a note in front of it names it.
+		auto Exhibit = [&B, &S](const TCHAR* Priority, const FVector& Center, const FVector& Size, const TCHAR* Text)
+		{
+			const TArray<FMeridianDialogueCondition> When = { QuestDone(S.ReturnToMeridian), ChoiceIs(TEXT("Choice.W01.ArchivePriority"), Priority) };
+			B.RoomState(FString(TEXT("ArchiveExhibit")) + Priority, Center, Size, When, false);
+			AMeridianObjectiveVolume* Note = B.Volume(FString(TEXT("ArchiveExhibitNote")) + Priority, FVector(-1650, 450, 100), FVector(120, 120, 200), { Message(Text) });
+			Note->Conditions = When;
+		};
+		Exhibit(TEXT("Preserved"), FVector(-1900, 450, 200), FVector(40, 300, 300),
+			TEXT("Archive wing exhibit: rubbings from the sealed vaults hang in rows. The records themselves stay in Echoes, dry, where their people left them."));
+		Exhibit(TEXT("Extracted"), FVector(-1850, 450, 60), FVector(120, 120, 120),
+			TEXT("Archive wing exhibit: the star plate from the deep observatory rests on a plinth, still faintly cold."));
+		Exhibit(TEXT("Stabilized"), FVector(-1850, 450, 40), FVector(200, 200, 80),
+			TEXT("Archive wing exhibit: a survey model of the flooded chamber, shored with roots and stone. The site itself still stands."));
+		// O2: where Last Signal's power went. Rerouted: a stabiliser ring over its gate. Kept for the survivors: their radio channel.
+		B.RoomState(TEXT("LastSignalGateStabiliser"), FVector(500, 1500, 450), FVector(440, 80, 40), { ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Gate")) }, false);
+		AMeridianObjectiveVolume* GateHum = B.Volume(TEXT("LastSignalGateHum"), FVector(500, 1250, 100), FVector(200, 120, 200),
+			{ Message(TEXT("The Last Signal gate hums steadier now, fed by a district that went dark for it.")) });
+		GateHum->Conditions = { ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Gate")) };
+		B.RoomState(TEXT("SurvivorRadio"), FVector(1900, -550, 120), FVector(40, 100, 80), { ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Survivors")) }, false);
+		AMeridianObjectiveVolume* Channel = B.Volume(TEXT("SurvivorChannel"), FVector(1700, -550, 100), FVector(120, 120, 200),
+			{ Message(TEXT("A radio by the transit wing, tuned to the market channel. Someone in Last Signal is reading out tonight's lamp rota.")) });
+		Channel->Conditions = { ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Survivors")) };
+		// W06 trust (decision 0016 O4): a crew that trusts the Wayfinder offers support at the platform (a rest and save point).
+		AMeridianInteractableActor* CrewSupport = B.Interactable(TEXT("TrainCrew"), FVector(-700, 1250, 95), FVector(80, 80, 190), TEXT("Talk"), TEXT("Mara's crew"),
+			{ RestoreCharges(), Save(), Message(TEXT("Mara's crew checks your kit and refills your flasks. 'Come back in one piece.'")) });
+		CrewSupport->Conditions = { QuestDone(S.MovingSanctuary), WorldStateAtLeast(TEXT("Train_Crew_Trust"), 6) };
+		CrewSupport->ConditionFailedMessage = FText::FromString(TEXT("No one answers from the crew carriage."));
+
 		return B.Save();
 	}
 
@@ -186,6 +216,15 @@ namespace
 		B.Arrival(FVector(0, 0, 110), 0.0f, MeridianTags::Arrival_W01_CanopyApproach);
 		B.Volume(TEXT("W01_ArrivalStart"), FVector(0, 0, 100), FVector(400, 400, 200),
 			{ StartQuest(S.RootsThroughStone), Message(TEXT("Echoes of the Forgotten.")) });
+		// Coming back after the archive choice (decision 0016 O1): the site shows what was protected.
+		auto Revisit = [&B](const TCHAR* Priority, const TCHAR* Text)
+		{
+			AMeridianObjectiveVolume* Note = B.Volume(FString(TEXT("W01_Revisit")) + Priority, FVector(0, 0, 100), FVector(400, 400, 200), { Message(Text) });
+			Note->Conditions = { ChoiceIs(TEXT("Choice.W01.ArchivePriority"), Priority) };
+		};
+		Revisit(TEXT("Preserved"), TEXT("Echoes again. Far below, the archive's vault doors are still shut tight against the water."));
+		Revisit(TEXT("Extracted"), TEXT("Echoes again. Without its star plate, the deep observatory's instrument points at nothing."));
+		Revisit(TEXT("Stabilized"), TEXT("Echoes again. The shored chamber holds; you can hear the water settling instead of rising."));
 		B.Box(TEXT("Canopy_Path"), FVector(1150, 0, -25), FVector(1100, 400, 50));
 		B.Interactable(TEXT("ExpeditionMarker"), FVector(700, 250, 100), FVector(40, 40, 200), TEXT("Inspect"), TEXT("Expedition marker"),
 			{ Objective(S.RootsThroughStone, TEXT("InspectExpeditionMarker"), false), Message(TEXT("A survey team marked this route.")) });
@@ -237,7 +276,7 @@ namespace
 			{ Objective(S.ObservatoryBelow, TEXT("AlignInstrument")) });
 		AMeridianInteractableActor* Fragment = B.Interactable(TEXT("AnchorFragment"), FVector(8000, -300, 330), FVector(40, 40, 40), TEXT("Take"), TEXT("Anchor fragment"),
 			{ Objective(S.ObservatoryBelow, TEXT("RecoverAnchorFragment")), StartQuest(S.ReturnToMeridian), RestoreCharges(), Save(),
-			  Message(TEXT("The first Anchor fragment. Return to The Meridian.")) });
+			  Message(TEXT("The first Anchor fragment. Return to The Meridian.")), Dialogue(S.ArchiveChoice) });
 		Fragment->bSingleUse = true;
 		B.Interactable(TEXT("ReturnGate"), FVector(8200, 500, 450), FVector(60, 300, 300), TEXT("Return"), TEXT("Gate to The Meridian"),
 			{ Objective(S.ReturnToMeridian, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
@@ -282,6 +321,12 @@ namespace
 		B.Box(TEXT("Underpass_WallS"), FVector(500, -650, 250), FVector(2000, 100, 500));
 		B.Box(TEXT("Underpass_Back"), FVector(-550, 0, 250), FVector(100, 1400, 500));
 		B.Arrival(FVector(-300, 0, 110), 0.0f, MeridianTags::Arrival_W02_Entry);
+		AMeridianObjectiveVolume* LitReturn = B.Volume(TEXT("W02_RevisitSurvivors"), FVector(-300, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("Last Signal again. The market is lit tonight: someone has strung lamps between the balconies.")) });
+		LitReturn->Conditions = { ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Survivors")) };
+		AMeridianObjectiveVolume* DarkReturn = B.Volume(TEXT("W02_RevisitGate"), FVector(-300, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("Last Signal again. The district is dark, but the gate behind you hums steadier than before.")) });
+		DarkReturn->Conditions = { ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Gate")) };
 		B.Volume(TEXT("W02_ArrivalStart"), FVector(-300, 0, 100), FVector(200, 300, 200),
 			{ StartQuest(S.DistrictWithoutName), Message(TEXT("Last Signal. Rain, and a broadcast that repeats every eleven seconds.")) });
 		FMeridianDetectorParams Onboarding;
@@ -387,7 +432,15 @@ namespace
 		B.Box(TEXT("Platform_WallE"), FVector(7650, 0, 300), FVector(100, 1400, 600));
 		B.Interactable(TEXT("TransitRelay"), FVector(7000, 450, 100), FVector(150, 100, 200), TEXT("Activate"), TEXT("Transit relay"),
 			{ StartQuest(S.RouteThatShouldNotExist, /*bRequired*/ true), Objective(S.RouteThatShouldNotExist, TEXT("ActivateTransitRelay")),
-			  Message(TEXT("The relay wakes. Somewhere, a timetable updates for a line no map shows.")) });
+			  Message(TEXT("The relay wakes. Somewhere, a timetable updates for a line no map shows.")), Dialogue(S.DistrictPower) });
+		// Where the district's power goes (decision 0016 O2), visible from the platform and on any later visit:
+		// lamp strings over the market and the platform, or a conduit running to the gate. High up, clear of every route.
+		const FMeridianDialogueCondition ForSurvivors = ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Survivors"));
+		const FMeridianDialogueCondition ForGate = ChoiceIs(TEXT("Choice.W02.DistrictPower"), TEXT("Gate"));
+		B.RoomState(TEXT("MarketLampsNorth"), FVector(2750, 600, 650), FVector(2400, 30, 20), { ForSurvivors }, false);
+		B.RoomState(TEXT("MarketLampsSouth"), FVector(2750, -600, 650), FVector(2400, 30, 20), { ForSurvivors }, false);
+		B.RoomState(TEXT("PlatformLamps"), FVector(7000, -650, 400), FVector(1000, 20, 20), { ForSurvivors }, false);
+		B.RoomState(TEXT("GateConduit"), FVector(7150, 650, 450), FVector(900, 40, 40), { ForGate }, false);
 		AMeridianInteractableActor* ReturnGate = B.Interactable(TEXT("W02ReturnGate"), FVector(7450, 0, 200), FVector(60, 400, 400), TEXT("Step through"),
 			TEXT("Return gate"), { Objective(S.RouteThatShouldNotExist, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
 		(void)ReturnGate;
@@ -412,6 +465,12 @@ namespace
 
 		// Front hall (arrival, safe exit).
 		B.Arrival(FVector(250, 0, 110), 0.0f, MeridianTags::Arrival_W03_Entry);
+		AMeridianObjectiveVolume* Remembers = B.Volume(TEXT("W03_RevisitPreserved"), FVector(250, 0, 100), FVector(150, 300, 200),
+			{ Message(TEXT("The House knows you. Somewhere upstairs, a music box starts, then stops.")) });
+		Remembers->Conditions = { ChoiceIs(TEXT("Choice.W03.MemoryThread"), TEXT("Preserved")) };
+		AMeridianObjectiveVolume* AtRest = B.Volume(TEXT("W03_RevisitReleased"), FVector(250, 0, 100), FVector(150, 300, 200),
+			{ Message(TEXT("The House is only a house now. Every clock in the hall tells the same time.")) });
+		AtRest->Conditions = { ChoiceIs(TEXT("Choice.W03.MemoryThread"), TEXT("Released")) };
 		B.Volume(TEXT("W03_ArrivalStart"), FVector(250, 0, 100), FVector(150, 300, 200),
 			{ StartQuest(S.TheInheritance), Message(TEXT("The House That Remembers. The hall is warmer than the rain outside should allow.")) });
 		WallX(TEXT("Hall_W"), 0, -600, 600);
@@ -518,7 +577,8 @@ namespace
 		B.Box(TEXT("Attic_Floor"), FVector(6500, 0, 275), FVector(1000, 1400, 50));
 		B.Interactable(TEXT("AtticPlanTable"), FVector(6600, 0, 360), FVector(200, 150, 120), TEXT("Align"), TEXT("Hidden plan"),
 			{ Objective(S.PlanBeneathThePlan, TEXT("AlignHiddenPlan")), Save(),
-			  Message(TEXT("Laid over the old railway survey, the hidden plan becomes a route: coordinates for a line the Last Train once ran.")) });
+			  Message(TEXT("Laid over the old railway survey, the hidden plan becomes a route: coordinates for a line the Last Train once ran.")),
+			  Dialogue(S.MemoryThread) });
 
 		return B.Save();
 	}
@@ -915,6 +975,12 @@ namespace
 		AMeridianObjectiveVolume* SignalLine = B.Volume(TEXT("W07_ArrivalSignal"), FVector(0, 0, 100), FVector(200, 300, 200),
 			{ Message(TEXT("Mara's line held: far off, the train's whistle carries over the cloud sea.")) });
 		SignalLine->Conditions = { ChoiceIs(TEXT("Choice.W06.NextRoute"), TEXT("Signal")) };
+		AMeridianObjectiveVolume* CrewWarm = B.Volume(TEXT("W07_ArrivalCrewTrust"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("Mara on the train's radio: 'We'll keep the engine warm. Shout if the sky turns over.'")) });
+		CrewWarm->Conditions = { WorldStateAtLeast(TEXT("Train_Crew_Trust"), 6) };
+		AMeridianObjectiveVolume* CrewQuiet = B.Volume(TEXT("W07_ArrivalCrewQuiet"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("The train's radio hisses. No one on board calls after you.")) });
+		CrewQuiet->Conditions = { WorldStateAtLeast(TEXT("Train_Crew_Trust"), 6, /*bNegate*/ true) };
 		AMeridianObjectiveVolume* TracksLine = B.Volume(TEXT("W07_ArrivalTracks"), FVector(0, 0, 100), FVector(200, 300, 200),
 			{ Message(TEXT("The train ran south after the deep-time tracks. Here there is only wind over the cloud sea.")) });
 		TracksLine->Conditions = { ChoiceIs(TEXT("Choice.W06.NextRoute"), TEXT("Tracks")) };
@@ -1080,6 +1146,12 @@ namespace
 		AMeridianObjectiveVolume* KeptLine = B.Volume(TEXT("W08_ArrivalKept"), FVector(0, 0, 100), FVector(200, 300, 200),
 			{ Message(TEXT("Faint as a reflection, behind you: 'Go on. I'll keep the door.'")) });
 		KeptLine->Conditions = { ChoiceIs(TEXT("Choice.W07.Reflection"), TEXT("Kept")) };
+		AMeridianObjectiveVolume* CrewMap = B.Volume(TEXT("W08_ArrivalCrewTrust"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("Mara, over the radio: 'The crew marked the river crossings on your map. Mind the big ones.'")) });
+		CrewMap->Conditions = { WorldStateAtLeast(TEXT("Train_Crew_Trust"), 6) };
+		AMeridianObjectiveVolume* CrewSilent = B.Volume(TEXT("W08_ArrivalCrewQuiet"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("The radio carries the train's engine, faint and steady. No one speaks.")) });
+		CrewSilent->Conditions = { WorldStateAtLeast(TEXT("Train_Crew_Trust"), 6, /*bNegate*/ true) };
 		AMeridianObjectiveVolume* ReleasedLine = B.Volume(TEXT("W08_ArrivalReleased"), FVector(0, 0, 100), FVector(200, 300, 200),
 			{ Message(TEXT("The gate is quiet behind you. The reflection is at rest.")) });
 		ReleasedLine->Conditions = { ChoiceIs(TEXT("Choice.W07.Reflection"), TEXT("Released")) };

@@ -124,6 +124,10 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianDialogueDefinition* Reflection = nullptr;
 	UMeridianDialogueDefinition* StationChoice = nullptr;
 	UMeridianDialogueDefinition* ConvergenceDecision = nullptr;
+	/** Chapter outcomes (decision 0016): what the Wayfinder protects in Echoes, where Last Signal's power goes, the House's last memory. */
+	UMeridianDialogueDefinition* ArchiveChoice = nullptr;
+	UMeridianDialogueDefinition* DistrictPower = nullptr;
+	UMeridianDialogueDefinition* MemoryThread = nullptr;
 
 	/** Audio states are only built when their sounds exist (see BuildSlice). */
 	UMeridianAudioStateDefinition* HubAudio = nullptr;

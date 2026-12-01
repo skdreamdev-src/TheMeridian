@@ -64,6 +64,8 @@ The shared Meridian theme continues through the portal and only changes volume, 
 The sounds are generated placeholders (`SW_HubBed`, `SW_MeridianTheme`, `SW_CanopyBed` under `/Game/Core/Audio/Slice/`), made by `Tools/Audio/generate_placeholder_audio.py` and registered as `GEN-AUD-*` in `AUDIO_REGISTER.csv`. They are not yet approved: they need a listening review, then replacement or approval. Memory Vision uses `SW_MemoryVision_Activate` and `SW_Ability_Fail`.
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Question 1 is built: `Choice.W01.ArchivePriority` = Preserved / Extracted / Stabilized, chosen when the fragment comes free. Questions 2 and 3 keep the defaults.
+
 1. **Echoes outcome choice.** The world doc says the player may preserve the archive, extract an artifact or stabilize the chamber, which changes a hub exhibit and one later line. This needs a documented enum world-state key, proposed as `Echoes_Archive_Outcome` {Undecided, Preserved, Extracted, Stabilized}. It is not in the vertical-slice definition, so it has not been added. Should it be in the slice?
 2. **When does W02 unlock?** This spec unlocks it at the end of 1.4, so chapters run in sequence. The alternative is a hub quest after 1.4.
 3. **Memory Vision charges.** Two charges restored at checkpoints, or unlimited with only a cooldown? Both are supported by data.

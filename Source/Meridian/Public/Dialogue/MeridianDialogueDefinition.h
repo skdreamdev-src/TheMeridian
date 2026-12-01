@@ -26,7 +26,9 @@ enum class EMeridianDialogueConditionType : uint8
 	/** Objective FlagValue of quest Key is Completed (or Skipped). Used by interactables to gate actions. */
 	ObjectiveCompleted,
 	/** Enum world-state key Key currently equals FlagValue (e.g. Dreamwalker_RuleMastery = Mastered). */
-	WorldStateEnumIs
+	WorldStateEnumIs,
+	/** Int world-state key Key is at least IntValue (e.g. Train_Crew_Trust >= 6). Negate for "below". */
+	WorldStateIntAtLeast
 };
 
 /** A condition on a choice. All conditions on a choice must pass for it to be offered. */
@@ -50,6 +52,9 @@ struct MERIDIAN_API FMeridianDialogueCondition
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue", meta = (EditCondition = "Type == EMeridianDialogueConditionType::WorldStateBoolIs", EditConditionHides))
 	bool bBoolValue = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue", meta = (EditCondition = "Type == EMeridianDialogueConditionType::WorldStateIntAtLeast", EditConditionHides))
+	int32 IntValue = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue", meta = (Categories = "Ability", EditCondition = "Type == EMeridianDialogueConditionType::AbilityUnlocked", EditConditionHides))
 	FGameplayTag Ability;

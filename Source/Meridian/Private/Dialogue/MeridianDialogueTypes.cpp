@@ -94,6 +94,12 @@ namespace MeridianDialogue
 			bPass = Profile.WorldProgress.WorldState.GetEnum(Registry, Condition.Key, Value).IsOk() && Value == Condition.FlagValue;
 			break;
 		}
+		case EMeridianDialogueConditionType::WorldStateIntAtLeast:
+		{
+			int32 Value = 0;
+			bPass = Profile.WorldProgress.WorldState.GetInt(Registry, Condition.Key, Value).IsOk() && Value >= Condition.IntValue;
+			break;
+		}
 		case EMeridianDialogueConditionType::AbilityUnlocked:
 			bPass = Profile.Player.UnlockedAbilities.HasTagExact(Condition.Ability);
 			break;

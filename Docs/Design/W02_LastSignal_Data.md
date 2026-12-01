@@ -68,5 +68,7 @@
 | Important audio cues are audible beneath music and rain | Not checked: needs a listening test (owner / D1). |
 
 ## Open questions for the owner
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Question 1 is built: `Choice.W02.DistrictPower` = Survivors / Gate, chosen at the transit relay. Combat stays out.
+
 1. **District outcome:** "powered for survivors or rerouted to stabilise a Meridian gate". This needs a documented enum key, proposed as `LastSignal_District_Power` {Undecided, Survivors, Gate}. Like the Echoes outcome, it was not added (decision 0006). Should both outcome choices go in together?
 2. **Combat:** the chapter is fully stealth and systems based. Security drones that pursue and attack, and turrets, are not built. The world doc says "the chapter should not require constant shooting", so this default fits.
