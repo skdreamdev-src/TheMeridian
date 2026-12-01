@@ -20,26 +20,32 @@ namespace
 
 TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 {
-	return { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian };
+	return { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian,
+		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 {
 	FMeridianContentCatalog Catalog;
-	Catalog.Worlds = { Hub, Echoes, LastSignal };
+	Catalog.Worlds = { Hub, Echoes, LastSignal, House };
 	Catalog.Items = { AnchorFragment, SurveyNotes };
-	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes };
-	Catalog.Abilities = { MemoryVision };
+	Catalog.Quests = { StationBetween, RootsThroughStone, FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes,
+		DistrictWithoutName, BlindTheWatchers, RelayTower, RouteThatShouldNotExist, SurvivorSignal };
+	Catalog.Abilities = { MemoryVision, SignalHijack };
 	Catalog.Dialogues = { KeeperIntro };
-	if (HubAudio) { Catalog.AudioStates.Add(HubAudio); }
-	if (EchoesAudio) { Catalog.AudioStates.Add(EchoesAudio); }
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio })
+	{
+		if (State) { Catalog.AudioStates.Add(State); }
+	}
 	return Catalog;
 }
 
 TArray<UObject*> FMeridianSliceContent::AllObjects() const
 {
-	TArray<UObject*> Objects = { Hub, Echoes, LastSignal, AnchorFragment, SurveyNotes, StationBetween, RootsThroughStone,
-		FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes, MemoryVision, KeeperIntro, HubAudio, EchoesAudio };
+	TArray<UObject*> Objects = { Hub, Echoes, LastSignal, House, AnchorFragment, SurveyNotes, StationBetween, RootsThroughStone,
+		FloodedArchive, ObservatoryBelow, ReturnToMeridian, MissingSurveyNotes, DistrictWithoutName, BlindTheWatchers, RelayTower,
+		RouteThatShouldNotExist, SurvivorSignal, MemoryVision, SignalHijack, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio,
+		LastSignalAlertAudio };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -185,9 +191,25 @@ namespace MeridianSlice
 		return Def;
 	}
 
-	FString SoundPath(const TCHAR* SoundName)
+	FString SoundPath(const TCHAR* SoundName, const TCHAR* Folder)
 	{
-		return FString::Printf(TEXT("/Game/Core/Audio/Slice/%s.%s"), SoundName, SoundName);
+		return FString::Printf(TEXT("/Game/Core/Audio/%s/%s.%s"), Folder, SoundName, SoundName);
+	}
+
+	UMeridianAbilityDefinition* MakeSignalHijack(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_SignalHijack"));
+		Def->AbilityId = MeridianTags::Ability_SignalHijack;
+		Def->HomeWorldId = MeridianTags::World_W02_LastSignal;
+		Def->DisplayName = FText::FromString(TEXT("Signal Hijack"));
+		Def->Description = FText::FromString(TEXT("Take over an exposed, powered network node for a short, bounded effect."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 2.0f;
+		Def->MaxCharges = 0; // unlimited; the node's own duration and cooldown bound it
+		Def->bRequiresTarget = true;
+		Def->RequiredTargetTags.AddTag(MeridianTags::AbilityTarget_SignalNode);
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W02_LastSignal);
+		return Def;
 	}
 
 	FMeridianAudioLayerDef Layer(const TCHAR* LayerId, EMeridianAudioBus Bus, const TCHAR* SoundName, float Volume)
@@ -239,6 +261,8 @@ namespace MeridianSlice
 			MeridianTags::Arrival_W01_CanopyApproach, TEXT("Restore power to the gate rotunda to open this gate."), Factory);
 		S.LastSignal = MakeWorldDef(MeridianTags::World_W02_LastSignal, 2, TEXT("Last Signal"), TEXT("/Game/Worlds/W02_LastSignal/L_W02_LastSignal.L_W02_LastSignal"),
 			MeridianTags::Arrival_W02_Entry, TEXT("The signal is too weak. Restore the first Anchor to stabilise this gate."), Factory);
+		S.House = MakeWorldDef(MeridianTags::World_W03_House, 3, TEXT("The House That Remembers"), TEXT("/Game/Worlds/W03_House/L_W03_House.L_W03_House"),
+			MeridianTags::Arrival_W03_Entry, TEXT("The gate shows a house, then nothing. The transit network must be restored first."), Factory);
 
 		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
 		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
@@ -279,14 +303,66 @@ namespace MeridianSlice
 			Stage(TEXT("Search"), { Objective(TEXT("FindSurveyCamp")), Objective(TEXT("RecoverSurveyNotes")) }) }, Factory);
 		S.MissingSurveyNotes->RewardItems = { { S.SurveyNotes, 1 } };
 
+		// Chapter 2 — Last Signal (Docs/Design/W02_LastSignal_Data.md)
+		const FGameplayTag W02 = MeridianTags::World_W02_LastSignal;
+		S.DistrictWithoutName = MakeQuestDef(TEXT("Quest.W02.DistrictWithoutName"), W02, EMeridianQuestCategory::Main, { S.ReturnToMeridian->QuestId }, {
+			Stage(TEXT("Arrive"), { Objective(TEXT("ReachMarketCanyon")), Objective(TEXT("ReadPatrolNotice"), true) }),
+			Stage(TEXT("Signal"), { Objective(TEXT("TraceRepeatingSignal")) }) }, Factory);
+		S.DistrictWithoutName->RewardAbilities.AddTag(MeridianTags::Ability_SignalHijack);
+
+		S.BlindTheWatchers = MakeQuestDef(TEXT("Quest.W02.BlindTheWatchers"), W02, EMeridianQuestCategory::Main, { S.DistrictWithoutName->QuestId }, {
+			Stage(TEXT("Hijack"), { Objective(TEXT("HijackCamera")) }),
+			Stage(TEXT("Route"), { Objective(TEXT("ReachServiceYard")) }) }, Factory);
+
+		S.RelayTower = MakeQuestDef(TEXT("Quest.W02.RelayTower"), W02, EMeridianQuestCategory::Main, { S.BlindTheWatchers->QuestId }, {
+			Stage(TEXT("Infiltrate"), { Objective(TEXT("EnterRelayTower")) }),
+			Stage(TEXT("Recover"), { Objective(TEXT("RecoverNetworkRecording")) }) }, Factory);
+		S.RelayTower->RewardEvidenceIds = { TEXT("Evidence.W02.NetworkRecording") };
+
+		S.RouteThatShouldNotExist = MakeQuestDef(TEXT("Quest.W02.RouteThatShouldNotExist"), W02, EMeridianQuestCategory::Main, { S.RelayTower->QuestId }, {
+			Stage(TEXT("Relay"), { Objective(TEXT("ActivateTransitRelay")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("RestoreTransitWing")) }) }, Factory);
+		FMeridianStateEffect SignalRestored;
+		SignalRestored.Key = TEXT("Anchor_LastSignal_Restored");
+		SignalRestored.Type = EMeridianStateType::Bool;
+		SignalRestored.BoolValue = true;
+		S.RouteThatShouldNotExist->CompletionStateEffects = { SignalRestored };
+		S.RouteThatShouldNotExist->UnlockHubRoomIds = { TEXT("Hub.TransitWing") };
+		S.RouteThatShouldNotExist->RewardEvidenceIds = { TEXT("Evidence.W02.TrainRoute") };
+		S.RouteThatShouldNotExist->UnlockWorldIds.AddTag(MeridianTags::World_W03_House);
+
+		S.SurvivorSignal = MakeQuestDef(TEXT("Quest.W02.SurvivorSignal"), W02, EMeridianQuestCategory::Side, { S.DistrictWithoutName->QuestId }, {
+			Stage(TEXT("Answer"), { Objective(TEXT("FindSurvivorBeacon")), Objective(TEXT("AnswerFromAntenna")) }) }, Factory);
+		S.SurvivorSignal->RewardEvidenceIds = { TEXT("Evidence.W02.SurvivorLog") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
+		S.SignalHijack = MakeSignalHijack(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
-		S.MemoryVision->ActivateSound.Reset();
-		S.MemoryVision->FailSound.Reset();
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack })
+		{
+			Ability->ActivateSound.Reset();
+			Ability->FailSound.Reset();
+		}
 		if (bIncludeAudio)
 		{
 			S.HubAudio = MakeHubAudio(Factory);
 			S.EchoesAudio = MakeEchoesAudio(Factory);
+			// Last Signal: rain under the shared theme. Detection adds the tension pulse and lowers the theme (never
+			// stopping it, so it does not restart after the escape: 02_Last_Signal.md "adds a rhythmic tension layer").
+			S.LastSignalAudio = MakeAudioState(TEXT("Audio.W02.TransitUnderpass"), W02,
+				{ Layer(TEXT("Rain"), EMeridianAudioBus::Ambience, TEXT("SW_RainBed"), 0.9f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.3f) }, 3.0f, 2.0f, Factory);
+			S.LastSignalAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_RainBed"), TEXT("W02"))));
+			S.LastSignalAudio->AlertStateId = TEXT("Audio.W02.Alert");
+			S.LastSignalAlertAudio = MakeAudioState(TEXT("Audio.W02.Alert"), W02,
+				{ Layer(TEXT("Rain"), EMeridianAudioBus::Ambience, TEXT("SW_RainBed"), 0.9f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.12f),
+				  Layer(TEXT("Tension"), EMeridianAudioBus::Music, TEXT("SW_TensionPulse"), 0.7f) }, 0.8f, 2.5f, Factory);
+			S.LastSignalAlertAudio->Layers[0].Sound = S.LastSignalAudio->Layers[0].Sound;
+			S.LastSignalAlertAudio->Layers[2].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_TensionPulse"), TEXT("W02"))));
+			S.LastSignalAlertAudio->bWorldDefault = false;
+			S.SignalHijack->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_SignalHijack"), TEXT("Abilities"))));
+			S.SignalHijack->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

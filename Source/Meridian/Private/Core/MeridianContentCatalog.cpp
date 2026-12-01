@@ -290,10 +290,22 @@ namespace MeridianContent
 
 		// Audio states and world coverage.
 		TSet<FGameplayTag> WorldsWithAudio;
+		TSet<FName> AudioStateIds;
+		for (const UMeridianAudioStateDefinition* Audio : Catalog.AudioStates)
+		{
+			if (Audio) { AudioStateIds.Add(Audio->AudioStateId); }
+		}
 		for (const UMeridianAudioStateDefinition* Audio : Catalog.AudioStates)
 		{
 			if (!Audio) { continue; }
-			WorldsWithAudio.Add(Audio->WorldId);
+			if (Audio->bWorldDefault)
+			{
+				WorldsWithAudio.Add(Audio->WorldId);
+			}
+			if (!Audio->AlertStateId.IsNone() && !AudioStateIds.Contains(Audio->AlertStateId))
+			{
+				Error(FString::Printf(TEXT("[%s] alert variant %s does not exist"), *Audio->AudioStateId.ToString(), *Audio->AlertStateId.ToString()));
+			}
 			if (!WorldsById.Contains(Audio->WorldId))
 			{
 				Warn(FString::Printf(TEXT("[%s] world %s has no world definition yet"), *Audio->AudioStateId.ToString(), *Audio->WorldId.ToString()));
@@ -309,6 +321,7 @@ namespace MeridianContent
 			if (!WorldsWithAudio.Contains(World->WorldId))
 			{
 				Warn(FString::Printf(TEXT("[%s] has no audio state (worlds must never be silent)"), *World->WorldId.ToString()));
+				// (only world-default states count: an alert variant alone would leave the world silent on entry)
 			}
 		}
 

@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b, M1c (playable graybox vertical slice), M1.9 (world audio), the packaged-build smoke test and **M1.11 front end (main menu, pause, settings)** done. The Echoes vertical slice is functionally complete end to end; next: chapter 2 (Last Signal) systems and content |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build) done; **M2 chapter 2 Last Signal (stealth, Signal Hijack, graybox, quests 2.1–2.4 + side quest)** done, verified headless. Next: chapter 3 (The House That Remembers) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **42/42 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 49/49 steps** from the main menu through the whole slice and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **45/45 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 79/79 steps** from the main menu through chapters 1 and 2 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | Chapter 2 (Last Signal): world definition, audio state, stealth/hacking rules, graybox map, quests (campaign order) |
+| Next task | Chapter 3 (The House That Remembers): Spatial Echo, room-state rules, graybox house, quests 3.1–3.4 |
 
 ---
 
@@ -100,6 +100,18 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Menus | `UMeridianMenuSubsystem` (Slate from code):<br>• main, pause, settings and two confirmations;<br>• keyboard, mouse and gamepad; Escape/B goes back; Escape/Start toggles pause (`IA_Pause`, works while paused);<br>• fonts follow the text-size setting | Autoplay (`widget=1`: the widgets are built and added to the viewport even headless) |
 | Settings screen | 8 audio sliders; subtitles, speaker names, subtitle size and background; text size; camera shake; motion blur; reduce flashing; interact hold/toggle; reset to defaults | Autoplay: subtitle size Large, text 1.25×, music 60 % → applied live (theme 0.349 = gain × 0.6) and on disk after Back |
 
+### M2 — Chapter 2, Last Signal (decision 0006, verified headless; design data `Docs/Design/W02_LastSignal_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Detection model | `MeridianStealth::`: view cone; distance-weighted suspicion; Unaware/Suspicious/Alerted with alert hold, drain and hysteresis | `Meridian.Stealth.ViewCone`, `.SuspicionIsReadableAndFair` |
+| Signal Hijack rules | `MeridianHijack::`: powered/exposed checks with reasons; bounded (≤ 120 s), temporary, no stacking; refusals do not extend effects | `Meridian.Stealth.HijackIsBoundedAndExplained` |
+| Stealth actors | `AMeridianSecurityDetector`: camera sweep or drone patrol; line of sight; alert cue, message and recovery.<br>Network actors:<br>• `AMeridianSignalNode`: camera loop, drone reroute, distraction, door unlock, power cut;<br>• `AMeridianDoor`: never closes on the player; fails open without power;<br>• `AMeridianPowerSwitch`;<br>• `AMeridianHazardVolume`.<br>`UMeridianStealthSubsystem` (HUD + audio); interactables can refuse an ability before it is spent (`CanRespondToAbility`) | Autoplay |
+| Adaptive audio | `bWorldDefault` + `AlertStateId` on audio states; `SetSecurityAlert` switches the mix while alerted. Generated sounds: rain bed, tension pulse (100 bpm), hijack cue, detection sting | `Meridian.Integration.WorldAudio`; autoplay |
+| Content | World W03 (locked gate); quests 2.1–2.4 + side quest; ability `Ability.SignalHijack`; 2 audio states; world-state key `Anchor_LastSignal_Restored` | `Meridian.Content.*`, `Meridian.World.StateRegistryRules` |
+| Graybox map | `/Game/Worlds/W02_LastSignal/L_W02_LastSignal`: underpass → market → camera checkpoint or flooded tunnel → yard → Relay Tower (hacked front door or powered-down maintenance door, distractable camera, sealed node) → transit platform. The hub gains the transit console, the transit wing and the House gate | Autoplay |
+| Safe travel to unbuilt worlds | `RequestTravel` refuses a world whose map does not exist (`MapUnavailable`) before changing anything | Autoplay: the House gate refuses; the player stays in the hub |
+| Fixes found by the autoplay | • An alert mix without the theme made it restart after every escape; the theme now stays, quieter.<br>• An engine-side load failure for an unbuilt world would have dropped the player at the main menu; travel now refuses first | Autoplay re-run |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -152,6 +164,17 @@ M1.11 evidence:
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
 
+M2 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` | 14 sounds, 0 problems. The 10 earlier WAVs are byte-identical; 4 new: `SW_RainBed`, `SW_TensionPulse`, `SW_SignalHijack`, `SW_Detected` |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `4 imported`; `24 asset(s) in the slice, 9 written (9 new), 15 unchanged`; `Saved map .../L_W02_LastSignal.umap (result 0)`; 1 expected warning (`World.W03.House has no audio state`) |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M2_final3` | `Result: Succeeded`, 0 compiler warnings; `Tests: 45 passed, 0 failed, 45 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| Mutation check: 3 bugs injected (no hysteresis; refused hijacks extend the effect; distance does not affect detection) | The first run caught 2 of 3. The no-flicker test did not exercise the threshold, so it was strengthened: suspicion now dithers across the threshold. Re-run: the hysteresis mutation fails it (31 state flips). Code restored byte-identical (`cmp`); 45/45 pass again |
+| `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 79/79 steps, all steps passed (exit 0)`. Chapter 2 steps:<br>• gate travel; rain mix with the theme continuing;<br>• patrol notice; market; survivor beacon "not yet";<br>• 2.1 (Signal Hijack unlocked); side quest;<br>• **detected at the checkpoint camera:** alerted in 2.6 s, alert mix, returned to safe ground; calm again after 3.1 s;<br>• camera loop, then walking past it unseen; 2.2;<br>• live water returns the player; the isolated junction makes the tunnel safe;<br>• sealed node refuses and the ability is not spent;<br>• maintenance door fails open; tower door hijacked; PA distraction; 2.3;<br>• relay; return; transit wing dark → restored (chapter 2 complete) → opens;<br>• the House gate refuses safely, and the player is still in the hub 1.5 s later |
+
 Issues found and fixed during the work:
 - Every content-build save rewrote all 15 data assets (a new byte layout each save), churning Git LFS. The build now saves only changed assets.
 - A byte-level snapshot comparison flagged every asset with text, because a regenerated `FText::FromString` has no localization key yet. The comparison is now per property, matching the editor's own rule.
@@ -187,8 +210,8 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **Chapter 2, Last Signal (W02):** world definition and audio state (the validator already flags its missing audio), stealth/detection and hacking rules as tested logic, graybox map, chapter quests, then the W02 entries in the autoplay.
-- Chapters 3–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
+- **Chapter 3, The House That Remembers (W03):** Spatial Echo (room-state / hidden adjacency rules), graybox house, quests 3.1–3.4, audio state, then the W03 entries in the autoplay. The W03 world definition and locked gate already exist.
+- Chapters 4–8 in campaign order (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
 - Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).

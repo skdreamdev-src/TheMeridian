@@ -68,6 +68,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
 	TArray<FMeridianAudioLayerDef> Layers;
 
+	/** The state a world starts in when entered. False for variants (alert, areas) that something else selects. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
+	bool bWorldDefault = true;
+
+	/** Variant played while security is alerted (adds a tension layer); none = no change on detection. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
+	FName AlertStateId;
+
 	/** Time for this state's layers to fade in when it becomes active. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Transition", meta = (ClampMin = "0", ClampMax = "30"))
 	float FadeInSeconds = 2.0f;

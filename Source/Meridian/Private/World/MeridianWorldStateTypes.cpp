@@ -74,15 +74,20 @@ const FMeridianWorldStateRegistry& FMeridianWorldStateRegistry::Project()
 	{
 		FMeridianWorldStateRegistry R;
 
-		// M1/M2 (Echoes vertical slice) needs only this key. Add others when their milestone starts,
-		// each with description, save/migration notes in Docs/SAVE_SCHEMA.md and a test.
-		FMeridianStateKeyDef AnchorEchoes;
-		AnchorEchoes.Key = TEXT("Anchor_Echoes_Restored");
-		AnchorEchoes.Type = EMeridianStateType::Bool;
-		AnchorEchoes.DefaultBool = false;
-		AnchorEchoes.Description = TEXT("Set by the World 1 finale. Visible consequence: the Archive wing opens in The Meridian.");
-		const FMeridianResult Result = R.Register(AnchorEchoes);
-		check(Result.IsOk());
+		// Keys are added when their chapter starts (ProjectBrief/DESIGN/Narrative/World_State_Matrix.md), each with
+		// a description, save/migration notes in Docs/SAVE_SCHEMA.md and a test.
+		auto RegisterBool = [&R](const TCHAR* Key, const TCHAR* Description)
+		{
+			FMeridianStateKeyDef Def;
+			Def.Key = Key;
+			Def.Type = EMeridianStateType::Bool;
+			Def.DefaultBool = false;
+			Def.Description = Description;
+			const FMeridianResult Result = R.Register(Def);
+			check(Result.IsOk());
+		};
+		RegisterBool(TEXT("Anchor_Echoes_Restored"), TEXT("Set by the World 1 finale. Visible consequence: the Archive wing opens in The Meridian."));
+		RegisterBool(TEXT("Anchor_LastSignal_Restored"), TEXT("Set by the World 2 finale (2.4). Visible consequence: the Transit wing opens in The Meridian (more power and transit options)."));
 
 		return R;
 	}();

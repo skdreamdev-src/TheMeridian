@@ -1,6 +1,10 @@
 #include "Game/MeridianAutoplaySubsystem.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Audio/MeridianAudioSubsystem.h"
+#include "Stealth/MeridianNetworkActors.h"
+#include "Stealth/MeridianSecurityDetector.h"
+#include "Stealth/MeridianStealthSubsystem.h"
+#include "World/MeridianWorldStateSubsystem.h"
 #include "Core/MeridianGameplayTags.h"
 #include "Core/MeridianProfileAccess.h"
 #include "Dom/JsonObject.h"
@@ -564,6 +568,251 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		};
 		Steps.Add(Step);
 	}
+	// --- Chapter 2: Last Signal ---
+	auto Detector = [this](const TCHAR* Tag) { return Cast<AMeridianSecurityDetector>(FindTagged(Tag)); };
+	auto Door = [this](const TCHAR* Tag) { return Cast<AMeridianDoor>(FindTagged(Tag)); };
+	auto Hazard = [this](const TCHAR* Tag) { return Cast<AMeridianHazardVolume>(FindTagged(Tag)); };
+	auto PlayerNear = [this](const FVector& Location, float Radius)
+	{
+		return GetPlayer() && FVector::Dist2D(GetPlayer()->GetActorLocation(), Location) < Radius;
+	};
+	// Interact and keep the result text for the check.
+	auto InteractInto = [this](TSharedRef<FString> Out)
+	{
+		return [this, Out](FString& Note)
+		{
+			if (AMeridianCharacter* Player = GetPlayer())
+			{
+				Player->Interaction->UpdateFocus();
+				*Out = Player->InteractOrAdvance().ToString();
+				Note = *Out;
+			}
+		};
+	};
+	auto AbilityInto = [this](TSharedRef<FString> Out)
+	{
+		return [this, Out](FString& Note)
+		{
+			if (AMeridianCharacter* Player = GetPlayer())
+			{
+				*Out = Player->UseWorldAbility().ToString();
+				Note = *Out;
+			}
+		};
+	};
+	auto WaitStep = [](const FString& Name, double Seconds)
+	{
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [Seconds](double Elapsed, FString&) { return Elapsed > Seconds ? EStatus::Passed : EStatus::Running; };
+		return Step;
+	};
+
+	Steps.Add(Act(TEXT("Activate the Last Signal gate (2.1 starts)"), TEXT("LastSignalGate"), Interact,
+		[this]() { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W02.DistrictWithoutName")) == EMeridianQuestState::Active; }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: Last Signal loaded, arrival completed"), TEXT("L_W02_LastSignal"), MeridianTags::World_W02_LastSignal));
+	{
+		FStep Step;
+		Step.Name = TEXT("Last Signal audio: rain fades in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W02.TransitUnderpass"), TEXT("Rain"));
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Read the patrol notice (optional objective)"), TEXT("PatrolNotice"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.DistrictWithoutName"), TEXT("ReadPatrolNotice")); }));
+	Steps.Add(Enter(TEXT("Reach the market canyon"), TEXT("ReachMarketCanyon"),
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.DistrictWithoutName"), TEXT("ReachMarketCanyon")); }));
+	{
+		TSharedRef<FString> Result = MakeShared<FString>();
+		Steps.Add(Act(TEXT("Survivor beacon before 2.1 is done: 'not yet'"), TEXT("SurvivorBeacon"), InteractInto(Result),
+			[this, Result]() { return Result->Contains(TEXT("QuestPrerequisitesNotMet")) && !ObjectiveDone(TEXT("Quest.W02.SurvivorSignal"), TEXT("FindSurvivorBeacon")); }));
+	}
+	Steps.Add(Act(TEXT("Trace the repeating signal (2.1 complete, Signal Hijack unlocked)"), TEXT("SignalReceiver"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W02.DistrictWithoutName")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_SignalHijack)
+			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W02.BlindTheWatchers")) == EMeridianQuestState::Active; }));
+	Steps.Add(Act(TEXT("Find the survivor beacon (side quest starts)"), TEXT("SurvivorBeacon"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.SurvivorSignal"), TEXT("FindSurvivorBeacon")); }));
+	Steps.Add(Act(TEXT("Answer from the rooftop antenna (side quest complete)"), TEXT("RooftopAntenna"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W02.SurvivorSignal")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.SurvivorLog"))); }));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<bool> bAlertMix = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Walk into the checkpoint camera's view: readable warning, then detected, alert music, returned to safe ground");
+		Step.TimeoutSeconds = 15.0f;
+		Step.Run = [this, Phase, bAlertMix, Detector, PlayerNear, Audio](double, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Camera = Detector(TEXT("CheckpointCamera"));
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Camera || !Player)
+			{
+				return EStatus::Running;
+			}
+			if (*Phase == 0)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(3700, 200, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			*bAlertMix |= Audio()->GetCurrentStateId() == FName(TEXT("Audio.W02.Alert"));
+			Note = FString::Printf(TEXT("suspicion=%.2f state=%d alerts=%d alertMix=%d"), Camera->GetDetectorState().Suspicion,
+				static_cast<int32>(Camera->GetDetectorState().State), Camera->GetAlertCount(), *bAlertMix ? 1 : 0);
+			return Camera->GetAlertCount() >= 1 && *bAlertMix && PlayerNear(FVector(3300, 1050, 0), 150.0f) && SawMessage(TEXT("Detected by the"))
+				? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Out of sight: the alert fades and the calm mix returns");
+		Step.TimeoutSeconds = 15.0f;
+		Step.Run = [this, Audio](double, FString& Note) -> EStatus
+		{
+			float Suspicion = 0.0f;
+			const EMeridianAlertState Alert = GetGameWorld()->GetSubsystem<UMeridianStealthSubsystem>()->GetHighestAlert(Suspicion);
+			Note = FString::Printf(TEXT("alert=%d suspicion=%.2f audio=%s"), static_cast<int32>(Alert), Suspicion, *Audio()->GetCurrentStateId().ToString());
+			return Alert != EMeridianAlertState::Alerted && Audio()->GetCurrentStateId() == FName(TEXT("Audio.W02.TransitUnderpass")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Signal Hijack the checkpoint node: camera loop"), TEXT("CheckpointNode"), UseAbility,
+		[this, Detector, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W02.BlindTheWatchers"), TEXT("HijackCamera")) && Detector(TEXT("CheckpointCamera"))->IsBlind()
+			&& PlayedCue(TEXT("SW_SignalHijack")); }));
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> AlertsBefore = MakeShared<int32>(0);
+		TSharedRef<float> SuspicionBefore = MakeShared<float>(0.0f);
+		FStep Step;
+		Step.Name = TEXT("Walk through the checkpoint while the camera loops: unseen; reach the service yard (2.2 complete)");
+		Step.Run = [this, Phase, AlertsBefore, SuspicionBefore, Detector](double Elapsed, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Camera = Detector(TEXT("CheckpointCamera"));
+			AMeridianCharacter* Player = GetPlayer();
+			if (*Phase == 0)
+			{
+				*AlertsBefore = Camera->GetAlertCount();
+				*SuspicionBefore = Camera->GetDetectorState().Suspicion; // may still be draining from the earlier detection
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(3900, 200, 110), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("blind=%d suspicion=%.2f alerts=%d"), Camera->IsBlind() ? 1 : 0, Camera->GetDetectorState().Suspicion, Camera->GetAlertCount());
+			if (Camera->GetDetectorState().Suspicion > *SuspicionBefore + 0.001f || Camera->GetAlertCount() != *AlertsBefore)
+			{
+				return EStatus::Failed; // suspicion rose: seen while looped
+			}
+			*SuspicionBefore = Camera->GetDetectorState().Suspicion;
+			if (*Phase == 1 && Elapsed > 2.0)
+			{
+				TeleportInto(TEXT("ReachServiceYard"), Note);
+				*Phase = 2;
+			}
+			return *Phase == 2 && QuestDone(TEXT("Quest.W02.BlindTheWatchers"))
+				&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W02.RelayTower")) == EMeridianQuestState::Active
+				? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Tunnel route: live water sends you back; isolating the junction makes it safe (fallback without hacking)");
+		Step.Run = [this, Phase, Hazard, PlayerNear](double Elapsed, FString& Note) -> EStatus
+		{
+			AMeridianHazardVolume* Water = Hazard(TEXT("LiveWater"));
+			AMeridianCharacter* Player = GetPlayer();
+			Note = FString::Printf(TEXT("phase=%d triggers=%d powered=%d"), *Phase, Water ? Water->GetTriggerCount() : -1, Water && Water->IsPowered() ? 1 : 0);
+			switch (*Phase)
+			{
+			case 0:
+				TeleportInto(TEXT("LiveWater"), Note);
+				*Phase = 1;
+				return EStatus::Running;
+			case 1:
+				if (Water->GetTriggerCount() == 1 && PlayerNear(FVector(3400, -1050, 0), 150.0f) && SawMessage(TEXT("The water is live")))
+				{
+					*Phase = 2;
+				}
+				return EStatus::Running;
+			case 2:
+				if (StandFacing(TEXT("TunnelJunction"), Note))
+				{
+					*Phase = 3;
+				}
+				return EStatus::Running;
+			case 3:
+				if (Elapsed < AutoplaySettleSeconds)
+				{
+					return EStatus::Running;
+				}
+				Player->Interaction->UpdateFocus();
+				Note = Player->InteractOrAdvance().ToString();
+				*Phase = 4;
+				return EStatus::Running;
+			case 4:
+				if (Water->IsPowered())
+				{
+					return EStatus::Failed;
+				}
+				TeleportInto(TEXT("LiveWater"), Note);
+				*Phase = 5;
+				return EStatus::Running;
+			default:
+				// Unpowered: standing in the water is harmless.
+				return Elapsed > 1.0 ? (Water->GetTriggerCount() == 1 && PlayerNear(Water->GetActorLocation(), 200.0f) ? EStatus::Passed : EStatus::Failed) : EStatus::Running;
+			}
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<FString> Result = MakeShared<FString>();
+		Steps.Add(Act(TEXT("Sealed relay node: refuses with an explanation, ability not spent"), TEXT("SealedRelayNode"), AbilityInto(Result),
+			[this, Result]() { return Result->Contains(TEXT("HijackNodeIsolated")) && SawMessage(TEXT("isolated network"))
+				&& GetPlayer()->Abilities->GetCooldownRemaining(MeridianTags::Ability_SignalHijack) <= 0.0f; }));
+	}
+	Steps.Add(Act(TEXT("Cut the maintenance junction: the side door fails open (no-hack route)"), TEXT("TowerJunction"), Interact,
+		[Door]() { return Door(TEXT("TowerMaintenanceDoor")) && Door(TEXT("TowerMaintenanceDoor"))->IsOpen(); }));
+	Steps.Add(Act(TEXT("Signal Hijack the tower door node: the front door opens"), TEXT("TowerDoorNode"), UseAbility,
+		[Door]() { return Door(TEXT("TowerFrontDoor")) && Door(TEXT("TowerFrontDoor"))->IsOpen(); }));
+	Steps.Add(WaitStep(TEXT("Wait out the Signal Hijack cooldown"), 2.3));
+	Steps.Add(Act(TEXT("Hijack the PA node: the tower camera turns toward the noise"), TEXT("TowerPANode"), UseAbility,
+		[Detector]() { return Detector(TEXT("TowerCamera")) && Detector(TEXT("TowerCamera"))->IsDistracted(); }));
+	Steps.Add(Enter(TEXT("Enter the relay tower while the camera looks away"), TEXT("EnterRelayTower"),
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.RelayTower"), TEXT("EnterRelayTower")); }));
+	Steps.Add(Act(TEXT("Recover the message capsule (2.3 complete)"), TEXT("MessageCapsule"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W02.RelayTower")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.NetworkRecording"))); }));
+	Steps.Add(Act(TEXT("Activate the transit relay (2.4)"), TEXT("TransitRelay"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("ActivateTransitRelay")); }));
+	Steps.Add(Act(TEXT("Step through the Last Signal return gate"), TEXT("W02ReturnGate"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Last Signal"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Transit wing still dark before the console"), TEXT("TransitWingDoor"), Interact, [this]() { return SawMessage(TEXT("transit wing is dark")); }));
+	Steps.Add(Act(TEXT("Restore the transit wing (chapter 2 complete)"), TEXT("TransitConsole"), Interact,
+		[this, Profile]()
+		{
+			bool bRestored = false;
+			GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetBool(TEXT("Anchor_LastSignal_Restored"), bRestored);
+			return QuestDone(TEXT("Quest.W02.RouteThatShouldNotExist")) && bRestored && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.TransitWing")))
+				&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W03_House)
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.TrainRoute")));
+		}));
+	Steps.Add(Act(TEXT("Transit wing opens"), TEXT("TransitWingDoor"), Interact, [this]() { return SawMessage(TEXT("transit wing opens")); }));
+	{
+		TSharedRef<FString> Result = MakeShared<FString>();
+		Steps.Add(Act(TEXT("House gate: unlocked, but chapter 3's map is not built: refused safely, player stays in the hub"), TEXT("HouseGate"), InteractInto(Result),
+			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
+				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
+				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));
+	}
+	Steps.Add(WaitStep(TEXT("Still in the hub a moment later (no engine travel fallback)"), 1.5));
+	{
+		FStep Step;
+		Step.Name = TEXT("Still in the hub, not sent to the main menu");
+		Step.Run = [this](double, FString&) { return IsMapLoaded(TEXT("L_Meridian_Hub")) && GetPlayer() ? EStatus::Passed : EStatus::Failed; };
+		Steps.Add(Step);
+	}
+
 	{
 		FStep Step;
 		Step.Name = TEXT("Pause menu pauses the game");

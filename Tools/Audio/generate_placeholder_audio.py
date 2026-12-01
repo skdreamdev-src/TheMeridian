@@ -474,6 +474,122 @@ def gate_travel(seed: int = 6001) -> np.ndarray:
     return normalise(fade_edges(out, 0.02, 0.4), peak_dbfs=-6.0)
 
 
+# ------------------------------------------------------------------------------------- Last Signal (W02)
+
+def rain_bed(seed: int = 7001, seconds: float = 40.0) -> np.ndarray:
+    """Last Signal street: rain on hard surfaces, transformer hum, distant traffic, a far transit chime."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+
+    # Rain body: bright, dense noise with a slow intensity drift.
+    drift = 0.8 + 0.2 * smooth_random(rng, n, seconds, 3)
+    rain = spectral_filter(noise(rng, n, 2), lo=400.0, hi=9000.0, tilt=-0.25)
+    out += rain / np.std(rain) * drift[:, None] * 0.35
+    # Droplets: many tiny clicks on metal and puddles.
+    for _ in range(int(seconds * 60)):
+        m = int(rng.uniform(0.004, 0.012) * SR)
+        tt = np.arange(m) / SR
+        f = rng.uniform(1800.0, 6000.0)
+        drop = np.sin(2 * np.pi * f * tt) * np.exp(-tt / (m / SR / 4.0)) * env_ar(m, 0.0005, m / SR * 0.5)
+        add_circular(out, int(rng.uniform(0, seconds) * SR), drop, pan=rng.uniform(-1, 1), gain=rng.uniform(0.01, 0.04))
+
+    # Transformer hum: 60 Hz family (on the loop grid) with a little buzz.
+    for freq, amp in ((60.0, 1.0), (120.0, 0.6), (180.0, 0.35), (240.0, 0.2), (300.0, 0.1)):
+        for ch in range(2):
+            out[:, ch] += amp * 0.05 * np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28))
+    buzz = spectral_filter(noise(rng, n), lo=900.0, hi=2400.0) * (0.5 + 0.5 * np.sin(2 * np.pi * 120.0 * t)) ** 4
+    out += (buzz / np.std(buzz) * 0.012)[:, None]
+
+    # Distant traffic: low swells passing left to right.
+    for _ in range(9):
+        m = int(rng.uniform(4.0, 8.0) * SR)
+        tt = np.arange(m) / SR
+        swell = spectral_filter(noise(rng, m), lo=60.0, hi=500.0) * np.sin(np.pi * tt / tt[-1]) ** 2
+        swell = swell / np.std(swell) * 0.10
+        start = int(rng.uniform(0, seconds) * SR)
+        pan_from, pan_to = rng.uniform(-1, 0), rng.uniform(0, 1)
+        idx = (start + np.arange(m)) % n
+        pans = np.linspace(pan_from, pan_to, m)
+        theta = (pans + 1.0) * np.pi / 4.0
+        np.add.at(out[:, 0], idx, swell * np.cos(theta))
+        np.add.at(out[:, 1], idx, swell * np.sin(theta))
+
+    # A far transit chime twice per loop (two soft tones, heavily reverberant later).
+    for start_s in (9.0, 29.0):
+        chime = np.concatenate([bell(midi_hz(76), 1.2, rng), np.zeros(int(0.05 * SR))])
+        chime2 = bell(midi_hz(72), 1.6, rng)
+        add_circular(out, int(start_s * SR), chime, pan=0.4, gain=0.05)
+        add_circular(out, int((start_s + 0.45) * SR), chime2, pan=0.4, gain=0.05)
+
+    out = reverb_circular(out, reverb_ir(rng, 2.5, 0.6, brightness=7000.0), wet=0.25)
+    return normalise(out, rms_dbfs=-23.0)
+
+
+def tension_pulse(seed: int = 7002, seconds: float = 19.2) -> np.ndarray:
+    """Detection layer: a low pulse at 100 bpm (32 beats per loop), off-beat ticks, a quiet dissonant pad."""
+    rng = np.random.default_rng(seed)
+    n = int(round(seconds * SR))
+    out = np.zeros((n, 2))
+    beat = 0.6
+    for index in range(32):
+        start = int(round(index * beat * SR))
+        m = int(0.5 * SR)
+        tt = np.arange(m) / SR
+        accent = 1.0 if index % 4 == 0 else 0.7
+        freq = midi_hz(26) * (1.0 + 0.6 * np.exp(-tt / 0.03))  # pitch drop for the attack
+        pulse = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-tt / 0.18) * accent
+        pulse += 0.3 * np.sin(4 * np.pi * np.cumsum(freq) / SR) * np.exp(-tt / 0.08) * accent
+        add_circular(out, start, pulse * env_ar(m, 0.002, 0.05), gain=0.6)
+        tick_m = int(0.06 * SR)
+        tick = spectral_filter(noise(rng, tick_m), lo=5000.0, hi=11000.0) * np.exp(-np.arange(tick_m) / SR / 0.012)
+        add_circular(out, start + int(beat * 0.5 * SR), tick / np.std(tick), pan=0.3 if index % 2 else -0.3, gain=0.03)
+    t = np.arange(n) / SR
+    grid = 1.0 / seconds
+    for freq, amp in ((round(midi_hz(50) / grid) * grid, 0.08), (round(midi_hz(51) / grid) * grid, 0.06)):  # minor second, on the grid
+        for ch in range(2):
+            out[:, ch] += amp * np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28)) * (0.7 + 0.3 * np.sin(2 * np.pi * t / (seconds / 2)))
+    out = reverb_circular(out, reverb_ir(rng, 1.5, 0.3), wet=0.15)
+    return normalise(out, rms_dbfs=-21.0)
+
+
+def hijack_cue(seed: int = 7003) -> np.ndarray:
+    """Signal Hijack: a burst of data chirps and a rising digital sweep (distinct from menu sounds)."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(1.2 * SR))
+    position = 0
+    for _ in range(9):
+        m = int(rng.uniform(0.025, 0.05) * SR)
+        tt = np.arange(m) / SR
+        f = rng.choice([1200.0, 1600.0, 2400.0, 3200.0])
+        chirp_sig = np.sign(np.sin(2 * np.pi * f * tt)) * 0.5 * env_ar(m, 0.002, 0.008)
+        add_linear(out, position, chirp_sig)
+        position += m + int(rng.uniform(0.005, 0.02) * SR)
+    m = int(0.5 * SR)
+    tt = np.arange(m) / SR
+    sweep = np.sin(2 * np.pi * np.cumsum(400.0 * 2.0 ** (tt / 0.12)) / SR) * env_ar(m, 0.01, 0.25) * 0.6
+    add_linear(out, position, sweep)
+    out = spectral_filter(out, hi=7000.0, order=1)
+    out = reverb_linear(out, reverb_ir(rng, 0.8, 0.15), wet=0.2)
+    return normalise(fade_edges(out, 0.002, 0.1), peak_dbfs=-8.0)
+
+
+def detected_sting(seed: int = 7004) -> np.ndarray:
+    """Detection: a two-tone alarm sting (tritone), firm but not a jump scare."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(1.0 * SR))
+    for start, note in ((0.0, 81), (0.16, 87), (0.32, 81)):
+        m = int(0.15 * SR)
+        tt = np.arange(m) / SR
+        f = midi_hz(note)
+        tone = sum(np.sin(2 * np.pi * f * k * tt) / k for k in (1, 3, 5)) * env_ar(m, 0.005, 0.04)
+        add_linear(out, int(start * SR), tone * 0.5)
+    out = spectral_filter(out, hi=4500.0, order=1)
+    out = reverb_linear(out, reverb_ir(rng, 1.0, 0.2), wet=0.2)
+    return normalise(fade_edges(out, 0.002, 0.15), peak_dbfs=-8.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -493,6 +609,15 @@ SOUNDS = [
     ("SW_Ability_Fail", ability_fail, False, "Sfx", "/Game/Core/Audio/Abilities", "Shared", "Ability",
      "Ability refused (no target / no charges)"),
     ("SW_Gate_Travel", gate_travel, False, "Sfx", "/Game/Core/Audio/Gates", "W00", "Gate", "Gate activation and travel rush"),
+    # Chapter 2 (appended: earlier files keep their dither seeds, so they stay byte-identical)
+    ("SW_RainBed", rain_bed, True, "Ambience", "/Game/Core/Audio/W02", "W02", "Ambience bed",
+     "Last Signal street: rain, droplets, transformer hum, distant traffic, far transit chime"),
+    ("SW_TensionPulse", tension_pulse, True, "Music", "/Game/Core/Audio/W02", "W02", "Music layer",
+     "Detection layer: 100 bpm low pulse, off-beat ticks, quiet minor-second pad"),
+    ("SW_SignalHijack", hijack_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W02", "Ability",
+     "Signal Hijack activation: data chirps and a rising digital sweep"),
+    ("SW_Detected", detected_sting, False, "Sfx", "/Game/Core/Audio/W02", "W02", "Security",
+     "Detection sting: two-tone alarm (tritone)"),
 ]
 
 

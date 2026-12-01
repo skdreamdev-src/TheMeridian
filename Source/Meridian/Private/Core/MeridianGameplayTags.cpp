@@ -14,7 +14,8 @@ namespace MeridianTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_Hub_Main, "Arrival.Hub.Main", "Meridian Arrival Concourse: new game spawn and default return point.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W01_CanopyApproach, "Arrival.W01.CanopyApproach", "Echoes of the Forgotten: Canopy Approach entry.");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W02_Entry, "Arrival.W02.Entry", "Last Signal: entry point (gate locked in the vertical slice; map built with chapter 2).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W02_Entry, "Arrival.W02.Entry", "Last Signal: Transit Underpass entry (chapter 2).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Arrival_W03_Entry, "Arrival.W03.Entry", "The House That Remembers: entry point (gate locked until chapter 2 is complete; map built with chapter 3).");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_MemoryVision, "Ability.MemoryVision", "World 1 signature ability.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SignalHijack, "Ability.SignalHijack", "World 2 signature ability.");
@@ -26,6 +27,7 @@ namespace MeridianTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_FieldStudy, "Ability.FieldStudy", "World 8 signature ability.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityTarget_MemoryAnchor, "AbilityTarget.MemoryAnchor", "Designed Memory Vision anchor object (Echoes: Memory Vision only triggers at these).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AbilityTarget_SignalNode, "AbilityTarget.SignalNode", "Hackable network node (Last Signal: Signal Hijack targets these).");
 
 	TArray<FGameplayTag> GetAllWorldIds()
 	{

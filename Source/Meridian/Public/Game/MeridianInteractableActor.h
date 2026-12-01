@@ -59,8 +59,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Ability")
 	TArray<FMeridianGameplayAction> AbilityActions;
 
+	/**
+	 * Asked before the ability is activated on this actor: a refusal (with a player-facing reason) leaves the
+	 * ability unspent. Default: accept.
+	 */
+	virtual FMeridianResult CanRespondToAbility(FGameplayTag AbilityId, FText& OutRefusal) const { return FMeridianResult::Ok(); }
+
 	/** Called by the player after a successful ability activation targeting this actor. */
-	FMeridianResult HandleAbility(FGameplayTag AbilityId);
+	virtual FMeridianResult HandleAbility(FGameplayTag AbilityId);
 
 	// IGameplayTagAssetInterface
 	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override { TagContainer.AppendTags(OwnedTags); }

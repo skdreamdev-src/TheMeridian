@@ -253,6 +253,20 @@ FMeridianResult AMeridianCharacter::UseWorldAbility()
 
 	Interaction->UpdateFocus();
 	AActor* Target = Interaction->GetFocusedActor();
+	if (const AMeridianInteractableActor* Responder = Cast<AMeridianInteractableActor>(Target))
+	{
+		FText Refusal;
+		const FMeridianResult Ready = Responder->CanRespondToAbility(Ability->AbilityId, Refusal);
+		if (!Ready.IsOk() && !Refusal.IsEmpty())
+		{
+			// The target explains why (e.g. an unpowered node); the ability is not spent.
+			if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
+			{
+				Feedback->PushMessage(Refusal, EMeridianFeedbackKind::Refusal);
+			}
+			return Ready;
+		}
+	}
 	const FMeridianResult Result = Abilities->TryActivateAbility(Ability->AbilityId, Target);
 	if (Result.IsOk())
 	{

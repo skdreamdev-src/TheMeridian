@@ -6,6 +6,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/PackageName.h"
 #include "UObject/UObjectGlobals.h"
 #include "Core/MeridianProfileAccess.h"
 
@@ -160,6 +161,15 @@ FMeridianResult UMeridianTravelSubsystem::RequestTravel(FGameplayTag WorldId, FG
 	if (!Result.IsOk())
 	{
 		return ReportTravel(TEXT("RequestTravel"), Result);
+	}
+	// A world whose map is not built (or not cooked) is refused here, before anything changes: an engine-side load
+	// failure would fall back to the default map (the main menu) instead of keeping the player where they are.
+	const FString MapPackage = Destination->Map.ToSoftObjectPath().GetLongPackageName();
+	if (MapPackage.IsEmpty() || !FPackageName::DoesPackageExist(MapPackage))
+	{
+		Machine.Fail();
+		return ReportTravel(TEXT("RequestTravel"), FMeridianResult::Fail(EMeridianReason::MapUnavailable,
+			FString::Printf(TEXT("%s: map %s does not exist"), *WorldId.ToString(), *MapPackage)));
 	}
 
 	bMapLoadedForPendingTravel = false;

@@ -67,6 +67,14 @@ New profile: located at `World.W00.Meridian` / `Arrival.Hub.Main`, with the hub 
 
 The ID-namespace rules for hub rooms, evidence, choice flags and relationships were added on 2026-11-30, before any save existed. They change validation only, not the struct layout, so the schema stays at v2.
 
+## Registered world-state keys
+Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); each key is added when its chapter starts. Adding a key does not change the struct layout: older saves simply do not contain it and read the default.
+
+| Key | Type / default | Set by | Since |
+|---|---|---|---|
+| `Anchor_Echoes_Restored` | bool / false | 1.4 completion | M1b |
+| `Anchor_LastSignal_Restored` | bool / false | 2.4 completion | M2 (2026-11-30; no migration needed) |
+
 ## Not saved (by design)
 | Runtime state | After loading |
 |---|---|
@@ -74,6 +82,7 @@ The ID-namespace rules for hub rooms, evidence, choice flags and relationships w
 | A running conversation (`FMeridianDialogueSession`) | Conversations restart from their start node; consequences of choices already made are in `Narrative`/`Journal` |
 | Audio crossfade progress (`FMeridianAudioCrossfader`) | The current world's audio state fades in |
 | A travel in progress | Never saved: saving is refused during travel |
+| Level puzzle state: doors, power junctions, hijacked nodes, detector suspicion (chapter 2) | The map loads fresh at its arrival point. Objectives already completed stay completed, so nothing has to be redone |
 
 ## Stable ID namespaces
 `World.*`, `Arrival.*`, `Ability.*`, `AbilityTarget.*` (native gameplay tags); `Quest.*`, `Item.*`, `Evidence.*`, `Hub.*`, `Choice.*`, `Character.*`, `Dialogue.*`, `Audio.*` (FName IDs, checked by `MeridianIds::IsValidNamespacedId`). Objective, stage, dialogue node/choice and audio layer IDs are single segments, unique within their parent.

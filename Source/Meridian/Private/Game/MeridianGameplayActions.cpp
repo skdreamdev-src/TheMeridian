@@ -46,6 +46,8 @@ namespace
 			return NSLOCTEXT("Meridian", "NoSaveTravel", "Cannot save while the gate is active.");
 		case EMeridianReason::TravelAlreadyInProgress:
 			return NSLOCTEXT("Meridian", "Travelling", "The gate is already opening.");
+		case EMeridianReason::MapUnavailable:
+			return NSLOCTEXT("Meridian", "GateNoDestination", "The gate flickers, but nothing answers on the other side yet.");
 		default:
 			return NSLOCTEXT("Meridian", "Nothing", "Nothing happens.");
 		}

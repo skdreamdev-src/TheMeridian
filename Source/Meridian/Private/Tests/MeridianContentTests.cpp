@@ -33,9 +33,17 @@ bool FMeridianContentSliceTest::RunTest(const FString& Parameters)
 	DumpReport(*this, Report);
 
 	TestEqual(TEXT("slice has no content errors"), Report.Errors.Num(), 0);
-	// The only expected gap: the locked Last Signal gate has no audio state yet (its sounds come with chapter 2).
+	// The only expected gap: chapter 3's locked gate (The House) has no audio state yet; its sounds come with chapter 3.
 	TestEqual(TEXT("exactly one warning"), Report.Warnings.Num(), 1);
-	TestTrue(TEXT("warning is the silent W02"), AnyContains(Report.Warnings, TEXT("[World.W02.LastSignal] has no audio state")));
+	TestTrue(TEXT("warning is the silent W03"), AnyContains(Report.Warnings, TEXT("[World.W03.House] has no audio state")));
+	TestTrue(TEXT("Last Signal has its world audio"), Slice.LastSignalAudio && Slice.LastSignalAudio->bWorldDefault);
+	TestTrue(TEXT("its alert variant is not a world default"), Slice.LastSignalAlertAudio && !Slice.LastSignalAlertAudio->bWorldDefault);
+
+	// A dangling alert variant is an error (the alert would silently do nothing).
+	FMeridianContentCatalog Broken = Slice.MakeCatalog();
+	Broken.AudioStates.Remove(Slice.LastSignalAlertAudio);
+	const FMeridianContentReport BrokenReport = MeridianContent::ValidateCatalog(Broken);
+	TestTrue(TEXT("missing alert variant reported"), AnyContains(BrokenReport.Errors, TEXT("alert variant Audio.W02.Alert does not exist")));
 	return true;
 }
 
@@ -120,10 +128,10 @@ bool FMeridianContentRulesTest::RunTest(const FString& Parameters)
 		FMeridianSliceFixture Slice;
 		FMeridianContentCatalog Catalog = Slice.MakeCatalog();
 		Catalog.AudioStates.Remove(Slice.EchoesAudio);
-		UMeridianWorldDefinition* House = Slice.Keep(MeridianTest::MakeWorld(MeridianTags::World_W03_House, 3, MeridianTags::Arrival_Hub_Main));
-		Catalog.Worlds.Add(House);
+		UMeridianWorldDefinition* WildEarth = Slice.Keep(MeridianTest::MakeWorld(MeridianTags::World_W04_WildEarth, 4, MeridianTags::Arrival_Hub_Main));
+		Catalog.Worlds.Add(WildEarth); // no quest unlocks W04 yet
 		const FMeridianContentReport Report = MeridianContent::ValidateCatalog(Catalog);
-		TestTrue(TEXT("unreachable world warned"), AnyContains(Report.Warnings, TEXT("[World.W03.House] no quest unlocks")));
+		TestTrue(TEXT("unreachable world warned"), AnyContains(Report.Warnings, TEXT("[World.W04.WildEarth] no quest unlocks")));
 		TestTrue(TEXT("silent world warned"), AnyContains(Report.Warnings, TEXT("[World.W01.Echoes] has no audio state")));
 	}
 

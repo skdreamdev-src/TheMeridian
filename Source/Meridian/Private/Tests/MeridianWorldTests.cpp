@@ -105,7 +105,10 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Anchor_Echoes_Restored is bool"), Anchor->Type == EMeridianStateType::Bool);
 		TestFalse(TEXT("Anchor_Echoes_Restored default false"), Anchor->DefaultBool);
 	}
-	TestEqual(TEXT("project registry key count (M1/M2)"), FMeridianWorldStateRegistry::Project().Num(), 1);
+	const FMeridianStateKeyDef* SignalAnchor = FMeridianWorldStateRegistry::Project().Find(TEXT("Anchor_LastSignal_Restored"));
+	TestTrue(TEXT("Anchor_LastSignal_Restored registered as a bool defaulting to false (chapter 2)"),
+		SignalAnchor && SignalAnchor->Type == EMeridianStateType::Bool && !SignalAnchor->DefaultBool);
+	TestEqual(TEXT("project registry key count (chapters 1-2)"), FMeridianWorldStateRegistry::Project().Num(), 2);
 	return true;
 }
 

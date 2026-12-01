@@ -19,14 +19,18 @@
 using FMeridianDefFactory = TFunction<UObject*(UClass* Class, const FString& AssetPath)>;
 
 /**
- * The Echoes vertical-slice content (Docs/Design/W01_Echoes_Slice_Data.md) as code: the single source
- * used by the automation tests and by the generator that writes the real data assets.
+ * The campaign content built so far, as code: the single source used by the automation tests and by the
+ * generator that writes the real data assets.
+ *  - Prologue + chapter 1, Echoes vertical slice: Docs/Design/W01_Echoes_Slice_Data.md
+ *  - Chapter 2, Last Signal: Docs/Design/W02_LastSignal_Data.md
  */
 struct MERIDIAN_API FMeridianSliceContent
 {
 	UMeridianWorldDefinition* Hub = nullptr;
 	UMeridianWorldDefinition* Echoes = nullptr;
 	UMeridianWorldDefinition* LastSignal = nullptr;
+	/** Chapter 3's gate: defined so the hub can show it locked and 2.4 can unlock it; its map comes with chapter 3. */
+	UMeridianWorldDefinition* House = nullptr;
 
 	UMeridianItemDefinition* AnchorFragment = nullptr;
 	UMeridianItemDefinition* SurveyNotes = nullptr;
@@ -38,12 +42,22 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* ReturnToMeridian = nullptr;
 	UMeridianQuestDefinition* MissingSurveyNotes = nullptr;
 
+	// Chapter 2 — Last Signal
+	UMeridianQuestDefinition* DistrictWithoutName = nullptr;     // 2.1
+	UMeridianQuestDefinition* BlindTheWatchers = nullptr;        // 2.2
+	UMeridianQuestDefinition* RelayTower = nullptr;              // 2.3
+	UMeridianQuestDefinition* RouteThatShouldNotExist = nullptr; // 2.4
+	UMeridianQuestDefinition* SurvivorSignal = nullptr;          // side
+
 	UMeridianAbilityDefinition* MemoryVision = nullptr;
+	UMeridianAbilityDefinition* SignalHijack = nullptr;
 	UMeridianDialogueDefinition* KeeperIntro = nullptr;
 
 	/** Audio states are only built when their sounds exist (see BuildSlice). */
 	UMeridianAudioStateDefinition* HubAudio = nullptr;
 	UMeridianAudioStateDefinition* EchoesAudio = nullptr;
+	UMeridianAudioStateDefinition* LastSignalAudio = nullptr;
+	UMeridianAudioStateDefinition* LastSignalAlertAudio = nullptr;
 
 	TArray<UMeridianQuestDefinition*> MainChain() const;
 	FMeridianContentCatalog MakeCatalog() const;
@@ -70,6 +84,7 @@ namespace MeridianSlice
 	MERIDIAN_API FMeridianDialogueChoice Choice(const TCHAR* ChoiceId, const TCHAR* Next = nullptr);
 	MERIDIAN_API UMeridianDialogueDefinition* MakeKeeperIntro(const FMeridianDefFactory* Factory = nullptr);
 	MERIDIAN_API UMeridianAbilityDefinition* MakeMemoryVision(const FMeridianDefFactory* Factory = nullptr);
+	MERIDIAN_API UMeridianAbilityDefinition* MakeSignalHijack(const FMeridianDefFactory* Factory = nullptr);
 
 	MERIDIAN_API FMeridianAudioLayerDef Layer(const TCHAR* LayerId, EMeridianAudioBus Bus, const TCHAR* SoundName, float Volume);
 	MERIDIAN_API UMeridianAudioStateDefinition* MakeAudioState(const TCHAR* StateId, FGameplayTag WorldId, TArray<FMeridianAudioLayerDef> Layers,
@@ -77,8 +92,8 @@ namespace MeridianSlice
 	MERIDIAN_API UMeridianAudioStateDefinition* MakeHubAudio(const FMeridianDefFactory* Factory = nullptr);
 	MERIDIAN_API UMeridianAudioStateDefinition* MakeEchoesAudio(const FMeridianDefFactory* Factory = nullptr);
 
-	/** Where generated sounds live: /Game/Core/Audio/Slice/<Name>.<Name>. */
-	MERIDIAN_API FString SoundPath(const TCHAR* SoundName);
+	/** Where generated sounds live: /Game/Core/Audio/<Folder>/<Name>.<Name> (default folder: Slice). */
+	MERIDIAN_API FString SoundPath(const TCHAR* SoundName, const TCHAR* Folder = TEXT("Slice"));
 }
 
 #endif // WITH_EDITOR || WITH_DEV_AUTOMATION_TESTS

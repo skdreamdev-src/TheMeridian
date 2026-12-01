@@ -136,6 +136,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Audio")
 	FMeridianResult EnterWorld(FGameplayTag WorldId);
 
+	/**
+	 * Security alert on/off (UMeridianStealthSubsystem): switches to the current state's AlertStateId variant and
+	 * back. Shared layers (the rain bed) carry on; only the difference crossfades.
+	 */
+	void SetSecurityAlert(bool bAlert);
+
+	bool IsSecurityAlert() const { return bSecurityAlert; }
+
 	/** Fades all world audio out (menus, credits). */
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Audio")
 	void StopWorldAudio();
@@ -167,7 +175,7 @@ public:
 
 	const UMeridianAudioStateDefinition* FindAudioState(FName AudioStateId) const;
 
-	/** The world's audio state: the registered state with that WorldId (lowest AudioStateId if several). */
+	/** The world's audio state: the registered world-default state with that WorldId (lowest AudioStateId if several). */
 	const UMeridianAudioStateDefinition* FindWorldAudioState(FGameplayTag WorldId) const;
 
 private:
@@ -202,4 +210,6 @@ private:
 	int32 NextPlaybackSerial = 1;
 	bool bReady = false;
 	bool bLoggedNoDevice = false;
+	bool bSecurityAlert = false;
+	FName StateBeforeAlert;
 };

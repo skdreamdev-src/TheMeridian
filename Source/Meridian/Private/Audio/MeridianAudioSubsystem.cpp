@@ -138,7 +138,7 @@ const UMeridianAudioStateDefinition* UMeridianAudioSubsystem::FindWorldAudioStat
 	const UMeridianAudioStateDefinition* Best = nullptr;
 	for (const TPair<FName, TObjectPtr<UMeridianAudioStateDefinition>>& Pair : AudioStates)
 	{
-		if (Pair.Value && Pair.Value->WorldId == WorldId && (!Best || Pair.Key.LexicalLess(Best->AudioStateId)))
+		if (Pair.Value && Pair.Value->bWorldDefault && Pair.Value->WorldId == WorldId && (!Best || Pair.Key.LexicalLess(Best->AudioStateId)))
 		{
 			Best = Pair.Value;
 		}
@@ -184,7 +184,34 @@ FMeridianResult UMeridianAudioSubsystem::EnterWorld(FGameplayTag WorldId)
 	{
 		return FMeridianResult::Fail(EMeridianReason::AudioStateUnknown, FString::Printf(TEXT("world %s has no audio state"), *WorldId.ToString()));
 	}
+	// A new world starts calm; an alert belongs to the map that raised it.
+	bSecurityAlert = false;
+	StateBeforeAlert = NAME_None;
 	return SetAudioState(State->AudioStateId);
+}
+
+void UMeridianAudioSubsystem::SetSecurityAlert(bool bAlert)
+{
+	if (bAlert == bSecurityAlert)
+	{
+		return;
+	}
+	bSecurityAlert = bAlert;
+	if (bAlert)
+	{
+		const UMeridianAudioStateDefinition* Current = FindAudioState(GetCurrentStateId());
+		if (Current && !Current->AlertStateId.IsNone() && FindAudioState(Current->AlertStateId))
+		{
+			StateBeforeAlert = Current->AudioStateId;
+			SetAudioState(Current->AlertStateId);
+		}
+	}
+	else if (!StateBeforeAlert.IsNone())
+	{
+		const FName Calm = StateBeforeAlert;
+		StateBeforeAlert = NAME_None;
+		SetAudioState(Calm);
+	}
 }
 
 void UMeridianAudioSubsystem::StopWorldAudio()

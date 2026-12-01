@@ -79,18 +79,23 @@ bool FMeridianStealthSuspicionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("then drops to suspicious"), Run(State, false, 500.0f, 2.8f, Params), EMeridianAlertState::Suspicious);
 	TestEqual(TEXT("and finally unaware"), Run(State, false, 500.0f, 3.0f, Params), EMeridianAlertState::Unaware);
 
-	// No flicker: hovering at the threshold does not toggle the state every frame.
+	// No flicker: glimpses that let suspicion drift slowly down across the threshold (seen 1 frame in 3: +0.0104,
+	// -0.0111 per cycle) must not toggle Suspicious/Unaware every few frames. Hysteresis holds Suspicious until
+	// suspicion falls below half the threshold.
 	State = FMeridianDetectorState();
-	Run(State, true, 500.0f, 0.5f, Params); // just above the threshold
+	TestEqual(TEXT("start just above the threshold"), Run(State, true, 500.0f, 0.5f, Params), EMeridianAlertState::Suspicious);
 	int32 Changes = 0;
 	EMeridianAlertState Last = State.State;
-	for (int32 Frame = 0; Frame < 120; ++Frame)
+	float Lowest = State.Suspicion;
+	for (int32 Frame = 0; Frame < 360; ++Frame)
 	{
-		const EMeridianAlertState Now = MeridianStealth::Update(State, Frame % 2 == 0, 500.0f, 1.0f / 60.0f, Params);
+		const EMeridianAlertState Now = MeridianStealth::Update(State, Frame % 3 == 0, 500.0f, 1.0f / 60.0f, Params);
 		Changes += Now != Last ? 1 : 0;
 		Last = Now;
+		Lowest = FMath::Min(Lowest, State.Suspicion);
 	}
-	TestEqual(TEXT("seen every other frame near the threshold: no state flicker"), Changes, 0);
+	TestTrue(TEXT("suspicion really crossed below the threshold"), Lowest < Params.SuspiciousThreshold);
+	TestEqual(TEXT("no state flicker while dithering at the threshold"), Changes, 0);
 
 	// Negative time is ignored.
 	State = FMeridianDetectorState();

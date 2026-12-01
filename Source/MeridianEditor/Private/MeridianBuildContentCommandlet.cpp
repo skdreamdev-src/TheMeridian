@@ -123,13 +123,16 @@ int32 UMeridianBuildContentCommandlet::Main(const FString& Params)
 		return 1;
 	}
 
-	// Decide on audio: build the audio states transiently and check their sounds.
-	const UMeridianAudioStateDefinition* ProbeHub = MeridianSlice::MakeHubAudio();
-	const UMeridianAudioStateDefinition* ProbeEchoes = MeridianSlice::MakeEchoesAudio();
-	const bool bIncludeAudio = AllSoundsExist(*ProbeHub) && AllSoundsExist(*ProbeEchoes);
+	// Decide on audio: build the content transiently and check that every audio state's sounds exist.
+	bool bIncludeAudio = true;
+	const FMeridianSliceContent Probe = MeridianSlice::BuildSlice(nullptr, /*bIncludeAudio*/ true);
+	for (const UMeridianAudioStateDefinition* State : Probe.MakeCatalog().AudioStates)
+	{
+		bIncludeAudio &= State && AllSoundsExist(*State);
+	}
 	if (!bIncludeAudio)
 	{
-		UE_LOG(LogMeridianContentBuild, Display, TEXT("Audio states skipped: their sounds under /Game/Core/Audio/Slice do not all exist yet."));
+		UE_LOG(LogMeridianContentBuild, Display, TEXT("Audio states skipped: their sounds under /Game/Core/Audio do not all exist yet."));
 	}
 
 	TSet<UObject*> Created;

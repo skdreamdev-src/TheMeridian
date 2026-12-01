@@ -291,7 +291,7 @@ bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
 		return false;
 	};
 
-	ExpectResult(*this, TEXT("a world without an audio state is refused"), Audio->EnterWorld(MeridianTags::World_W02_LastSignal), EMeridianReason::AudioStateUnknown);
+	ExpectResult(*this, TEXT("a world without an audio state is refused"), Audio->EnterWorld(MeridianTags::World_W03_House), EMeridianReason::AudioStateUnknown);
 	ExpectResult(*this, TEXT("unknown state id"), Audio->SetAudioState(TEXT("Audio.Nowhere")), EMeridianReason::AudioStateUnknown);
 
 	ExpectResult(*this, TEXT("enter the hub"), Audio->EnterWorld(MeridianTags::World_W00_Meridian), EMeridianReason::None);
@@ -328,6 +328,51 @@ bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("refusal + one positive cue (info is silent, duplicates merge)"), Cues.Num() - CuesBefore, 2);
 	TestTrue(TEXT("refusal cue"), Cues.Contains(FName(TEXT("SW_UI_Refuse"))));
 	TestTrue(TEXT("positive cue"), Cues.Contains(FName(TEXT("SW_UI_Positive"))));
+
+	// Security alert variant (Last Signal): the world default is chosen on entry, never the variant; the
+	// variant swaps in while alerted and the shared rain bed keeps playing.
+	auto MakeState = [](const TCHAR* Id, bool bDefault, const TCHAR* AlertId, TArray<FMeridianAudioLayerDef> Layers)
+	{
+		UMeridianAudioStateDefinition* State = NewObject<UMeridianAudioStateDefinition>();
+		State->AudioStateId = Id;
+		State->WorldId = MeridianTags::World_W03_House; // a world with no real audio states yet
+		State->bWorldDefault = bDefault;
+		State->AlertStateId = AlertId ? FName(AlertId) : NAME_None;
+		State->Layers = MoveTemp(Layers);
+		return State;
+	};
+	auto Def = [](const TCHAR* LayerId, EMeridianAudioBus Bus, const TCHAR* Sound)
+	{
+		FMeridianAudioLayerDef Layer;
+		Layer.LayerId = LayerId;
+		Layer.Bus = Bus;
+		Layer.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(Sound));
+		return Layer;
+	};
+	UMeridianAudioStateDefinition* Calm = MakeState(TEXT("Audio.W03.TestCalm"), true, TEXT("Audio.W03.TestAlert"),
+		{ Def(TEXT("Rain"), EMeridianAudioBus::Ambience, TEXT("/Game/Core/Audio/Slice/SW_CanopyBed.SW_CanopyBed")), Def(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("/Game/Core/Audio/Slice/SW_MeridianTheme.SW_MeridianTheme")) });
+	UMeridianAudioStateDefinition* Alert = MakeState(TEXT("Audio.W03.TestAlert"), false, nullptr,
+		{ Def(TEXT("Rain"), EMeridianAudioBus::Ambience, TEXT("/Game/Core/Audio/Slice/SW_CanopyBed.SW_CanopyBed")), Def(TEXT("Tension"), EMeridianAudioBus::Music, TEXT("/Game/Core/Audio/Slice/SW_HubBed.SW_HubBed")) });
+	ExpectResult(*this, TEXT("register calm"), Audio->RegisterAudioState(Calm), EMeridianReason::None);
+	ExpectResult(*this, TEXT("register alert variant"), Audio->RegisterAudioState(Alert), EMeridianReason::None);
+	TestTrue(TEXT("the world default is chosen, not the alphabetically first variant"), Audio->FindWorldAudioState(MeridianTags::World_W03_House) == Calm);
+	ExpectResult(*this, TEXT("enter the test world"), Audio->EnterWorld(MeridianTags::World_W03_House), EMeridianReason::None);
+	Audio->Tick(0.0f);
+	FMeridianAudioLayerStatus Rain;
+	TestTrue(TEXT("rain in the mix"), Layer(TEXT("Rain"), Rain));
+	const int32 RainSerial = Rain.PlaybackSerial;
+	Audio->SetSecurityAlert(true);
+	TestEqual(TEXT("alert variant while detected"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W03.TestAlert")));
+	Audio->Tick(0.0f);
+	FMeridianAudioLayerStatus Tension;
+	TestTrue(TEXT("tension layer joins"), Layer(TEXT("Tension"), Tension));
+	TestTrue(TEXT("rain still playing"), Layer(TEXT("Rain"), Rain));
+	TestEqual(TEXT("rain did not restart"), Rain.PlaybackSerial, RainSerial);
+	Audio->SetSecurityAlert(false);
+	TestEqual(TEXT("calm state returns after the escape"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W03.TestCalm")));
+	Audio->SetSecurityAlert(true);
+	ExpectResult(*this, TEXT("entering another world"), Audio->EnterWorld(MeridianTags::World_W00_Meridian), EMeridianReason::None);
+	TestFalse(TEXT("a new world starts calm"), Audio->IsSecurityAlert());
 
 	Audio->StopWorldAudio();
 	TestTrue(TEXT("stopping clears the current state"), Audio->GetCurrentStateId().IsNone());

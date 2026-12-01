@@ -23,6 +23,7 @@ namespace MeridianTags
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_Hub_Main);
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_W01_CanopyApproach);
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_W02_Entry);
+	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Arrival_W03_Entry);
 
 	// Signature abilities (one per world)
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_MemoryVision);
@@ -36,6 +37,7 @@ namespace MeridianTags
 
 	// Ability target kinds (tags an actor carries to be a valid ability target)
 	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityTarget_MemoryAnchor);
+	MERIDIAN_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(AbilityTarget_SignalNode);
 
 	/** All nine world IDs in chapter order (index 0 = The Meridian hub). */
 	MERIDIAN_API TArray<FGameplayTag> GetAllWorldIds();

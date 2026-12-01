@@ -16,6 +16,8 @@
 #include "GameFramework/WorldSettings.h"
 #include "Misc/PackageName.h"
 #include "Quest/MeridianQuestDefinition.h"
+#include "Stealth/MeridianNetworkActors.h"
+#include "Stealth/MeridianSecurityDetector.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 
@@ -122,11 +124,43 @@ void FMeridianGrayboxBuilder::Stairs(const FString& Name, const FVector& Start, 
 AMeridianInteractableActor* FMeridianGrayboxBuilder::Interactable(const FString& Name, const FVector& Center, const FVector& Size,
 	const FString& ActionText, const FString& TargetName, TArray<FMeridianGameplayAction> Actions)
 {
-	AMeridianInteractableActor* Actor = World->SpawnActor<AMeridianInteractableActor>(AMeridianInteractableActor::StaticClass(), FTransform(FRotator::ZeroRotator, Center, Size / 100.0f));
+	return InteractableOf<AMeridianInteractableActor>(Name, Center, Size, ActionText, TargetName, MoveTemp(Actions));
+}
+
+void FMeridianGrayboxBuilder::ConfigureInteractable(AMeridianInteractableActor* Actor, const FString& Name, const FString& ActionText,
+	const FString& TargetName, TArray<FMeridianGameplayAction> Actions)
+{
 	Actor->Mesh->SetMobility(EComponentMobility::Movable);
 	Actor->Prompt.ActionText = FText::FromString(ActionText);
 	Actor->Prompt.TargetName = FText::FromString(TargetName);
 	Actor->Actions = MoveTemp(Actions);
+	Label(Actor, Name);
+}
+
+AMeridianSecurityDetector* FMeridianGrayboxBuilder::Detector(const FString& Name, const FVector& Location, float Yaw,
+	const FMeridianDetectorParams& Params, const FVector& Recovery, float RecoveryYaw)
+{
+	AMeridianSecurityDetector* Actor = World->SpawnActor<AMeridianSecurityDetector>(AMeridianSecurityDetector::StaticClass(),
+		FTransform(FRotator(0.0f, Yaw, 0.0f), Location));
+	Actor->Body->SetMobility(EComponentMobility::Movable);
+	Actor->Params = Params;
+	Actor->RecoveryLocation = Recovery;
+	Actor->RecoveryYaw = RecoveryYaw;
+	Label(Actor, Name);
+	return Actor;
+}
+
+AMeridianHazardVolume* FMeridianGrayboxBuilder::Hazard(const FString& Name, const FVector& Center, const FVector& Extent, const FString& Warning,
+	const FVector& Recovery, float RecoveryYaw)
+{
+	AMeridianHazardVolume* Actor = World->SpawnActor<AMeridianHazardVolume>(AMeridianHazardVolume::StaticClass(), FTransform(Center));
+	if (UBoxComponent* Box = Cast<UBoxComponent>(Actor->GetCollisionComponent()))
+	{
+		Box->SetBoxExtent(Extent);
+	}
+	Actor->Warning = FText::FromString(Warning);
+	Actor->RecoveryLocation = Recovery;
+	Actor->RecoveryYaw = RecoveryYaw;
 	Label(Actor, Name);
 	return Actor;
 }

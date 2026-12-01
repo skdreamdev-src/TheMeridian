@@ -2,10 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Engine/World.h"
 #include "Game/MeridianGameplayActions.h"
+#include "Game/MeridianInteractableActor.h"
+#include "Stealth/MeridianStealthTypes.h"
 
 class AMeridianArrivalPoint;
-class AMeridianInteractableActor;
+class AMeridianHazardVolume;
+class AMeridianSecurityDetector;
 class AMeridianObjectiveVolume;
 class AStaticMeshActor;
 class UMeridianDialogueDefinition;
@@ -35,6 +39,24 @@ public:
 	AMeridianInteractableActor* Interactable(const FString& Label, const FVector& Center, const FVector& Size, const FString& ActionText,
 		const FString& TargetName, TArray<FMeridianGameplayAction> Actions);
 
+	/** An interactable of a subclass (signal node, door, power switch). */
+	template <typename T>
+	T* InteractableOf(const FString& Label, const FVector& Center, const FVector& Size, const FString& ActionText, const FString& TargetName,
+		TArray<FMeridianGameplayAction> Actions = {})
+	{
+		T* Actor = World->SpawnActor<T>(T::StaticClass(), FTransform(FRotator::ZeroRotator, Center, Size / 100.0f));
+		ConfigureInteractable(Actor, Label, ActionText, TargetName, MoveTemp(Actions));
+		return Actor;
+	}
+
+	/** Security camera or drone at Location facing Yaw; a detected player is returned to Recovery. */
+	AMeridianSecurityDetector* Detector(const FString& Label, const FVector& Location, float Yaw, const FMeridianDetectorParams& Params,
+		const FVector& Recovery, float RecoveryYaw);
+
+	/** Powered hazard area; entering it while powered warns and returns the player to Recovery. */
+	AMeridianHazardVolume* Hazard(const FString& Label, const FVector& Center, const FVector& Extent, const FString& Warning,
+		const FVector& Recovery, float RecoveryYaw);
+
 	AMeridianObjectiveVolume* Volume(const FString& Label, const FVector& Center, const FVector& Extent, TArray<FMeridianGameplayAction> Actions);
 
 	AMeridianArrivalPoint* Arrival(const FVector& Location, float Yaw, FGameplayTag ArrivalId);
@@ -45,6 +67,9 @@ public:
 	UWorld* GetWorld() const { return World; }
 
 private:
+	void ConfigureInteractable(AMeridianInteractableActor* Actor, const FString& Label, const FString& ActionText, const FString& TargetName,
+		TArray<FMeridianGameplayAction> Actions);
+
 	FString PackageName;
 	UWorld* World = nullptr;
 };

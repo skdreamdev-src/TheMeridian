@@ -14,6 +14,8 @@
 #include "Quest/MeridianQuestDefinition.h"
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveTypes.h"
+#include "Stealth/MeridianNetworkActors.h"
+#include "Stealth/MeridianStealthSubsystem.h"
 
 FString AMeridianHUD::SpeakerDisplayName(FName SpeakerId)
 {
@@ -89,6 +91,32 @@ void AMeridianHUD::DrawHUD()
 				? FString::Printf(TEXT("%s [Q]  charges %d/%d"), *Ability->DisplayName.ToString(), Character->Abilities->GetCharges(Ability->AbilityId), Ability->MaxCharges)
 				: FString::Printf(TEXT("%s [Q]"), *Ability->DisplayName.ToString());
 			DrawLine(Status, Width - 380.0f * Scale, 40.0f, FLinearColor(0.6f, 0.85f, 1.0f), Scale);
+		}
+	}
+
+	// Security readout (top right, under the ability): readable detection state, never hidden (02_Last_Signal.md).
+	if (const UMeridianStealthSubsystem* Stealth = GetWorld()->GetSubsystem<UMeridianStealthSubsystem>(); Stealth && Stealth->HasSecurity())
+	{
+		float Suspicion = 0.0f;
+		const EMeridianAlertState Alert = Stealth->GetHighestAlert(Suspicion);
+		const float X = Width - 380.0f * Scale;
+		float Y = 40.0f + Line * 1.5f;
+		const TCHAR* Label = Alert == EMeridianAlertState::Alerted ? TEXT("DETECTED") : Alert == EMeridianAlertState::Suspicious ? TEXT("Suspicious") : TEXT("Hidden");
+		const FLinearColor Color = Alert == EMeridianAlertState::Alerted ? FLinearColor(1.0f, 0.25f, 0.2f)
+			: Alert == EMeridianAlertState::Suspicious ? FLinearColor(1.0f, 0.75f, 0.2f) : FLinearColor(0.5f, 0.9f, 0.6f);
+		DrawLine(FString::Printf(TEXT("Security: %s"), Label), X, Y, Color, Scale);
+		Y += Line;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X, Y, 200.0f * Scale, 8.0f * Scale);
+		DrawRect(Color, X, Y, 200.0f * Scale * Suspicion, 8.0f * Scale);
+		Y += Line * 0.8f;
+		for (const TWeakObjectPtr<AMeridianSignalNode>& Node : Stealth->GetNodes())
+		{
+			if (Node.IsValid() && Node->IsHijackActive())
+			{
+				DrawLine(FString::Printf(TEXT("%s  %.0f s"), *Node->GetEffectName().ToString(), FMath::CeilToFloat(Node->GetHijackRemaining())),
+					X, Y, FLinearColor(0.4f, 0.95f, 1.0f), Scale);
+				Y += Line;
+			}
 		}
 	}
 

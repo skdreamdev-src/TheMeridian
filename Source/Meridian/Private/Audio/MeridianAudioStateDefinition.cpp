@@ -20,6 +20,10 @@ FMeridianResult UMeridianAudioStateDefinition::Validate() const
 	{
 		Issues.Add(FString::Printf(TEXT("WorldId '%s' is not a known world"), *WorldId.ToString()));
 	}
+	if (!AlertStateId.IsNone() && (!MeridianIds::IsValidNamespacedId(AlertStateId, TEXT("Audio")) || AlertStateId == AudioStateId))
+	{
+		Issues.Add(FString::Printf(TEXT("AlertStateId '%s' is not another valid Audio.* ID"), *AlertStateId.ToString()));
+	}
 	if (Layers.Num() == 0)
 	{
 		Issues.Add(TEXT("state has no layers (the hub and worlds must never be silent)"));

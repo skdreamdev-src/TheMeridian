@@ -32,6 +32,7 @@ Every definition also implements the editor's data validation (`IsDataValid`), s
 | A **main** quest in chapter N ≥ 1 requires a quest from a later chapter | Breaks chapter pacing (Campaign doc). Hub (chapter 0) and side/character content are exempt |
 | A reward item is not registered with the Asset Manager | Inventory/UI resolve items by ID |
 | A dialogue condition references a quest that does not exist | The condition can never pass, so the choice is silently hidden |
+| An audio state's `AlertStateId` names a state that does not exist | Detection would silently leave the mix unchanged |
 
 ## Warnings (content is incomplete; tracked, not fatal)
 | Rule | Typical cause |
@@ -39,7 +40,7 @@ Every definition also implements the editor's data validation (`IsDataValid`), s
 | A quest, dialogue, audio state or ability references a world with no world definition | The world's map and definition come later |
 | A quest rewards an ability with no ability definition | Ability authored later |
 | A world definition exists but no quest unlocks it (W00/W01 are unlocked on a new game) | Gate unreachable |
-| A world has no audio state | "Worlds must never be silent" |
+| A world has no world-default audio state (alert variants with `bWorldDefault = false` do not count) | "Worlds must never be silent" |
 | No quest rewards an ability that has a definition | Ability is unobtainable |
 | A dialogue choice requires evidence or an ability that nothing grants | The choice can never be offered |
 
