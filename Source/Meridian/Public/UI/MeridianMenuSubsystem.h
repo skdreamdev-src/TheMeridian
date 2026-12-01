@@ -74,12 +74,11 @@ public:
 private:
 	void SetScreen(EMeridianMenuScreen NewScreen);
 	void RemoveWidget();
-	void HandlePostLoadMap(UWorld* LoadedWorld);
 
 	EMeridianMenuScreen Screen = EMeridianMenuScreen::None;
 	EMeridianMenuScreen SettingsReturnScreen = EMeridianMenuScreen::Main;
 	TSharedPtr<SWidget> Widget;
 	TWeakObjectPtr<class UGameViewportClient> WidgetViewport;
 	FText StatusText;
-	FDelegateHandle PostLoadMapHandle;
+	FDelegateHandle PreLoadMapHandle;
 };

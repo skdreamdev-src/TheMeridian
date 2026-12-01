@@ -10,6 +10,9 @@
 #include "Game/MeridianCharacter.h"
 #include "Game/MeridianDialogueSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Game/MeridianFrontEndSubsystem.h"
+#include "Kismet/GameplayStatics.h"
+#include "UI/MeridianMenuSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -272,6 +275,48 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	};
 	auto PlayedCue = [Audio](const TCHAR* SoundName) { return Audio()->GetOneShotHistory().Contains(FName(SoundName)); };
 	TSharedRef<int32> ThemeSerial = MakeShared<int32>(0);
+	auto FrontEnd = [this]() { return GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>(); };
+	auto Menu = [this]() { return GetGameInstance()->GetSubsystem<UMeridianMenuSubsystem>(); };
+	auto Paused = [this]() { return GetGameWorld() && UGameplayStatics::IsGamePaused(GetGameWorld()); };
+
+	// --- Main menu ---
+	{
+		FStep Step;
+		Step.Name = TEXT("Main menu at launch; Continue offered for the existing save");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, FrontEnd, Menu](double, FString& Note) -> EStatus
+		{
+			if (!IsMapLoaded(TEXT("L_MainMenu")) || Menu()->GetScreen() != EMeridianMenuScreen::Main)
+			{
+				return EStatus::Running;
+			}
+			if (!FrontEnd()->HasSaveFiles())
+			{
+				FrontEnd()->PrepareNewGame(true); // first run on this machine: make the save the menu should offer
+			}
+			FText Summary;
+			const bool bContinue = FrontEnd()->GetContinueInfo(Summary);
+			Note = FString::Printf(TEXT("continue=%d '%s' widget=%d"), bContinue ? 1 : 0, *Summary.ToString(), Menu()->IsWidgetOnScreen() ? 1 : 0);
+			return bContinue ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("New Game asks before replacing the save, then starts");
+		Step.Run = [Menu](double, FString& Note) -> EStatus
+		{
+			Menu()->ChooseNewGame(false);
+			if (Menu()->GetScreen() != EMeridianMenuScreen::ConfirmNewGame)
+			{
+				Note = TEXT("no confirmation screen");
+				return EStatus::Failed;
+			}
+			Menu()->ChooseNewGame(true);
+			return EStatus::Passed;
+		};
+		Steps.Add(Step);
+	}
 
 	// --- The Meridian (prologue) ---
 	Steps.Add(ArriveIn(TEXT("Hub loaded, player spawned at the arrival point"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
@@ -521,6 +566,66 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	}
 	{
 		FStep Step;
+		Step.Name = TEXT("Pause menu pauses the game");
+		Step.Run = [Menu, Paused](double, FString& Note) -> EStatus
+		{
+			Menu()->TogglePauseMenu();
+			Note = FString::Printf(TEXT("screen=%d paused=%d widget=%d"), static_cast<int32>(Menu()->GetScreen()), Paused() ? 1 : 0, Menu()->IsWidgetOnScreen() ? 1 : 0);
+			return Menu()->GetScreen() == EMeridianMenuScreen::Pause && Paused() ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Settings from pause: larger subtitles and text, music 60%, applied live");
+		Step.Run = [Menu, FrontEnd, FindLayer, Phase](double, FString& Note) -> EStatus
+		{
+			if (*Phase == 0)
+			{
+				Menu()->ShowSettings();
+				FMeridianSettingsData Settings = FrontEnd()->GetSettings();
+				Settings.Accessibility.SubtitleSize = EMeridianSubtitleSize::Large;
+				Settings.Accessibility.TextScale = 1.25f;
+				Settings.Audio.MusicVolume = 0.6f;
+				FrontEnd()->ApplySettings(Settings, false);
+				*Phase = 1;
+				return Menu()->GetScreen() == EMeridianMenuScreen::Settings ? EStatus::Running : EStatus::Failed;
+			}
+			FMeridianAudioLayerStatus Theme;
+			if (!FindLayer(TEXT("Theme"), Theme))
+			{
+				return EStatus::Running;
+			}
+			const FMeridianSettingsData Live = FrontEnd()->GetSettings();
+			const float Expected = Theme.Gain * 0.6f * Live.Audio.MasterVolume;
+			Note = FString::Printf(TEXT("text=%.2f size=%d theme applied=%.3f expected=%.3f"), Live.Accessibility.TextScale,
+				static_cast<int32>(Live.Accessibility.SubtitleSize), Theme.AppliedVolume, Expected);
+			return FMath::IsNearlyEqual(Live.Accessibility.TextScale, 1.25f) && Live.Accessibility.SubtitleSize == EMeridianSubtitleSize::Large
+				&& FMath::Abs(Theme.AppliedVolume - Expected) < 0.01f ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Back saves the settings to disk; Resume unpauses");
+		Step.Run = [Menu, FrontEnd, Paused](double, FString& Note) -> EStatus
+		{
+			Menu()->GoBack();
+			const bool bBackToPause = Menu()->GetScreen() == EMeridianMenuScreen::Pause;
+			Menu()->CloseMenus();
+			FMeridianSaveData FromDisk;
+			bool bBackup = false;
+			const FMeridianResult Read = UMeridianSaveSubsystem::ReadProfileFromSlots(FrontEnd()->GetProfileId(), FromDisk, bBackup);
+			Note = FString::Printf(TEXT("backToPause=%d read=%s diskText=%.2f paused=%d"), bBackToPause ? 1 : 0, *Read.ToString(),
+				FromDisk.Settings.Accessibility.TextScale, Paused() ? 1 : 0);
+			return bBackToPause && Read.IsOk() && FMath::IsNearlyEqual(FromDisk.Settings.Accessibility.TextScale, 1.25f)
+				&& Menu()->GetScreen() == EMeridianMenuScreen::None && !Paused() ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
 		Step.Name = TEXT("Save, then read the slot back: identical to the live profile");
 		Step.Run = [this, Profile](double, FString& Note) -> EStatus
 		{
@@ -530,6 +635,59 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			const FMeridianResult Read = UMeridianSaveSubsystem::ReadProfileFromSlots(Profile()->ProfileId, FromDisk, bBackup);
 			Note = FString::Printf(TEXT("save=%s read=%s backup=%d"), *Saved.ToString(), *Read.ToString(), bBackup ? 1 : 0);
 			return Saved.IsOk() && Read.IsOk() && !bBackup && MeridianSave::AreEquivalent(*Profile(), FromDisk) ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<bool> bAsked = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Return to the main menu (confirmed; progress saved first)");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, Menu, FrontEnd, bAsked](double, FString& Note) -> EStatus
+		{
+			if (!*bAsked)
+			{
+				Menu()->TogglePauseMenu();
+				Menu()->ChooseReturnToMenu(false);
+				if (Menu()->GetScreen() != EMeridianMenuScreen::ConfirmReturnToMenu)
+				{
+					Note = TEXT("no confirmation screen");
+					return EStatus::Failed;
+				}
+				Menu()->ChooseReturnToMenu(true);
+				*bAsked = true;
+				return EStatus::Running;
+			}
+			FText Summary;
+			const bool bContinue = FrontEnd()->GetContinueInfo(Summary);
+			Note = FString::Printf(TEXT("continue='%s'"), *Summary.ToString());
+			return IsMapLoaded(TEXT("L_MainMenu")) && Menu()->GetScreen() == EMeridianMenuScreen::Main && bContinue ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Continue");
+		Step.Run = [Menu](double, FString&) -> EStatus
+		{
+			Menu()->ChooseContinue();
+			return EStatus::Passed;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(ArriveIn(TEXT("Continue: back in The Meridian at the saved arrival point"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	{
+		FStep Step;
+		Step.Name = TEXT("Progress and settings survived the menu round trip; the theme never restarted");
+		Step.Run = [this, Profile, FrontEnd, FindLayer, ThemeSerial](double, FString& Note) -> EStatus
+		{
+			FMeridianAudioLayerStatus Theme;
+			const bool bTheme = FindLayer(TEXT("Theme"), Theme);
+			Note = FString::Printf(TEXT("text=%.2f theme serial %d (start %d)"), FrontEnd()->GetSettings().Accessibility.TextScale,
+				bTheme ? Theme.PlaybackSerial : -1, *ThemeSerial);
+			return QuestDone(TEXT("Quest.W01.ReturnToMeridian")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ArchiveWing")))
+				&& FMath::IsNearlyEqual(FrontEnd()->GetSettings().Accessibility.TextScale, 1.25f) && bTheme && Theme.PlaybackSerial == *ThemeSerial
+				? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}

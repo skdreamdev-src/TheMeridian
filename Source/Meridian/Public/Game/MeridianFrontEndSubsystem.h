@@ -72,6 +72,9 @@ public:
 
 	void ClearNotice() { Notice = FText::GetEmpty(); }
 
+	/** Tests use their own profile so they never touch the player's save. */
+	void SetProfileIdForTesting(const FString& InProfileId) { ProfileId = InProfileId; }
+
 private:
 	FMeridianResult OpenWorldMap(FGameplayTag WorldId);
 	void ApplyToRunningGame(const FMeridianSettingsData& Settings);

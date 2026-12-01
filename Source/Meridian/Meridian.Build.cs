@@ -17,8 +17,8 @@ public class Meridian : ModuleRules
 			"DeveloperSettings"
 		});
 
-		// Autoplay smoke-test report (Game/MeridianAutoplaySubsystem).
-		PrivateDependencyModuleNames.AddRange(new string[] { "Json" });
+		// Autoplay smoke-test report (Game/MeridianAutoplaySubsystem); menus built in Slate (UI/MeridianMenuSubsystem).
+		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "Slate", "SlateCore" });
 
 		// Silent, deterministic audio mixing for the packaged autoplay (-DeterministicAudio). A monolithic game
 		// build only contains modules something depends on; never part of Shipping.

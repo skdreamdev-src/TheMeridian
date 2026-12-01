@@ -26,6 +26,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Interact;
 	UPROPERTY() TObjectPtr<UInputAction> UseAbility;
 	UPROPERTY() TObjectPtr<UInputAction> Save;
+	UPROPERTY() TObjectPtr<UInputAction> Pause;
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> DialogueChoices;
 	UPROPERTY() TObjectPtr<UInputMappingContext> Context;
 

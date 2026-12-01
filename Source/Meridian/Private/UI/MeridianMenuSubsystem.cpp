@@ -263,7 +263,7 @@ void UMeridianMenuSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	Collection.InitializeDependency<UMeridianFrontEndSubsystem>();
 	// Menus belong to the map they were opened in; a map change closes them (and never leaves the game paused).
-	PostLoadMapHandle = FCoreUObjectDelegates::PreLoadMap.AddWeakLambda(this, [this](const FString&)
+	PreLoadMapHandle = FCoreUObjectDelegates::PreLoadMap.AddWeakLambda(this, [this](const FString&)
 	{
 		RemoveWidget();
 		Screen = EMeridianMenuScreen::None;
@@ -273,13 +273,9 @@ void UMeridianMenuSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UMeridianMenuSubsystem::Deinitialize()
 {
-	FCoreUObjectDelegates::PreLoadMap.Remove(PostLoadMapHandle);
+	FCoreUObjectDelegates::PreLoadMap.Remove(PreLoadMapHandle);
 	RemoveWidget();
 	Super::Deinitialize();
-}
-
-void UMeridianMenuSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
-{
 }
 
 bool UMeridianMenuSubsystem::IsWidgetOnScreen() const

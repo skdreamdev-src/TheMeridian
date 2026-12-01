@@ -62,6 +62,7 @@ private:
 	void HandleInteract();
 	void HandleAbility();
 	void HandleQuickSave();
+	void HandlePause();
 	void HandleChoice(int32 Index);
 
 	UFUNCTION()

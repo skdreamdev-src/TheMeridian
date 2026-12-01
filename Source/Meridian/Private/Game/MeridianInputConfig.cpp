@@ -48,6 +48,8 @@ void UMeridianInputConfig::Build()
 	Interact = MakeInputAction(this, TEXT("IA_Interact"), EInputActionValueType::Boolean);
 	UseAbility = MakeInputAction(this, TEXT("IA_UseAbility"), EInputActionValueType::Boolean);
 	Save = MakeInputAction(this, TEXT("IA_QuickSave"), EInputActionValueType::Boolean);
+	Pause = MakeInputAction(this, TEXT("IA_Pause"), EInputActionValueType::Boolean);
+	Pause->bTriggerWhenPaused = true;
 	for (int32 Index = 1; Index <= 4; ++Index)
 	{
 		DialogueChoices.Add(MakeInputAction(this, *FString::Printf(TEXT("IA_DialogueChoice%d"), Index), EInputActionValueType::Boolean));
@@ -75,6 +77,8 @@ void UMeridianInputConfig::Build()
 	Context->MapKey(Interact, EKeys::E);
 	Context->MapKey(Interact, EKeys::Gamepad_FaceButton_Left);
 	Context->MapKey(UseAbility, EKeys::Q);
+	Context->MapKey(Pause, EKeys::Escape);
+	Context->MapKey(Pause, EKeys::Gamepad_Special_Right);
 	Context->MapKey(UseAbility, EKeys::Gamepad_FaceButton_Top);
 	Context->MapKey(Save, EKeys::F5);
 

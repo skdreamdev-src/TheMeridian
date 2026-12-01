@@ -3,6 +3,10 @@
 #include "Core/MeridianGameplayTags.h"
 #include "Dev/MeridianSliceSpec.h"
 #include "Game/MeridianInteractableActor.h"
+#include "Game/MeridianFrontEndSubsystem.h"
+#include "Game/MeridianMenuGameMode.h"
+#include "GameFramework/WorldSettings.h"
+#include "Engine/World.h"
 
 using namespace MeridianGraybox;
 
@@ -127,12 +131,31 @@ namespace
 	}
 }
 
+namespace
+{
+	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
+	bool BuildMainMenu()
+	{
+		FMeridianGrayboxBuilder B(UMeridianFrontEndSubsystem::MainMenuMap, -1000.0f);
+		B.Lighting();
+		B.GetWorld()->GetWorldSettings()->DefaultGameMode = AMeridianMenuGameMode::StaticClass();
+		B.Box(TEXT("Menu_Floor"), FVector(0, 0, -25), FVector(3000, 3000, 50));
+		B.Box(TEXT("Menu_GateLeft"), FVector(-500, 1200, 400), FVector(150, 150, 800));
+		B.Box(TEXT("Menu_GateRight"), FVector(500, 1200, 400), FVector(150, 150, 800));
+		B.Box(TEXT("Menu_GateLintel"), FVector(0, 1200, 860), FVector(1150, 150, 120));
+		B.Box(TEXT("Menu_BackWall"), FVector(0, 1800, 500), FVector(3000, 100, 1000));
+		B.Arrival(FVector(0, -700, 260), 90.0f, FGameplayTag()); // spectator camera start
+		return B.Save();
+	}
+}
+
 namespace MeridianSliceMaps
 {
 	bool Build(const FMeridianSliceContent& Slice)
 	{
+		const bool bMenu = BuildMainMenu();
 		const bool bHub = BuildHub(Slice);
 		const bool bEchoes = BuildEchoes(Slice);
-		return bHub && bEchoes;
+		return bMenu && bHub && bEchoes;
 	}
 }

@@ -2,6 +2,7 @@
 #include "Ability/MeridianAbilityComponent.h"
 #include "Ability/MeridianAbilityDefinition.h"
 #include "Audio/MeridianAudioSubsystem.h"
+#include "UI/MeridianMenuSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Core/MeridianProfileAccess.h"
@@ -120,6 +121,7 @@ void AMeridianCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	Input->BindAction(Config->Interact, ETriggerEvent::Started, this, &AMeridianCharacter::HandleInteract);
 	Input->BindAction(Config->UseAbility, ETriggerEvent::Started, this, &AMeridianCharacter::HandleAbility);
 	Input->BindAction(Config->Save, ETriggerEvent::Started, this, &AMeridianCharacter::HandleQuickSave);
+	Input->BindAction(Config->Pause, ETriggerEvent::Started, this, &AMeridianCharacter::HandlePause);
 	for (int32 Index = 0; Index < Config->DialogueChoices.Num(); ++Index)
 	{
 		Input->BindAction(Config->DialogueChoices[Index], ETriggerEvent::Started, this, &AMeridianCharacter::HandleChoice, Index);
@@ -153,6 +155,14 @@ void AMeridianCharacter::HandleInteract()
 void AMeridianCharacter::HandleAbility()
 {
 	UseWorldAbility();
+}
+
+void AMeridianCharacter::HandlePause()
+{
+	if (UMeridianMenuSubsystem* Menu = GetGameInstance()->GetSubsystem<UMeridianMenuSubsystem>())
+	{
+		Menu->TogglePauseMenu();
+	}
 }
 
 void AMeridianCharacter::HandleQuickSave()

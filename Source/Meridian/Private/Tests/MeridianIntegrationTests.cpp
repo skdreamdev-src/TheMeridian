@@ -5,10 +5,13 @@
 #include "Ability/MeridianAbilityTypes.h"
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Game/MeridianFrontEndSubsystem.h"
+#include "UI/MeridianMenuSubsystem.h"
 #include "Dialogue/MeridianDialogueTypes.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "Quest/MeridianQuestSubsystem.h"
 #include "Save/MeridianSaveCodec.h"
 #include "Save/MeridianSaveSubsystem.h"
@@ -328,6 +331,96 @@ bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
 
 	Audio->StopWorldAudio();
 	TestTrue(TEXT("stopping clears the current state"), Audio->GetCurrentStateId().IsNone());
+
+	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
+	return true;
+}
+
+/**
+ * Front-end flow and menu state inside real game instances (no map is opened): pending settings become the
+ * new profile's settings, a new game never replaces a save without confirmation, Continue finds the save in
+ * a fresh session, settings are clamped, and the menu screens step back correctly.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeridianFrontEndFlowTest, "Meridian.Integration.FrontEndFlow", MERIDIAN_TEST_FLAGS)
+bool FMeridianFrontEndFlowTest::RunTest(const FString& Parameters)
+{
+	using namespace MeridianTest;
+	using namespace MeridianIntegrationTest;
+	const FString ProfileId = TEXT("AutoTest_FrontEnd");
+	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
+
+	{
+		FTestGameInstance Game;
+		UMeridianFrontEndSubsystem* FrontEnd = Game.Get<UMeridianFrontEndSubsystem>();
+		UMeridianMenuSubsystem* Menu = Game.Get<UMeridianMenuSubsystem>();
+		if (!TestTrue(TEXT("front end and menu subsystems exist"), FrontEnd && Menu))
+		{
+			return false;
+		}
+		FrontEnd->SetProfileIdForTesting(ProfileId);
+		FText Summary;
+		TestFalse(TEXT("no save yet: Continue unavailable"), FrontEnd->GetContinueInfo(Summary));
+		TestFalse(TEXT("no save files yet"), FrontEnd->HasSaveFiles());
+
+		// Settings chosen in the main menu before any profile exists.
+		FMeridianSettingsData Pending = FrontEnd->GetSettings();
+		Pending.Accessibility.TextScale = 1.5f;
+		Pending.Audio.MusicVolume = 2.0f; // out of range: clamped
+		ExpectResult(*this, TEXT("apply pending settings"), FrontEnd->ApplySettings(Pending, true), EMeridianReason::None);
+		TestEqual(TEXT("pending settings kept"), FrontEnd->GetSettings().Accessibility.TextScale, 1.5f);
+		TestEqual(TEXT("volumes clamped to 1"), FrontEnd->GetSettings().Audio.MusicVolume, 1.0f);
+
+		ExpectResult(*this, TEXT("new game without an existing save needs no confirmation"), FrontEnd->PrepareNewGame(false), EMeridianReason::None);
+		const FMeridianSaveData* Profile = Game.Get<UMeridianSaveSubsystem>()->GetActiveProfile();
+		TestTrue(TEXT("the new profile took the pending settings"), Profile && FMath::IsNearlyEqual(Profile->Settings.Accessibility.TextScale, 1.5f));
+		TestTrue(TEXT("the new game was saved"), FrontEnd->HasSaveFiles());
+		ExpectResult(*this, TEXT("a second new game needs confirmation"), FrontEnd->PrepareNewGame(false), EMeridianReason::ConfirmationRequired);
+		TestTrue(TEXT("Continue now offered"), FrontEnd->GetContinueInfo(Summary));
+		TestFalse(TEXT("Continue has a summary"), Summary.IsEmpty());
+
+		// Menu screens (logical; there is no viewport here).
+		Menu->ShowMainMenu();
+		TestEqual(TEXT("main menu"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+		Menu->TogglePauseMenu();
+		TestEqual(TEXT("pause cannot open over the main menu"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+		Menu->ChooseNewGame(false);
+		TestEqual(TEXT("New Game over a save asks first"), Menu->GetScreen(), EMeridianMenuScreen::ConfirmNewGame);
+		Menu->GoBack();
+		TestEqual(TEXT("cancel returns to the main menu"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+		Menu->ShowSettings();
+		Menu->GoBack();
+		TestEqual(TEXT("settings return to the main menu"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+
+		Menu->CloseMenus();
+		TestEqual(TEXT("the main menu cannot be closed"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+		Menu->ShowPauseMenu();
+		TestEqual(TEXT("still the main menu"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+	}
+
+	{
+		FTestGameInstance Game;
+		UMeridianFrontEndSubsystem* FrontEnd = Game.Get<UMeridianFrontEndSubsystem>();
+		UMeridianMenuSubsystem* Menu = Game.Get<UMeridianMenuSubsystem>();
+		FrontEnd->SetProfileIdForTesting(ProfileId);
+		bool bFromBackup = true;
+		ExpectResult(*this, TEXT("continue in a fresh session"), FrontEnd->PrepareContinue(bFromBackup), EMeridianReason::None);
+		TestFalse(TEXT("primary save used"), bFromBackup);
+		TestEqual(TEXT("settings persisted with the profile"), FrontEnd->GetSettings().Accessibility.TextScale, 1.5f);
+
+		// In-game menus (pausing itself needs a player controller; the autoplay checks it in the real game).
+		Menu->TogglePauseMenu();
+		TestEqual(TEXT("pause menu"), Menu->GetScreen(), EMeridianMenuScreen::Pause);
+		Menu->ShowSettings();
+		TestEqual(TEXT("settings"), Menu->GetScreen(), EMeridianMenuScreen::Settings);
+		Menu->GoBack();
+		TestEqual(TEXT("settings return to pause"), Menu->GetScreen(), EMeridianMenuScreen::Pause);
+		Menu->ChooseReturnToMenu(false);
+		TestEqual(TEXT("returning to the menu asks first"), Menu->GetScreen(), EMeridianMenuScreen::ConfirmReturnToMenu);
+		Menu->GoBack();
+		TestEqual(TEXT("cancel returns to pause"), Menu->GetScreen(), EMeridianMenuScreen::Pause);
+		Menu->TogglePauseMenu();
+		TestEqual(TEXT("toggle resumes"), Menu->GetScreen(), EMeridianMenuScreen::None);
+	}
 
 	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
 	return true;
