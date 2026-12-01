@@ -249,6 +249,8 @@ M11 evidence:
 |---|---|
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label M11_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 61 passed, 0 failed, 61 total` (new: `Meridian.Integration.SaveSlots`) |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `Build.bat Meridian Win64 Development` + `RunUAT BuildCookRun ... -nocompileeditor -cook -stage -pak -archive` | `BUILD SUCCESSFUL` (ExitCode=0), cook `Success - 0 error(s), 0 warning(s)` |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m11` | `Autoplay: 312/312 steps, all steps passed (exit 0)` on the packaged build, including every slot step (its first run with the new slot names, so the menu had no earlier save to take settings from) |
 | `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m11_1` | `Autoplay: 312/312 steps, all steps passed (exit 0)`, first run:<br>• Load Game listed slot 1 (the campaign) and two empty slots, and refused the empty slot 2 ("There is no saved game yet.").<br>• New Game in slot 2 started without a question, and slot 1's save time did not change.<br>• Slot 2 arrived as a fresh game (`Autoplay2`, prologue active) with text 1.25 and Interact on F.<br>• After returning to the menu, Continue named slot 2.<br>• Delete asked, Cancel kept the save, then the confirmed delete removed it and closed the profile; Continue named slot 1 again.<br>• Continue restored the finished campaign, and the theme serial stayed at 2 throughout. |
 | `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m11_2` | `Autoplay: 312/312 steps, all steps passed (exit 0)`; the menu at launch used the previous run's settings: `launch text=1.25 music=0.60 (latest slot 1)` |
 
