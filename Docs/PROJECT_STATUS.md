@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`, `0015-save-slots-defaults.md`, `0016-chapter-outcomes-and-open-questions.md`.
+> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`, `0014-accessibility-controls-defaults.md`, `0015-save-slots-defaults.md`, `0016-chapter-outcomes-and-open-questions.md`, `0017-encounters-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale), M10 (accessibility completion: remapping, colour vision, high-contrast HUD; save schema v3) M11 (save slots) and **M12 chapter outcomes (the Echoes archive, Last Signal's district power and the House's memory thread are player choices the world remembers; crew trust is heard later; the gates stay open after the ending; every open design question answered in decision 0016)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval), M9 (the Convergence finale), M10 (accessibility completion: remapping, colour vision, high-contrast HUD; save schema v3) M11 (save slots) and **M12 chapter outcomes (the Echoes archive, Last Signal's district power and the House's memory thread are player choices the world remembers; crew trust is heard later; the gates stay open after the ending; every open design question answered in decision 0016) and **M13 encounters (the Deep Blue canyon hunter: noise, light, route, concealment; the Dreamwalker sentinel that exists only in the present)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **64/64 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 327/327 steps**: the whole campaign from the main menu through chapters 1–8 (with one outcome choice in each of chapters 1–3) and the finale, a trip back to Echoes after the ending, then remapping and colour settings, a second game in slot 2 (started, left, deleted) and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **64/64 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 337/337 steps** (editor and packaged build): the whole campaign from the main menu through chapters 1–8 (with one outcome choice in each of chapters 1–3, the canyon hunter and the cathedral sentinel) and the finale, a trip back to Echoes after the ending, then remapping and colour settings, a second game in slot 2 (started, left, deleted) and a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | M13: the encounters the world docs still ask for (the Deep Blue predator; the Dreamwalker guardian and a challenge room). Then owner review: play the packaged build on a GPU machine (D1), review decision 0016's answers, and choose the asset and audio direction |
+| Next task | Owner review: play the packaged build on a GPU machine (D1), review decisions 0016–0017, and choose the asset and audio direction. No headless engineering is left; what remains needs D1, assets or people (§5) |
 
 ---
 
@@ -201,6 +201,13 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | After the ending | Every gate stays open in all three endings; worlds remember their outcomes on a revisit | autoplay (Echoes and back after the epilogue) |
 | Open questions | Every question in `Docs/Design/*_Data.md` answered in decision 0016 (built, unchanged, next, or waiting for D1/assets) | review |
 
+### M13 — Encounters (decision 0017, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Canyon hunter (5.3) | A detector (`CanyonHunter`) dormant until 5.3 (`ActiveWhen`), patrolling the canyon lip; hears Echo Pulse within 13 m (`HearingRadiusCm`, `HeardAbilities`); follows the lure's light (`bApproachesDistraction`, the new `DistractDetector` action on the `LureBeacon` lever); a kelp bed hides the southern approach. Seen: back to the settlement steps, unharmed. Cues `SW_HunterGlide`, `SW_HunterTurn`, `SW_LureBeacon` | autoplay (wake, noise, calm, lure, unseen walk) |
+| Cathedral sentinel (7.4) | `AMeridianDreamSentinel`: a detector that exists only in the present; dormant and hidden while the cathedral field is in the past. Seen in the present: folded back to the cathedral door. Cue `SW_SentinelWake`. The plaque moved toward the door | autoplay (caught in the present, absent in the past, no alert afterwards) |
+| Not built | Challenge rooms and time trials (optional; need D1 movement feel and a timing assist) | decision 0017 E5 |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -252,6 +259,20 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M13 evidence:
+
+| Command | Outcome |
+|---|---|
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M13_2` | `Result: Succeeded`, 0 compiler warnings; `Tests: 64 passed, 0 failed, 64 total`. (M13_1 had failed to compile: `MeridianEpilogueTests.cpp` was missing an include that unity grouping had hidden; fixed.) |
+| `python -I Tools\Audio\generate_placeholder_audio.py` | 40 sounds (4 new), manifest and `AUDIO_REGISTER.csv` updated; existing files unchanged |
+| `UnrealEditor-Cmd ... -run=MeridianBuildContent` | `Generated audio: 40 sound(s) in manifest, 4 imported or updated, 0 failure(s)`; `84 asset(s) ... 0 failure(s)`; maps W05 and W07 rebuilt (the others restored from Git) |
+| `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m13_1` | `Autoplay: 337/337 steps, all steps passed (exit 0)`:<br>• The hunter woke with 5.3 (its patrol cue played).<br>• A pulse behind it: it heard, turned and found the player, who was sent back to the settlement steps (1 alert).<br>• It calmed; the lure lever lit the south lamp (cue played) and it swam to the light.<br>• A real-movement walk to the submersible: no new alert.<br>• In the cathedral, in the present, the sentinel saw the player and folded them back to the door. In the past it was dormant and hidden. Anchor, vault and bell: no further alert. |
+| `Build.bat MeridianEditor ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `Build.bat Meridian Win64 Development` | `Result: Succeeded` |
+| `RunUAT BuildCookRun ... -archivedirectory=D:\Builds\Meridian` | `BUILD SUCCESSFUL`; cook `Success - 0 error(s), 0 warning(s)` (634 packages) |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m13` | `Autoplay: 337/337 steps, all steps passed (exit 0)` on the packaged build, covering M12 and M13 |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M13_3` (adaptive rebuild after the unity check) | `Result: Succeeded, 0 compiler warnings; Tests: 64 passed, 0 failed, 64 total` |
 
 M12 evidence:
 
@@ -409,9 +430,9 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
-**The functional campaign is complete as a graybox:** prologue, chapters 1–8 with their outcome choices, the finale, the front end with three save slots, and the accessibility list, all verified headless (64 tests, a 327-step full-campaign autoplay, packaged build as of M11).
+**The functional campaign is complete as a graybox:** prologue, chapters 1–8 with their outcome choices, the finale, the front end with three save slots, and the accessibility list, all verified headless (64 tests, a 337-step full-campaign autoplay in the editor and in the packaged build).
 
-**Every open design question has a recorded answer** (decision 0016). Headless work still possible: M13, the encounters the world docs ask for (the Deep Blue predator, the Dreamwalker guardian and challenge room). Everything else in decision 0016 waits for D1 or for assets.
+**Every open design question has a recorded answer** (decisions 0016–0017), and the encounters the world docs ask for are built (M13). **No headless engineering is left.** Everything else waits for D1 (feel, comfort, visuals, performance, listening), for assets or for people (voice, playtesting).
 
 **Needs the owner:**
 - review of decision 0016's answers to the design docs' open questions (override any of them);

@@ -3,7 +3,7 @@
 Single-player Unreal Engine 5.8 action-adventure: eight worlds connected through The Meridian hub.
 Internal code name / C++ module: `Meridian`.
 
-**Status (2026-12-01):** the whole campaign is playable as a graybox and verified headless: the prologue, all eight chapters with their outcome choices, the Convergence finale, the front end with three save slots, and the accessibility options. That means 64 automated tests, a 327-step full-campaign autoplay and a packaged Windows build. Nobody has looked at it on a GPU or listened to it yet. Placeholder geometry and generated placeholder sounds stand in for art and audio. See `Docs/PROJECT_STATUS.md` for the evidence and what remains.
+**Status (2026-12-01):** the whole campaign is playable as a graybox and verified headless: the prologue, all eight chapters with their outcome choices and encounters, the Convergence finale, the front end with three save slots, and the accessibility options. That means 64 automated tests, a 337-step full-campaign autoplay and a packaged Windows build. Nobody has looked at it on a GPU or listened to it yet. Placeholder geometry and generated placeholder sounds stand in for art and audio. See `Docs/PROJECT_STATUS.md` for the evidence and what remains.
 
 | Path | Purpose |
 |---|---|
