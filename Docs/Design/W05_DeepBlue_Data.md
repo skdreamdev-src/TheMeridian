@@ -20,9 +20,11 @@
 | Pressure | The suit is rated to 40 m. Going deeper warns once; staying 4 s forces an emergency ascent. The rating is explained at the suit locker before the first dive. | `Meridian.Dive.PressureWarnsBeforeAscent`; autoplay |
 | Recovery, not loss | Out of air → "the dock crew reels you in on the tether". Forced ascent → back to the dock. Both refill the suit, and progress is untouched. | Autoplay |
 | Diving | Weighted-boot diving on the seabed. Inside an `AMeridianWaterVolume`, depth = surface Z − player Z. Entering the water switches to the underwater mix; leaving it restores the dock mix. The theme continues in both. | Autoplay |
+| Swimming (M14) | **Jump** in the water kicks off: the diver swims freely in 3D at 3 m/s.<br>• Jump rises; **Descend** (C / left shoulder, remappable) sinks.<br>• Sinking onto the seabed puts the boots down again.<br>• At the surface the diver floats with head out, breathes and refills, and hauls out onto a ledge near the waterline (the dock edge). | Autoplay (kick off, swim up into the ruin chamber, sink to its floor, rise to breathe, haul out at the dock) |
+| Optional ruin chamber (M14) | A carved room six metres up on a pillar, reached only by swimming. Side quest `Quest.W05.RuinChamber` (ReachUpperChamber, ReadChamberMural), reward `Evidence.W05.ChamberMural`. | Autoplay |
 | Echo Pulse | Ability `Ability.EchoPulse`: instant, 1 s cooldown, **3 charges, one recharging every 6 s** (the visible energy cost).<br>• **Directional:** a 35° half-angle cone, 3500 cm range, and line of sight required, so it never sees through walls.<br>• **Each return says what it is and how far:** hard structure, moving creature or clutter. | Autoplay (three pings, an empty charge, a recharge, and no return from the vault behind a wall) |
 | Creature observation | The lantern ray is a skittish animal that ignores a respectful diver. An Echo Pulse return from it counts as the observation. | Autoplay |
-| Submersible | Graybox stand-in: boarding moves the player down the canyon to the dry observatory, and back to the dock (new `MovePlayer` action, run only by the player's choice). Free submersible controls are not built (decision 0009). | Autoplay |
+| Submersible (M14) | **Piloted** (`AMeridianSubmersible`).<br>• **Controls:** throttle and brake on forward/back, turn on left/right, rise on Jump, sink on Descend.<br>• **Handling:** 2.5 m/s² acceleration, 6 m/s top speed, 50°/s turn.<br>• **Collision:** real. A scrape slows the hull and slides it, never breaks it (`SW_HullScrape`).<br>• **Tether:** 38 m from the lip winch.<br>• **Docking:** at the observatory airlock. The cabin is dry.<br>• **Vehicle assist** flies the route by itself.<br>• **The canyon:** two walls and a rock shelf.<br>• **The return trip** stays a guided ride. | `Meridian.Vehicle.SubmersibleHandling`; autoplay (board, scrape the north wall, hit the end of the tether, assist docks) |
 
 ## Quests
 | Quest ID | Category | Requires | Stages → objectives | On completion |
@@ -54,14 +56,14 @@
 ## Acceptance checklist (05_Project_Deep_Blue.md), current evidence
 | Item | Status |
 |---|---|
-| Diving controls are comfortable with keyboard, mouse and controller | **Partly:** diving uses the normal walking controls on the seabed (no swim physics). Swimming and free submersible controls need D1 and a controller test. |
+| Diving controls are comfortable with keyboard, mouse and controller | **Built (M14):** swimming and the piloted submersible, with keyboard and gamepad bindings (remappable) and vehicle assist. **Not done:** a person's comfort test with a controller (D1). |
 | Oxygen and pressure warnings are timely and accessible | **Done:** warnings at 50/25/10 % in words, an honest time-left estimate, and the pressure rating explained before the first dive. Tested. **Not done:** check on screen. |
 | Echo Pulse communicates without becoming an omniscient radar | Done: cone, range and line of sight; a typed return with distance; tested against a vault behind a wall. |
 | Underwater lighting and sound create depth without hiding gameplay | **Done:** separate low-pass underwater bed. **Not done:** lighting, absorption and listening test (D1). |
-| Vehicle collision, tether and return behaviour are robust | **Done:** the tether recovery is robust (tested). **Not built:** vehicle collision. |
+| Vehicle collision, tether and return behaviour are robust | **Done:**<br>• the diver's tether recovery;<br>• the submersible's collision (scrape and slide);<br>• its tether limit and docking.<br><br>All tested. |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Swimming and the submersible wait for D1. The predator encounter is built: the canyon hunter (decision 0017 E1).
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). The predator encounter is built: the canyon hunter (decision 0017 E1). **Swimming and the piloted submersible are built** (M14, decision 0018 S1–S7).
 
 1. **Swimming and the submersible:** a free submersible controller (acceleration, turn rate, vertical movement, braking, tether) and three-dimensional swimming are significant systems. They are deferred to the GPU machine, where their feel can be tuned. Should they come before chapters 6–8, or after?
 2. **Large-predator encounter** (light, noise, route, concealment) is not built. The stealth detector could be reused as a predator that patrols the canyon.

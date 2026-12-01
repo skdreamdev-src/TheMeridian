@@ -25,21 +25,21 @@
 | W02 · 1 District outcome | Yes (O2). | Built (M12) |
 | W02 · 2 Combat | No combat: drones and cameras detect and send the player back. The world doc says the chapter "should not require constant shooting". | Unchanged |
 | W03 · 1 Memory-thread outcome | Yes (O3). | Built (M12) |
-| W03 · 2 Pursuit | Keep the patrol-and-catch presence. A chase must be tuned for fairness and comfort on real hardware. | Waits for D1 |
+| W03 · 2 Pursuit | Keep the patrol-and-catch presence. A chase must be tuned for fairness and comfort on real hardware. | **Superseded:** built in M17 (decision 0018 P2) |
 | W04 · 1 Water and disturbance as saved keys | No. They stay local; the matrix lists only the corridor status, and fewer saved keys means fewer migrations. | Unchanged |
 | W04 · 2 Species roster | Keep the placeholder roster (red deer, grey heron, moose, Eurasian lynx, curlew) until the asset pass picks hero species. | Waits for assets |
-| W05 · 1 Swimming and the submersible | Keep the guided descent. Free 3D swimming and a free submersible are feel systems that need D1. | Waits for D1 |
+| W05 · 1 Swimming and the submersible | Keep the guided descent. Free 3D swimming and a free submersible are feel systems that need D1. | **Superseded:** built in M14 (decision 0018 S1–S7) |
 | W05 · 2 Large-predator encounter | Wanted: the world doc lists it. Built in M13: the canyon hunter (decision 0017 E1). | Built (M13) |
-| W06 · 1 Driving | No direct driving: journeys stay guided, with Train Command as the player's control. Driving needs feel tuning on D1. | Waits for D1 |
+| W06 · 1 Driving | No direct driving: journeys stay guided, with Train Command as the player's control. Driving needs feel tuning on D1. | **Superseded:** the Snow Pass is driven, M15 (decision 0018 T1–T4) |
 | W06 · 2 Trust consequences | Yes (O4). | Built (M12) |
 | W06 · 3 `Choice.W06.NextRoute` | Already changes the arrival line in chapter 7. Chapter order stays 7 then 8. | Unchanged |
-| W07 · 1 Real gravity | Keep the guided anchor-to-anchor fall. Real gravity flips need a comfort review on D1. | Waits for D1 |
+| W07 · 1 Real gravity | Keep the guided anchor-to-anchor fall. Real gravity flips need a comfort review on D1. | **Superseded:** real gravity in the optional Turning Room, M16 (decision 0018 G1–G3); the main path keeps the guided fall |
 | W07 · 2 A third rule (geometry) | No: the design asks for "one or two active rules" per space. | Unchanged |
-| W07 · 3 Guardian encounter and challenge rooms | The guardian is built in M13: the cathedral sentinel (decision 0017 E2). Challenge rooms and time trials are optional and wait for D1 (0017 E5). | Guardian built (M13); challenge rooms wait for D1 |
+| W07 · 3 Guardian encounter and challenge rooms | The guardian is built in M13: the cathedral sentinel (decision 0017 E2). Challenge rooms and time trials are optional and wait for D1 (0017 E5). | Guardian built (M13); **challenge room and time trial built, M16** (decision 0018 G1–G4) |
 | W07 · 4 What the reflection changes | Already: the chapter 8 arrival line and the epilogue. No change to the finale's options (finale decision F3). | Unchanged |
 | W08 · 1 Basin choice beyond the station | It stays in the basin, the epilogue and the arrival line. It does not change the finale's options (F3). | Unchanged |
-| W08 · 2 A harder guardian chase | Not now: a chase needs fair, authored escape routes tuned on real hardware. | Waits for D1 |
-| W08 · 3 More species | Keep one predator and one herd until the asset pass (Optional_Dinosaur_Asset_Leads.md). | Waits for assets |
+| W08 · 2 A harder guardian chase | Not now: a chase needs fair, authored escape routes tuned on real hardware. | **Superseded:** built in M17 with an authored escape (decision 0018 P3) |
+| W08 · 3 More species | Keep one predator and one herd until the asset pass (Optional_Dinosaur_Asset_Leads.md). | **Superseded:** the three named species are in as graybox, M18 (decision 0019); their models and calls wait for assets |
 | Finale · 1 Ending presentation | Text epilogue now; cinematics, music and voice need the asset pipeline and D1. | Waits for D1 and assets |
 | Finale · 2 Choice gating | All three families are always offered (finale decision F3). | Unchanged |
 | Finale · 3 Post-game gates | Stay open (O5). | Built (M12) |

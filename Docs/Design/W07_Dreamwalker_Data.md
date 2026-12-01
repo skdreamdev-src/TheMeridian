@@ -22,6 +22,8 @@
 | Reset and recovery | Each region has a reset stone: the field returns to rest and the player to the region's start. Fields are not saved; every field is at rest on arrival. A fall off an island returns the player to safe ground. | Autoplay (reset; fall into the gap and recovery) |
 | Readability | Interacting with an anchor or lens previews what turning it will do. The HUD shows the current field's state ("Dream field: Gravity: up. Time: the past."). Each rule has its own short cue (`SW_DreamGravity`, `SW_DreamTime`). | Autoplay (preview text, cues) |
 | Learning point | Dream Rules is unlocked by the anchor pillar the moment the rule is taught (new action `UnlockAbility`). 7.1 also lists it as its reward, so the content validator knows the campaign grants it. | Autoplay |
+| Real gravity: the Turning Room (M16) | An optional challenge room (waystone on the arrival island, open after 7.1). Gravity plates turn the **player's own gravity** (UE custom gravity): the floor plate sends you to the ceiling, where you walk upside down over a pit; the ceiling plate brings you down onto the far floor.<br>• **The view:** the camera rolls with the turn (0.6 s), and looking and walking are relative to the current floor.<br>• **Comfort:** "gravity turns cut instantly" (save v4).<br>• **Safety:** falling into the pit recovers you; falling "up" past the ceiling's end sets you back at the door, the right way up. | `Meridian.Dream.RealGravityFollowsTheFloor`; autoplay |
+| Time trial (M16) | The plinth runs the same route against the clock: two gates, the finish, 14 s.<br>• **Timing assist** (save v4): standard, relaxed (21 s) or untimed.<br>• **Best time** is saved (`Dream_TrialBestTenths`).<br>• **Running out of time** sets you back at the start.<br>• **Reward** (any mode): side quest `Quest.W07.TurningRoom`, `Evidence.W07.TurningShard`. | Autoplay (timeout, a run inside the limit, an untimed run) |
 
 ## Quests
 | Quest ID | Category | Requires | Stages → objectives | On completion |
@@ -65,11 +67,11 @@
 | Rules are taught before they are combined | **Done.** Gravity is taught alone (archipelago) and time alone (garden terrace). They are combined in the orchard, then the cathedral needs both in a set order. Autoplay plays it in that order. |
 | Every puzzle has a clear state, goal and reset | **Done.** The HUD shows the state, rule stones and blooms name what they need, and each region has a reset stone. Autoplay uses one. |
 | Geometry changes never create invisible collision traps | **Done.** Unsafe changes are refused (unit tested; landing refusal in the autoplay). Without the vine, the autoplay's walk falls into the gap and recovers, which shows the bridges are real. |
-| Motion/visual effects have comfort settings | **Partly.** The player is carried between anchors without camera rolls or long falls (decision 0011, D3). Real gravity flips with camera rotation, VFX and their comfort options are not built: they need visual review (D1). |
+| Motion/visual effects have comfort settings | **Done.** The main path keeps the guided anchor fall (decision 0011, D3). Real gravity, in the optional Turning Room, rolls the camera by default and has an instant-cut option (M16). **Not done:** visual review of the roll and the VFX (D1). |
 | Sound identity is beautiful but not fatiguing | **Placeholders exist:** dream bed (low-passed at 6 kHz, narrow stereo) and gravity and time cues. **Not done:** listening test (D1). |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Real gravity waits for D1. No third rule. The guardian is built: the cathedral sentinel (decision 0017 E2); challenge rooms wait for D1. The reflection keeps its current consequences.
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). No third rule. The guardian is built: the cathedral sentinel (decision 0017 E2). The reflection keeps its current consequences. **Real gravity and the challenge room with its time trial are built** (M16, decision 0018 G1–G4): the main path keeps the guided fall.
 
 1. **Real gravity:** the character's gravity direction could really flip (UE 5.4+ supports custom gravity), with the camera following. That needs comfort review on a GPU machine. Should it replace the guided anchor-to-anchor fall?
 2. **A third rule (geometry):** the design names gravity, time and geometry. Only two are built, which keeps to "one or two active rules". Is geometry wanted, for example in a challenge room?

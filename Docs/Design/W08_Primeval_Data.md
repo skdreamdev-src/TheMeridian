@@ -53,15 +53,15 @@ Next-quest starts are repeated at more than one point (the last objective's inte
 | Item | Status |
 |---|---|
 | Species anatomy and movement have documented reference review | **Not done:** graybox cylinders only. The labels are accurate; anatomy, rigs and reference review are asset work for the owner or an artist. |
-| Distinct species do not share one generic rig/animation behaviour | **Partly.** The herd (territorial), raptor and flyer (skittish) and predator (detector) use different behaviour sets. Rigs don't exist yet. |
+| Distinct species do not share one generic rig/animation behaviour | **Partly.** Each has its own behaviour set:<br>• the herd: territorial;<br>• the raptor and flyer: skittish;<br>• the predator: a detector that pursues;<br>• the M18 roster: Brachiosaurus (slow, wary at scale), Stegosaurus (spacing and a tail warning), Spinosaurus (river-edge wader).<br><br>Rigs don't exist yet. |
 | Velociraptor scale and pterosaur classification are accurate | **Done in data:** "turkey-sized, feathered"; "a pterosaur, not a dinosaur". |
-| Predators telegraph danger and can disengage | **Done:** footfall cue, suspicion warning, rumble; it forgets and resumes its patrol. Autoplay. |
+| Predators telegraph danger and can disengage | **Done:**<br>• footfall cue, suspicion warning, rumble;<br>• it forgets and resumes its patrol;<br>• **the chase (M17):** once alerted it charges at 3.8 m/s (cue `SW_GuardianCharge`). The authored escape is a two-metre rock gap it cannot fit through.<br><br>Autoplay. |
 | Field Study communicates uncertainty and does not become omniscient radar | **Done:** confidence levels with the sign list; a call is only heard, never located; sighting needs line of sight. |
 | Required objectives support observation/avoidance rather than forced killing | **Done:** no objective involves harming an animal. |
 | Dinosaur vocalizations are species-specific and mixed naturally | **Placeholders exist:** Triceratops call, guardian footfalls and rumble. **Not done:** listening test (D1). |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). The basin choice stays local to the basin and the epilogue. The harder chase waits for D1; more species wait for assets.
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). The basin choice stays local to the basin and the epilogue. **The chase is built** (M17, decision 0018 P3), with an authored escape through the rock gap. **The three named species are in the basin** (M18, decision 0019; side quest `Quest.W08.BasinRoster`): graybox bodies with their own behaviour; models and calls wait for assets.
 
 1. **Basin choice consequences beyond the station:** the choice is recorded and visible. Should it also change the finale's options or the Wild Earth follow-ups ("ecology knowledge improves later optional objectives in Wild Earth")?
 2. **The guardian encounter** is avoidance by timing and cover. Should a harder variant (a chase with authored escape routes) exist for the final release?

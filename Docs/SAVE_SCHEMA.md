@@ -1,4 +1,4 @@
-# Save Schema — v2
+# Save Schema — v4 (current)
 
 **Code:** `Source/Meridian/Public/Save/MeridianSaveTypes.h` (data), `MeridianSaveCodec.h` (encode/decode/migrate/validate), `MeridianSaveSubsystem.h` (slot IO).
 **Tests:** `Source/Meridian/Private/Tests/MeridianSaveTests.cpp` (`Meridian.Save.*`).
@@ -41,7 +41,7 @@ Corrupt or truncated files fail the size or CRC check before any deserialization
 
 **Load** (`LoadProfile`): decode the primary. If it is missing or corrupt, decode the backup and report `bRestoredFromBackup = true`; the UI must tell the player. If both fail, return `SaveCorrupt`, `SaveUnsupportedVersion` or `SaveNotFound`. A new profile is never silently substituted.
 
-## Schema v2 contents
+## Schema contents (the v2 base; fields added in v3 and v4 are marked)
 
 | Section | Fields | Covers |
 |---|---|---|
@@ -53,7 +53,7 @@ Corrupt or truncated files fail the size or CRC check before any deserialization
 | `Narrative` | `ChoiceFlags`, `RelationshipStates` | explicit choice variables (Story Bible) |
 | `Journal` | `EvidenceIds`, `DossierConfidence` | evidence board, Field Ecology/Field Study dossiers |
 | `Settings.Audio` | Master, Music, Ambience, Sfx, Ui, Dialogue, Vehicle, Creature volumes (0–1) | one slider per bus (Audio design) |
-| `Settings.Accessibility` | subtitles on/size/background opacity/speaker labels, text scale (0.5–2), camera shake, motion blur, reduced flashes, interact Hold/Toggle, House reduced intensity, colour vision (Standard / Red-green / Blue-yellow, v3), high-contrast HUD (v3) | UI/UX accessibility list; House reduced-intensity mode |
+| `Settings.Accessibility` | subtitles on/size/background opacity/speaker labels, text scale (0.5–2), camera shake, motion blur, reduced flashes, interact Hold/Toggle, reduced pursuit intensity (`bHouseReducedIntensity`; since M17 it applies to every pursuer), colour vision (Standard / Red-green / Blue-yellow, v3), high-contrast HUD (v3), vehicle assist (v4), timing assist (Standard / Relaxed / Untimed, v4), instant gravity turns (v4) | UI/UX accessibility list; reduced-intensity mode; decision 0018 |
 | `Settings.Controls` (v3) | `KeyBindings`: slot ID → key for the remappable slots (`MeridianControls::Slots`). A slot that is not listed uses its default. No key may be used twice, and reserved keys (Escape, Start, B, 1–4, the D-pad, the left mouse button, axes) are rejected | UI/UX accessibility list: remapping (decision 0014) |
 
 New profile: located at `World.W00.Meridian` / `Arrival.Hub.Main`, with the hub and `World.W01.Echoes` unlocked.
@@ -84,6 +84,7 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 
 | `Dreamwalker_RuleMastery` | enum {Unproven, Mastered} / Unproven | 7.4 completion | M7 (2026-11-30) |
 | `Convergence_Choice` | enum {Undecided, SeparatePaths, SharedThreshold, UnifiedControl} / Undecided | The finale's Convergence decision | M9 (2026-11-30) |
+| `Dream_TrialBestTenths` | int 0–100000 / 0 | The Turning Room trial's best time in tenths of a second (0 = not yet run) | M16 (2026-12-01; older saves read 0) |
 
 Chapter 8 adds no world-state key. `Primeval_Evidence_Set` (World State Matrix type "set") is the set of `Evidence.W08.*` IDs in `Journal.EvidenceIds`; it is saved, versioned and migrated with the journal (decision 0012, P4). Field Study signs are journal evidence `Evidence.W08.Sign.<Species>.<Kind>`. Wild Earth's signs keep `Evidence.W04.Sign.*`, and confidence reads both. Chapter 8 also adds the choice flag `Choice.W08.BasinPriority` (Nests / Station / Artifact). Schema v2 is unchanged.
 
@@ -105,6 +106,7 @@ Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<K
 | Level puzzle state: doors, power junctions, hijacked nodes, detector suspicion (chapter 2) | The map loads fresh at its arrival point. Objectives already completed stay completed, so nothing has to be redone |
 | Air, depth and Echo Pulse charges (chapter 5) | Full air on load; charges full (like all ability runtime) |
 | Hidden passages and room states (chapter 3) | Rebuilt from quest progress when the map loads (`StartRevealed`/`StartOpen` conditions, room-state conditions), so a load never undoes a reveal |
+| Vehicles, swimming, turned gravity, a running trial, a pursuit (M14–M17) | A save records the world and its arrival point, not a position: on load the player is on foot, at the arrival point, with normal gravity; vehicles are back at their start, no trial runs and nothing pursues. The trial's best time is saved (`Dream_TrialBestTenths`) |
 
 ## Stable ID namespaces
 `World.*`, `Arrival.*`, `Ability.*`, `AbilityTarget.*` (native gameplay tags); `Quest.*`, `Item.*`, `Evidence.*`, `Hub.*`, `Choice.*`, `Character.*`, `Dialogue.*`, `Audio.*` (FName IDs, checked by `MeridianIds::IsValidNamespacedId`). Objective, stage, dialogue node/choice and audio layer IDs are single segments, unique within their parent.
@@ -117,6 +119,9 @@ Field Ecology observations are journal evidence (`Evidence.W04.Sign.<Species>.<K
 5. Update this document.
 
 Renaming or removing a stable ID (any namespace above, or a world-state key) also counts as a schema change. Saves that still contain the old ID must be migrated, or validation rejects them.
+
+### v3 → v4 step (M14–M17, decision 0018)
+Kept from v3: everything. Added with defaults: `Accessibility.bVehicleAssist` (off), `Accessibility.TimingAssist` (Standard), `Accessibility.bInstantGravityTurns` (off). Validation rejects a timing value outside its range. Tested by `Meridian.Save.V3ToV4AddsAssists`. The autoplay still loads a real v2 save from disk at launch (v2 → v3 → v4) and continues it.
 
 ### v2 → v3 step (M10)
 Kept from v2: everything. Added with defaults: `Settings.Controls` (no remaps), `Accessibility.ColourVision` (Standard), `Accessibility.bHighContrastHud` (off). Tested by `Meridian.Save.V2ToV3AddsControls`. The autoplay also loads a real v2 save from disk at launch and continues it.

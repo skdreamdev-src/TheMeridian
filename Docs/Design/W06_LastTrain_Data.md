@@ -16,6 +16,7 @@
 |---|---|---|
 | Power plans | Six units of power, spent in full by one of five named presets: **Balanced** 2/1/2/1, **Survey** 2/3/1/0, **Cold** 2/1/3/0, **Workshop** 1/1/1/3, **Speed** 4/1/1/0 (propulsion/light/heat/workshop). The preset is saved with the train (`Train.Resources["Power.Preset"]`). | `Meridian.Train.PowerPlansAreUnderstandable` |
 | Train Command | Ability `Ability.TrainCommand` (Q): cycles the preset anywhere in the Last Train world. The engine's power panel does the same. The HUD always shows the current plan. | Autoplay |
+| Driving the Snow Pass (M15) | The departure lever puts the player in the cab (`AMeridianTrainCab`, `SnowPassCab`) for 620 m of line.<br>• **Controls:** forward is power (8 km/h per second, up to 60 km/h); back is brake (15 km/h per second, half that on the ice).<br>• **The curve over the ice** has a 30 km/h limit, announced 150 m ahead. Over it for 1 s, the wheels slip and the emergency brake stops the train (`SW_TrainBrake`); then you drive on.<br>• **Arrival:** stop with the cab inside the 50 m platform window to arrive at the station. Running past it, Mara backs up.<br>• **Vehicle assist** drives the line.<br>• **The tunnel leg** stays guided. | `Meridian.Vehicle.TrainDriving`; autoplay (full power slips on the curve; careful driving arrives) |
 | Power-gated jobs | `AMeridianPowerGate`: a departure, repair or upgrade checks the plan. A refusal names the purpose, the shortfall and the fix, for example "The snow pass needs 2 heat (the plan gives 1). Change the power plan with Train Command [Q]." | Unit test + autoplay (three refusals, three successes) |
 | Carriages | Known IDs only (engine, passenger, workshop, cargo, field lab), each coupled once; the first coupling unlocks the train. | `Meridian.Train.CarriagesCoupleOnce` |
 | Guided journeys | A departure lever moves the train (the player) to the next stop with the journey described and a departure sound. The carriage is one interior with doors to the yard and to each reached stop. There is no free driving (decision 0010). | Autoplay |
@@ -50,11 +51,11 @@
 | Train functions are understandable without simulation expertise | Five named presets and refusals that say exactly what is missing and how to fix it. Tested. |
 | Carriage layout and attachment points are consistent | **Rules done:** known IDs, each coupled once. **Not done:** modular carriage geometry (asset work). |
 | Passenger states are visible and not confusing | **Built:** states are saved and trust shows in dialogue. **Not built:** visible behaviour in the carriage (animation and asset work). |
-| Failures create recoverable setbacks | Every refusal changes nothing and can be retried at once. There are no failure states yet beyond refusals. |
+| Failures create recoverable setbacks | Every refusal changes nothing and can be retried at once. Driving mistakes cost time, never progress: a wheel slip stops the train, and an overshoot backs it up (M15). |
 | Rail and carriage audio feels physical and spatial | **Placeholders exist:** yard bed and departure cue. **Not done:** wheel rhythm while moving and listening test (D1). |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Trust now matters (`Train_Crew_Trust` >= 6: radio lines in chapters 7 and 8, the crew's support point in the hub). No driving.
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Trust now matters (`Train_Crew_Trust` >= 6: radio lines in chapters 7 and 8, the crew's support point in the hub). **The Snow Pass leg is driven** (M15, decision 0018 T1–T4); the tunnel stays guided.
 
 1. **Driving:** the design allows direct driving "only where it creates meaningful gameplay". None is built; journeys are guided. Is there a stretch you want drivable?
 2. **Trust consequences:** `Train_Crew_Trust` is recorded but nothing reads it yet. Chapters 7, 8 and the finale could use it for support and scenes.

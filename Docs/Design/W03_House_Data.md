@@ -41,6 +41,10 @@ Clue evidence granted on the spot: `Evidence.W03.FloorPlan`, `.PortraitGap`, `.F
 2. **Gallery** with the drawing room (portrait, wax cylinder), the dining room (laid table) and the library (ledger).
 3. **The library's east wall:** the hidden doorway into the family wing.
 4. **Family wing:** the presence walks the corridor. Off it are the bedroom (family clock) and the nursery (photograph, music box, second cylinder). The rooms are outside its range, so careful players are never cornered.
+   - **Pursuit (M17, decision 0018 P2):** once it has noticed the player, it follows at 3.3 m/s, slower than walking and through the walls. It catches within 1 m: the usual recovery to the front hall.
+   - **The way out** is the way in: back through the hidden doorway into the library, a room it never enters. It gives up there, or after 4 s without sight of the player.
+   - **Reduced intensity:** 30% slower, and it gives up twice as fast.
+   - Cue `SW_PresenceRush`.
 5. **The corridor's end:** a wall that becomes a stair once 3.3 is complete, leading to the attic and its plan table.
 
 The open hidden doorway and the front-hall gate are the way back, so no exploration can trap the player.
@@ -55,7 +59,7 @@ The open hidden doorway and the front-hall gate are the way back, so no explorat
 | Object interaction is consistent and clues are journaled | `GrantEvidence` on every clue; tested. |
 
 ## Open questions for the owner
-> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Question 1 is built: `Choice.W03.MemoryThread` = Preserved / Released, chosen at the hidden plan; `House_MemoryThread_Resolved` stays the progression key. Pursuit waits for D1.
+> **Answered 2026-12-01 by decision 0016** (defaults the owner can override). Question 1 is built: `Choice.W03.MemoryThread` = Preserved / Released, chosen at the hidden plan; `House_MemoryThread_Resolved` stays the progression key. **Pursuit is built** (M17, decision 0018 P2): the presence chases, and the library is the escape.
 
 1. **Memory-thread outcome:** `House_MemoryThread_Resolved` is an enum, but its outcome variants (for example preserve the record or release the occupant) are not designed yet. It is registered as {Unresolved, Resolved}. Values can be added later without a save migration, because a new value is just another allowed name.
 2. **Pursuit:** the presence patrols and catches, but does not chase. The world doc allows "one sound-driven presence or pursuit system"; pursuit would need careful tuning on real hardware (D1).
