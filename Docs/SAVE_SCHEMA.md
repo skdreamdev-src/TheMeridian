@@ -80,6 +80,7 @@ Only registered keys can be stored (`FMeridianWorldStateRegistry::Project()`); e
 | `Train_Crew_Trust` | int 0–10 / 3 | Mara's conversation (6.2) | M6 (2026-11-30) |
 
 | `Dreamwalker_RuleMastery` | enum {Unproven, Mastered} / Unproven | 7.4 completion | M7 (2026-11-30) |
+| `Convergence_Choice` | enum {Undecided, SeparatePaths, SharedThreshold, UnifiedControl} / Undecided | The finale's Convergence decision | M9 (2026-11-30) |
 
 Chapter 8 adds no world-state key. `Primeval_Evidence_Set` (World State Matrix type "set") is the set of `Evidence.W08.*` IDs in `Journal.EvidenceIds`; it is saved, versioned and migrated with the journal (decision 0012, P4). Field Study signs are journal evidence `Evidence.W08.Sign.<Species>.<Kind>`. Wild Earth's signs keep `Evidence.W04.Sign.*`, and confidence reads both. Chapter 8 also adds the choice flag `Choice.W08.BasinPriority` (Nests / Station / Artifact). Schema v2 is unchanged.
 

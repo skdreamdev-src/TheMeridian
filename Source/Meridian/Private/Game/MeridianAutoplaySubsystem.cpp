@@ -1946,6 +1946,65 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.BasinDossier"))); }));
 	Steps.Add(Act(TEXT("Workshop opens"), TEXT("WorkshopDoor"), Interact, [this]() { return SawMessage(TEXT("workshop opens")); }));
 
+	// --- Finale: The Convergence ---
+	const TCHAR* Finale = TEXT("Quest.W00.Convergence");
+	auto ConvergenceChoice = [this]()
+	{
+		FName Value;
+		GetGameInstance()->GetSubsystem<UMeridianWorldStateSubsystem>()->GetEnum(TEXT("Convergence_Choice"), Value);
+		return Value;
+	};
+	{
+		FStep Step;
+		Step.Name = TEXT("The finale begins: the worlds overlap inside the Meridian (roots, a rail line, rain from nowhere)");
+		Step.Run = [QuestActive, Shown, Finale](double, FString&) -> EStatus
+		{
+			return QuestActive(Finale) && Shown(TEXT("OverlapRoots")) && Shown(TEXT("OverlapRail")) && Shown(TEXT("OverlapRain")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("The core waits for a decision"), TEXT("ConvergenceCore"), Interact, [this]() { return SawMessage(TEXT("waits for a decision at the table")); }));
+	Steps.Add(Enter(TEXT("Walk into the concourse: the overlap is seen"), TEXT("SeeTheOverlap"),
+		[this, Finale]() { return ObjectiveDone(Finale, TEXT("SeeTheOverlap")) && SawMessage(TEXT("The worlds are overlapping")); }));
+	Steps.Add(Act(TEXT("Open the Convergence table (rule mastery from Dreamwalker unlocks it)"), TEXT("ConvergenceTable"), Interact,
+		[this, Dialogue, Finale]() { return ObjectiveDone(Finale, TEXT("OpenTheConvergence")) && Dialogue()->IsRunning(); }));
+	Steps.Add(TalkThrough(TEXT("Say 'not yet': nothing is decided, and the table can be revisited"), TEXT("NotYet"),
+		[ConvergenceChoice]() { return ConvergenceChoice() == FName(TEXT("Undecided")); }));
+	Steps.Add(Act(TEXT("Return to the table"), TEXT("ConvergenceTable"), Interact, [Dialogue]() { return Dialogue()->IsRunning(); }));
+	Steps.Add(TalkThrough(TEXT("Choose a Shared Threshold"), TEXT("SharedThreshold"), [ConvergenceChoice]() { return ConvergenceChoice() == FName(TEXT("SharedThreshold")); }));
+	Steps.Add(Act(TEXT("Commit at the core: the finale completes, progress is saved and the epilogue shows (game paused)"), TEXT("ConvergenceCore"), Interact,
+		[this, Menu, Paused, Finale]() { return QuestDone(Finale) && Menu()->GetScreen() == EMeridianMenuScreen::Epilogue && Paused() && SawMessage(TEXT("Progress saved")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("The epilogue reflects this playthrough: the ending, the anchors, the corridor, the station, the crew, the reflection, the nests, the oldest fracture");
+		Step.Run = [Menu](double, FString& Note) -> EStatus
+		{
+			const TArray<FText>& Lines = Menu()->GetEpilogueLines();
+			auto Has = [&Lines](const TCHAR* Fragment) { return Lines.ContainsByPredicate([Fragment](const FText& Line) { return Line.ToString().Contains(Fragment); }); };
+			Note = FString::Printf(TEXT("%d lines"), Lines.Num());
+			return Lines.Num() > 0 && Lines[0].ToString().StartsWith(TEXT("Shared Threshold")) && Has(TEXT("canopy city's Anchor")) && Has(TEXT("migration corridor stays open"))
+				&& Has(TEXT("Deep Blue's station")) && Has(TEXT("as a crew")) && Has(TEXT("keeps a door open")) && Has(TEXT("behind the cordon"))
+				&& Has(TEXT("older than anyone's experiment")) && Has(TEXT("meeting place")) && !Has(TEXT("on the ridge")) ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Continue in the Meridian: unpaused, the threshold arch stands, the overlap has settled");
+		Step.Run = [Menu, Paused, Shown](double, FString& Note) -> EStatus
+		{
+			if (Menu()->GetScreen() == EMeridianMenuScreen::Epilogue)
+			{
+				Menu()->CloseMenus();
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("screen=%d paused=%d"), static_cast<int32>(Menu()->GetScreen()), Paused() ? 1 : 0);
+			return Menu()->GetScreen() == EMeridianMenuScreen::None && !Paused() && Shown(TEXT("ThresholdArch")) && !Shown(TEXT("GateSeals"))
+				&& !Shown(TEXT("ControlSpire")) && !Shown(TEXT("OverlapRoots")) && !Shown(TEXT("OverlapRain")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+
 	{
 		FStep Step;
 		Step.Name = TEXT("Pause menu pauses the game");
@@ -2067,7 +2126,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			const bool bTheme = FindLayer(TEXT("Theme"), Theme);
 			Note = FString::Printf(TEXT("text=%.2f theme serial %d (start %d)"), FrontEnd()->GetSettings().Accessibility.TextScale,
 				bTheme ? Theme.PlaybackSerial : -1, *ThemeSerial);
-			return QuestDone(TEXT("Quest.W01.ReturnToMeridian")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ArchiveWing")))
+			return QuestDone(TEXT("Quest.W01.ReturnToMeridian")) && QuestDone(TEXT("Quest.W00.Convergence")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ArchiveWing")))
 				&& FMath::IsNearlyEqual(FrontEnd()->GetSettings().Accessibility.TextScale, 1.25f) && bTheme && Theme.PlaybackSerial == *ThemeSerial
 				? EStatus::Passed : EStatus::Failed;
 		};

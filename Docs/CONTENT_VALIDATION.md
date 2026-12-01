@@ -35,6 +35,8 @@ Every definition also implements the editor's data validation (`IsDataValid`), s
 | An audio state's `AlertStateId` names a state that does not exist | Detection would silently leave the mix unchanged |
 
 ## Warnings (content is incomplete; tracked, not fatal)
+
+Since the finale (M9), the full campaign content validates with **0 errors and 0 warnings**: every world has a definition, a map, an unlocking quest and world audio.
 | Rule | Typical cause |
 |---|---|
 | A quest, dialogue, audio state or ability references a world with no world definition | The world's map and definition come later |
@@ -51,6 +53,7 @@ Every definition also implements the editor's data validation (`IsDataValid`), s
   - Every link resolves, and every node is reachable from the start node.
   - A node with choices has no `NextNodeId`, and at least one of its choices has no conditions, so a conversation can never dead-end.
   - Consequences use valid namespaces and documented world-state keys.
+  - Conditions are well formed. A `WorldStateEnumIs` condition (finale) must name a registered enum key and one of its documented values.
 - **Ability:**
   - One of the eight signature IDs.
   - Timed abilities have a duration.

@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`.
+> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`, `0005-front-end-and-menus.md`, `0006-last-signal-defaults.md`, `0007-house-defaults.md`, `0008-wild-earth-defaults.md`, `0009-deep-blue-defaults.md`, `0010-last-train-defaults.md`, `0011-dreamwalker-defaults.md`, `0012-primeval-defaults.md`, `0013-finale-defaults.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker) and **M8 chapter 8 Primeval (Field Study on the shared observation rules, a migrating herd, the basin choice, the oldest Anchor, the guardian predator; quests 8.1–8.5 + side quest)** done, verified headless. Next: the finale (the Convergence choice) |
+| Current milestone | M0 done except M0.6; M1 (Echoes vertical slice, audio, front end, packaged build), M2 (Last Signal), M3 (The House That Remembers), M4 (Wild Earth), M5 (Project Deep Blue), M6 (The Last Train Home), M7 (Dreamwalker), M8 (Primeval) and **M9 the finale, The Convergence (the worlds overlap in the Meridian, the decision gated by rule mastery, three ending families, an epilogue composed from the save)** done, verified headless. **The whole campaign is functionally complete as a graybox**; what remains needs the owner, a GPU machine (D1) or asset work (§5) |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds). **Packaged Win64 Development build: Succeeded** (BuildCookRun, 0 warnings, 979 MB) |
-| Automated tests | **55/55 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 294/294 steps** from the main menu through chapters 1–8 and back, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **57/57 pass** headless (`Meridian.*`); mutation checks (M1, M1b, M2) confirm the tests catch injected bugs; **autoplay 304/304 steps**: the whole campaign from the main menu through chapters 1–8 and the finale, then a menu round trip, with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
 | Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
-| Next task | The finale (The Convergence): the worlds overlap, a final network decision informed by world state, and three ending families (Separate Paths, Shared Threshold, Unified Control) |
+| Next task | Owner review: play the packaged build on a GPU machine (D1), answer the open questions in each `Docs/Design/*_Data.md`, and choose the asset and audio direction. Headless work left: front-end extras (input remapping, save-slot picker, colour-blind options) |
 
 ---
 
@@ -169,6 +169,13 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Content | World W08 (map); quests 8.1–8.5 + side quest; dialogue `Dialogue.W08.StationChoice` (`Choice.W08.BasinPriority`); audio state; generated sounds: basin bed, Field Study cue, Triceratops call, guardian footfalls and rumble. The hub gains the Primeval research archive, the Workshop door, and the Primeval gate now starts 8.1 | `Meridian.Content.*` (no warnings left) |
 | Graybox map | `/Game/Worlds/W08_Primeval/L_W08_Primeval`: floodplain → river delta → field station → fossil corridor → the guardian's ash field | Autoplay |
 
+### M9 — Finale, The Convergence (decision 0013, verified headless; design data `Docs/Design/Finale_Convergence_Data.md`)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Epilogue | `MeridianEpilogue::Compose`: the ending family's paragraph, a line per outcome the save holds (anchors, House, corridor, station, trust, reflection, basin, the oldest fracture), the Meridian's closing line; no collectibles | `Meridian.Finale.EpilogueReflectsTheWorldState` |
+| Decision rules | Condition type `WorldStateEnumIs` (negatable); key `Convergence_Choice`; action `ShowEpilogue`; menu screen `Epilogue` (pauses; Continue returns to the Meridian) | `Meridian.Finale.EnumWorldStateConditions`, `Meridian.World.StateRegistryRules` |
+| Content | Quest `Quest.W00.Convergence` (after 7.4 and 8.5); dialogue `Dialogue.W00.Convergence` (three families + "Not yet"). Hub: overlap pieces while the finale is active, the Convergence table (gated by rule mastery), the commit core, one final shape per family | `Meridian.Content.*`, autoplay |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -220,6 +227,17 @@ M1.11 evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label UI_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 42 passed, 0 failed, 42 total` |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
 | `powershell -File Tools\Build\RunAutoplay.ps1` | `Autoplay: 49/49 steps, all steps passed (exit 0)`. New steps:<br>• main menu at launch with Continue offered;<br>• New Game asks before replacing the save;<br>• pause menu pauses;<br>• settings applied live, then saved to disk on Back;<br>• Resume unpauses;<br>• Return to Main Menu (confirmed, saved);<br>• Continue → back in the hub with chapter 1 complete and the settings kept;<br>• the theme kept one playback (serial 2) from the menu through every map change |
+
+M9 evidence:
+
+| Command | Outcome |
+|---|---|
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi -NoAudioImport` | `81 asset(s) in the slice, 2 written (2 new), 79 unchanged, 0 failure(s), 0 warning(s)`; the hub map rebuilt |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M9_1` | `Result: Succeeded`, 0 compiler warnings; `Tests: 57 passed, 0 failed, 57 total` |
+| `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` |
+| `Build.bat Meridian Win64 Development` + `RunUAT BuildCookRun ... -nocompileeditor -cook -stage -pak -archive` | `BUILD SUCCESSFUL` (ExitCode=0), cook `0 error(s), 0 warning(s)` |
+| `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe -Label autoplay_packaged_m9` | `Autoplay: 304/304 steps, all steps passed (exit 0)` on the packaged build: the whole campaign |
+| `powershell -File Tools\Build\RunAutoplay.ps1 -Label autoplay_m9_1` | `Autoplay: 304/304 steps, all steps passed (exit 0)`, first run. Finale steps:<br>• the finale starts as the basin is archived; the overlap pieces appear; the core waits for a decision; the overlap is seen;<br>• the table opens (rule mastery); "Not yet" leaves `Convergence_Choice` Undecided; back to the table; Shared Threshold;<br>• commit: the finale completes, progress saves, the epilogue shows paused with 10 lines matching this playthrough (the anchors, corridor, station, a crew, the kept reflection, the nests, the oldest fracture, "a meeting place"; not the ridge line);<br>• Continue: unpaused, the threshold arch stands, the other families' pieces are absent, the overlap is gone;<br>• the menu round trip keeps the finale complete |
 
 M8 evidence:
 
@@ -318,7 +336,7 @@ Issues found and fixed during the work:
 | Interaction implementers | Engine-generated defaults return `false`, so implementers **must** implement `CanInteract` | Documented in `MeridianInteractable.h` |
 | How the audio sounds | The placeholders and the mix have never been heard. Checked so far: generator measurements, spectrograms, and real components on the non-realtime renderer. Not done: LUFS loudness, spatial 3D sound, occlusion/reverb zones, MetaSounds | Listening tests (owner / D1), then real sound design |
 | How the menus and HUD look and read | Built and driven headless; never seen on a screen | GPU machine (D1) |
-| What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay teleports next to targets instead of walking, so no human has proven the routes and jumps walkable | GPU machine (D1) |
+| What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay mostly teleports next to targets. Chapters 7–8 add real walks with movement input over the dream bridges and across the ash field, including a negative-control fall, but most routes and jumps have not been proven walkable by a person | GPU machine (D1) |
 | A real engine-side portal travel *failure* | Only simulated in `Meridian.Integration.*` | Packaged-build test with a missing map |
 | Input bindings with real devices | The autoplay calls the same functions the bindings call, but the key and gamepad mappings themselves are unexercised | GPU machine |
 
@@ -337,9 +355,16 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
-**Next (functional, verified headless):**
-- **The finale, The Convergence:** in The Meridian, a final network decision informed by world state (Anchors restored, `Dreamwalker_RuleMastery`, choices such as the reflection and the basin), with three ending families and an epilogue that reflects the save. Then the full campaign autoplay (`ProjectBrief/DESIGN/Campaign/Chapter_Sequence_and_Mission_Board.md`), each the same way: data, rules, graybox, autoplay.
-- Front-end extras: input remapping, save-slot picker, colour-blind options (decision 0005).
+**The functional campaign is complete as a graybox:** prologue, chapters 1–8, the finale and the front end, all verified headless (57 tests, a 304-step full-campaign autoplay, packaged build).
+
+**Headless work still possible:** front-end extras (input remapping, save-slot picker, colour-blind options; decision 0005); deeper variants listed as open questions in each design doc (for example the guardian chase, real gravity flips, more species).
+
+**Needs the owner:**
+- answers to the open questions at the end of each `Docs/Design/*_Data.md`;
+- the GitHub sign-in as `skdreamdev-src` (`gh auth login`), so the local commits can be pushed;
+- purchases or licences for any non-free assets;
+- voice casting and recording;
+- playtesting.
 
 **Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).
 
@@ -366,8 +391,4 @@ C2, C3, C4 and C9 were resolved by decision 0001.
 | ID | Risk | Status |
 |---|---|---|
 | R1 | No suitable GPU; RDP session | **Open, blocking visual milestones** |
-| R2 | Blender/audio tools missing | **Closed:** Blender 5.3.0 and Audacity 4.0.2 installed (§4) |
-| R3 | MSVC banned-range | **Closed:** UBT accepted 14.44.35229 |
-| R4 | Long paths | Mitigated by `D:\Dev\TheMeridian` and `core.longpaths=true` |
-| R5 | Module rename cost | Mitigated by neutral code name `Meridian` |
-| R6 | Scope | Milestone gates unchanged; vertical slice first |
+| R2 | 
