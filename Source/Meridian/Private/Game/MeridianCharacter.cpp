@@ -318,6 +318,16 @@ void AMeridianCharacter::TickSwimming()
 {
 	const UMeridianDiveSubsystem* Dive = GetWorld()->GetSubsystem<UMeridianDiveSubsystem>();
 	const AMeridianWaterVolume* Water = Dive ? Dive->WaterAt(GetActorLocation()) : nullptr;
+	if (!Water && Dive)
+	{
+		// A long frame can carry a rising swimmer a little above the surface: still swimming, back to the waterline.
+		constexpr float Slack = 150.0f;
+		Water = Dive->WaterAt(GetActorLocation() - FVector(0.0f, 0.0f, SwimSurfaceOffset + Slack));
+		if (Water && GetActorLocation().Z > Water->SurfaceZ + Slack)
+		{
+			Water = nullptr;
+		}
+	}
 	if (!Water)
 	{
 		StopSwimming(); // swam out through the edge of the water
