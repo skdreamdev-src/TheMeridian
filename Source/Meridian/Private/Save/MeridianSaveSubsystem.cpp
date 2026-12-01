@@ -131,6 +131,13 @@ FMeridianResult UMeridianSaveSubsystem::ReadProfileFromSlots(const FString& Prof
 	return MeridianSave::DecodeWithFallback(bHasPrimary ? &Primary : nullptr, bHasBackup ? &Backup : nullptr, OutData, bOutUsedBackup);
 }
 
+bool UMeridianSaveSubsystem::HasProfileSlots(const FString& ProfileId)
+{
+	return MeridianSave::IsValidProfileId(ProfileId)
+		&& (UGameplayStatics::DoesSaveGameExist(MeridianSave::GetPrimarySlotName(ProfileId), MeridianSaveUserIndex)
+			|| UGameplayStatics::DoesSaveGameExist(MeridianSave::GetBackupSlotName(ProfileId), MeridianSaveUserIndex));
+}
+
 void UMeridianSaveSubsystem::DeleteProfileSlots(const FString& ProfileId)
 {
 	if (!MeridianSave::IsValidProfileId(ProfileId))

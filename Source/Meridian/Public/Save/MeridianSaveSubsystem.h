@@ -43,6 +43,9 @@ public:
 	static FMeridianResult ReadProfileFromSlots(const FString& ProfileId, FMeridianSaveData& OutData, bool& bOutUsedBackup);
 	static void DeleteProfileSlots(const FString& ProfileId);
 
+	/** True when the profile has a primary or backup save file (readable or not). */
+	static bool HasProfileSlots(const FString& ProfileId);
+
 	UPROPERTY(BlueprintAssignable, Category = "Meridian|Save")
 	FMeridianProfileEvent OnProfileLoaded;
 

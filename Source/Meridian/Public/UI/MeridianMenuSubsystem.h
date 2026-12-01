@@ -1,0 +1,85 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "MeridianMenuSubsystem.generated.h"
+
+class SWidget;
+
+UENUM(BlueprintType)
+enum class EMeridianMenuScreen : uint8
+{
+	None,
+	Main,
+	ConfirmNewGame,
+	Pause,
+	ConfirmReturnToMenu,
+	Settings
+};
+
+/**
+ * Menus (ProjectBrief/DESIGN/04_UI_UX.md): main menu, pause menu, settings and confirmations, built in
+ * Slate from code (graybox stage; art direction later). Keyboard, mouse and gamepad navigable; Escape / B
+ * goes back. Every button calls UMeridianFrontEndSubsystem, which the autoplay also drives directly.
+ *
+ * The screen state is logical and always tracked; a widget is added only when there is a game viewport.
+ */
+UCLASS()
+class MERIDIAN_API UMeridianMenuSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
+	void ShowMainMenu();
+
+	/** Opens the pause menu and pauses the game. */
+	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
+	void ShowPauseMenu();
+
+	/** Opens settings; Back returns to the screen that opened it. */
+	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
+	void ShowSettings();
+
+	/** Pause menu open/closed (Escape / Start during play). */
+	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
+	void TogglePauseMenu();
+
+	/** Closes any in-game menu and resumes play. The main menu cannot be closed this way. */
+	UFUNCTION(BlueprintCallable, Category = "Meridian|Menu")
+	void CloseMenus();
+
+	/** Escape / B: one step back (settings -> previous screen, confirmation -> its menu, pause -> resume). */
+	void GoBack();
+
+	UFUNCTION(BlueprintPure, Category = "Meridian|Menu")
+	EMeridianMenuScreen GetScreen() const { return Screen; }
+
+	/** True when the current screen's widget is in the game viewport (false headless without a viewport). */
+	UFUNCTION(BlueprintPure, Category = "Meridian|Menu")
+	bool IsWidgetOnScreen() const;
+
+	/** Last front-end result shown to the player (for tests and the menu notice line). */
+	FText GetStatusText() const { return StatusText; }
+
+	// Called by the widgets.
+	void ChooseContinue();
+	void ChooseNewGame(bool bConfirmed);
+	void ChooseReturnToMenu(bool bConfirmed);
+	void ChooseQuit();
+
+private:
+	void SetScreen(EMeridianMenuScreen NewScreen);
+	void RemoveWidget();
+	void HandlePostLoadMap(UWorld* LoadedWorld);
+
+	EMeridianMenuScreen Screen = EMeridianMenuScreen::None;
+	EMeridianMenuScreen SettingsReturnScreen = EMeridianMenuScreen::Main;
+	TSharedPtr<SWidget> Widget;
+	TWeakObjectPtr<class UGameViewportClient> WidgetViewport;
+	FText StatusText;
+	FDelegateHandle PostLoadMapHandle;
+};

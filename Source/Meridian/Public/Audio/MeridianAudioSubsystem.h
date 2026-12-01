@@ -7,6 +7,7 @@
 #include "Tickable.h"
 #include "Audio/MeridianAudioMix.h"
 #include "Core/MeridianResult.h"
+#include "Save/MeridianSaveTypes.h"
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "World/MeridianTravelTypes.h"
 #include "MeridianAudioSubsystem.generated.h"
@@ -155,6 +156,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Meridian|Audio")
 	bool HasAudioDevice() const;
 
+	/** Bus settings used while no profile is active (main menu); the active profile's settings win otherwise. */
+	void SetFallbackSettings(const FMeridianAudioSettings& Settings) { FallbackSettings = Settings; }
+
 	/** Asset names of every one-shot played this session, in order (tests and autoplay). */
 	const TArray<FName>& GetOneShotHistory() const { return OneShotHistory; }
 
@@ -192,6 +196,7 @@ private:
 	TMap<FSoftObjectPath, TObjectPtr<USoundBase>> LoadedSounds;
 
 	FMeridianAudioCrossfader Crossfader;
+	FMeridianAudioSettings FallbackSettings;
 	TArray<FName> OneShotHistory;
 	TMap<FName, double> LastOneShotTime;
 	int32 NextPlaybackSerial = 1;

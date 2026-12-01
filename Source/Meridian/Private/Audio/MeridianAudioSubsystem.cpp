@@ -207,7 +207,7 @@ UWorld* UMeridianAudioSubsystem::GetPlaybackWorld() const
 float UMeridianAudioSubsystem::BusVolume(EMeridianAudioBus Bus) const
 {
 	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
-	return Profile ? MeridianAudio::GetBusVolume(Profile->Settings.Audio, Bus) : MeridianAudio::GetBusVolume(FMeridianAudioSettings(), Bus);
+	return MeridianAudio::GetBusVolume(Profile ? Profile->Settings.Audio : FallbackSettings, Bus);
 }
 
 void UMeridianAudioSubsystem::Tick(float DeltaTime)

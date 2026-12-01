@@ -79,6 +79,10 @@ enum class EMeridianReason : uint8
 
 	// Audio
 	AudioStateUnknown,
+
+	// Front end
+	ConfirmationRequired,
+	MapUnavailable,
 };
 
 /** Result of any Meridian system call: success flag, reason code and developer-facing detail. */
