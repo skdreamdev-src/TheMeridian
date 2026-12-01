@@ -115,6 +115,9 @@ private:
 	UFUNCTION()
 	void HandleObjectiveCompleted(FName QuestId, FName ObjectiveId);
 
+	UFUNCTION()
+	void HandleDialogueEnded(FName DialogueId);
+
 	void ApplyPresence();
 
 	bool bChanged = false;

@@ -33,9 +33,9 @@ bool FMeridianContentSliceTest::RunTest(const FString& Parameters)
 	DumpReport(*this, Report);
 
 	TestEqual(TEXT("slice has no content errors"), Report.Errors.Num(), 0);
-	// The only expected gap: the next chapter's locked gate (Primeval) has no audio state yet; its sounds come with chapter 8.
-	TestEqual(TEXT("exactly one warning"), Report.Warnings.Num(), 1);
-	TestTrue(TEXT("warning is the silent W08"), AnyContains(Report.Warnings, TEXT("[World.W08.Primeval] has no audio state")));
+	// All eight worlds and the hub now have maps, quests and world audio: no gaps left.
+	TestEqual(TEXT("no warnings"), Report.Warnings.Num(), 0);
+	TestTrue(TEXT("Primeval has its world audio"), Slice.PrimevalAudio && Slice.PrimevalAudio->bWorldDefault);
 	TestTrue(TEXT("Dreamwalker has its world audio"), Slice.DreamwalkerAudio && Slice.DreamwalkerAudio->bWorldDefault);
 	TestTrue(TEXT("the Last Train has its world audio"), Slice.LastTrainAudio && Slice.LastTrainAudio->bWorldDefault);
 	TestTrue(TEXT("Deep Blue: dock default, underwater variant"), Slice.DeepBlueAudio && Slice.DeepBlueAudio->bWorldDefault && Slice.UnderwaterAudio && !Slice.UnderwaterAudio->bWorldDefault);

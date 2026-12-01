@@ -124,4 +124,5 @@ namespace MeridianGraybox
 	FMeridianGameplayAction SetPassenger(const TCHAR* PassengerId, const TCHAR* State);
 	FMeridianGameplayAction UnlockAbility(FGameplayTag AbilityId);
 	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value);
+	FMeridianDialogueCondition QuestActive(UMeridianQuestDefinition* Quest);
 }

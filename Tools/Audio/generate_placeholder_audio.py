@@ -959,6 +959,101 @@ def dream_time_cue(seed: int = 12003) -> np.ndarray:
     return normalise(fade_edges(out, 0.01, 0.3), peak_dbfs=-10.0)
 
 
+# ------------------------------------------------------------------------------------------------- Primeval (W08)
+
+def basin_bed(seed: int = 13001, seconds: float = 32.0) -> np.ndarray:
+    """Fern floodplain: warm humid air, a dense insect bed, distant water, fern rustle and a far herd rumble."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    gust = 0.5 + 0.5 * smooth_random(rng, n, seconds, 3)
+    air = spectral_filter(noise(rng, n, 2), lo=150.0, hi=2000.0, tilt=-0.6)
+    out += air / np.std(air) * gust[:, None] * 0.12
+    for centre, rate in ((4200.0, 31.0), (5600.0, 47.0), (3300.0, 23.0)):  # insects: band noise pulsed on the loop grid
+        band = spectral_filter(noise(rng, n), lo=centre * 0.85, hi=centre * 1.15)
+        rate = round(rate * seconds) / seconds
+        pulse = (0.5 + 0.5 * np.sin(2 * np.pi * rate * t)) ** 3
+        swell = 0.4 + 0.6 * smooth_random(rng, n, seconds, 2)
+        voice = band / np.std(band) * pulse * swell * 0.035
+        left, right = pan_gains(rng.uniform(-0.6, 0.6))
+        out[:, 0] += voice * left
+        out[:, 1] += voice * right
+    water = spectral_filter(noise(rng, n, 2), lo=300.0, hi=1500.0)
+    out += water / np.std(water) * 0.04
+    rumble = np.zeros(n)
+    for freq in (round(24.0 * seconds) / seconds, round(31.0 * seconds) / seconds):  # far herd, below 40 Hz
+        rumble += np.sin(2 * np.pi * freq * t + rng.uniform(0, 6.28))
+    out += (rumble * (0.3 + 0.7 * smooth_random(rng, n, seconds, 2)) * 0.05)[:, None]
+    for _ in range(6):  # fern rustles
+        m = int(0.6 * SR)
+        rustle = spectral_filter(noise(rng, m), lo=1500.0, hi=6000.0) * env_ar(m, 0.15, 0.35)
+        add_circular(out, int(rng.uniform(0, seconds) * SR), rustle / np.std(rustle), pan=rng.uniform(-0.8, 0.8), gain=0.03)
+    out = reverb_circular(out, reverb_ir(rng, 1.8, 0.5, brightness=5000.0), wet=0.2)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def field_study_cue(seed: int = 13002) -> np.ndarray:
+    """Field Study: a scanner's two soft chirps, then a recorder click (distinct from Field Ecology's shutter)."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(0.9 * SR))
+    for start, f0, f1 in ((0.0, 1400.0, 1900.0), (0.16, 1600.0, 2200.0)):
+        add_linear(out, int(start * SR), chirp(f0, f1, 0.1, harmonic2=0.1) * 0.3)
+    m = int(0.03 * SR)
+    click = spectral_filter(noise(rng, m), lo=800.0, hi=5000.0) * np.exp(-np.arange(m) / SR / 0.006)
+    add_linear(out, int(0.38 * SR), click / np.std(click) * 0.15)
+    out = reverb_linear(out, reverb_ir(rng, 0.6, 0.2, brightness=5000.0), wet=0.15)
+    return normalise(fade_edges(out, 0.002, 0.15), peak_dbfs=-10.0)
+
+
+def triceratops_call(seed: int = 13003) -> np.ndarray:
+    """Herd call impression: a low, nasal honk with a falling tail, heard at a distance (synthetic placeholder)."""
+    rng = np.random.default_rng(seed)
+    seconds = 2.4
+    m = int(1.4 * SR)
+    tt = np.arange(m) / SR
+    freq = 95.0 + 25.0 * np.exp(-tt * 3.0) - 15.0 * tt
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    voice = sum(amp * np.sin(k * phase) for k, amp in ((1, 1.0), (2, 0.6), (3, 0.45), (4, 0.25), (5, 0.15)))
+    voice = spectral_filter(voice * env_ar(m, 0.12, 0.5), lo=60.0, hi=1200.0)
+    out = np.zeros(int(seconds * SR))
+    add_linear(out, 0, voice)
+    out = reverb_linear(out, reverb_ir(rng, 2.0, 0.6, brightness=2500.0), wet=0.4)
+    return normalise(fade_edges(out, 0.01, 0.5), peak_dbfs=-10.0)
+
+
+def guardian_steps(seed: int = 13004) -> np.ndarray:
+    """The guardian's footfalls: two heavy, slow steps with ground thump and debris (the patrol is learnable by ear)."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.0
+    out = np.zeros(int(seconds * SR))
+    for start in (0.05, 1.1):
+        m = int(0.6 * SR)
+        tt = np.arange(m) / SR
+        thump = np.sin(2 * np.pi * (38.0 + 20.0 * np.exp(-tt * 12.0)) * tt) * np.exp(-tt / 0.18)
+        debris = spectral_filter(noise(rng, m), lo=300.0, hi=3000.0) * np.exp(-tt / 0.05) * 0.15
+        add_linear(out, int(start * SR), thump + debris)
+    out = reverb_linear(out, reverb_ir(rng, 1.5, 0.5, brightness=1500.0), wet=0.3)
+    return normalise(fade_edges(out, 0.002, 0.4), peak_dbfs=-6.0)
+
+
+def guardian_rumble(seed: int = 13005) -> np.ndarray:
+    """The guardian notices you: a deep closed-mouth rumble that you feel more than hear (not a movie roar)."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.2
+    m = int(2.2 * SR)
+    tt = np.arange(m) / SR
+    freq = 32.0 + 6.0 * np.sin(2 * np.pi * 0.7 * tt)
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    body = np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase)
+    breath = spectral_filter(noise(rng, m), lo=80.0, hi=600.0)
+    rumble = (body * 0.8 + breath / np.std(breath) * 0.25) * env_ar(m, 0.4, 0.8)
+    out = np.zeros(int(seconds * SR))
+    add_linear(out, 0, spectral_filter(rumble, hi=900.0))
+    out = reverb_linear(out, reverb_ir(rng, 1.8, 0.6, brightness=1200.0), wet=0.3)
+    return normalise(fade_edges(out, 0.02, 0.5), peak_dbfs=-6.0)
+
+
 # ------------------------------------------------------------------------------------------------ catalog
 
 SOUNDS = [
@@ -1026,6 +1121,17 @@ SOUNDS = [
      "Gravity turns: falling glide reversing into a rising air sweep and a glass ping"),
     ("SW_DreamTime", dream_time_cue, False, "Sfx", "/Game/Core/Audio/W07", "W07", "Dream rule",
      "Time turns: reversed glass swell resolving into the same note played forward"),
+    # Chapter 8
+    ("SW_BasinBed", basin_bed, True, "Ambience", "/Game/Core/Audio/W08", "W08", "Ambience bed",
+     "Fern floodplain: humid air, insect bed, distant water, fern rustle, far herd rumble"),
+    ("SW_FieldStudy", field_study_cue, False, "Sfx", "/Game/Core/Audio/Abilities", "W08", "Ability",
+     "Field Study: two soft scanner chirps and a recorder click"),
+    ("SW_CallTriceratops", triceratops_call, False, "Creature", "/Game/Core/Audio/W08", "W08", "Wildlife call",
+     "Triceratops call impression: low nasal honk with a falling tail (synthetic)"),
+    ("SW_GuardianSteps", guardian_steps, False, "Creature", "/Game/Core/Audio/W08", "W08", "Predator",
+     "The guardian's footfalls: two heavy slow steps with ground thump"),
+    ("SW_GuardianRumble", guardian_rumble, False, "Creature", "/Game/Core/Audio/W08", "W08", "Predator",
+     "The guardian notices you: deep closed-mouth rumble (synthetic, not a roar)"),
 ]
 
 

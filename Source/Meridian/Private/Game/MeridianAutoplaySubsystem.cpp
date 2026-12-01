@@ -3,6 +3,7 @@
 #include "Audio/MeridianAudioSubsystem.h"
 #include "Dive/MeridianDiveActors.h"
 #include "Dream/MeridianDreamActors.h"
+#include "Ability/MeridianAbilityDefinition.h"
 #include "Components/CapsuleComponent.h"
 #include "Train/MeridianTrainTypes.h"
 #include "Ecology/MeridianEcologyTypes.h"
@@ -1707,20 +1708,220 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.ConvergencePlan")));
 		}));
 	Steps.Add(Act(TEXT("Navigation gallery opens"), TEXT("NavigationGalleryDoor"), Interact, [this]() { return SawMessage(TEXT("navigation gallery opens")); }));
+
+	// --- Chapter 8: Primeval ---
+	auto HasW08Sign = [Profile](const TCHAR* Species, EMeridianSignKind Kind)
 	{
-		TSharedRef<FString> Result = MakeShared<FString>();
-		Steps.Add(Act(TEXT("Primeval gate: unlocked, but chapter 8's map is not built: refused safely, player stays in the hub"), TEXT("PrimevalGate"), InteractInto(Result),
-			[this, Result, Profile]() { return Result->Contains(TEXT("MapUnavailable")) && SawMessage(TEXT("nothing answers on the other side"))
-				&& !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress()
-				&& Profile()->Player.CurrentWorldId == MeridianTags::World_W00_Meridian && IsMapLoaded(TEXT("L_Meridian_Hub")); }));
-	}
-	Steps.Add(WaitStep(TEXT("Still in the hub a moment later (no engine travel fallback)"), 1.5));
+		return Profile()->Journal.EvidenceIds.Contains(MeridianEcology::SignEvidenceId(FName(Species), Kind, TEXT("W08")));
+	};
+	auto Shown = [this](const TCHAR* Tag) { const AMeridianRoomStateActor* Piece = Cast<AMeridianRoomStateActor>(FindTagged(Tag)); return Piece && Piece->Mesh && Piece->Mesh->IsVisible(); };
+	auto GuardianActor = [this]() { return Cast<AMeridianSecurityDetector>(FindTagged(TEXT("Guardian"))); };
+	// Stand at Location and keep watching Tag with the world ability (cooldown permitting) until Check passes.
+	auto WatchFrom = [this](const FString& Name, FVector Location, const TCHAR* Tag, TFunction<bool()> Check)
+	{
+		TSharedRef<bool> bPlaced = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = Name;
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, bPlaced, Location, Tag, Check](double Elapsed, FString& Note) -> EStepStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			const AActor* Target = FindTagged(Tag);
+			if (!Player || !Target)
+			{
+				return EStepStatus::Running;
+			}
+			if (!*bPlaced)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+				*bPlaced = true;
+				return EStepStatus::Running;
+			}
+			if (Check())
+			{
+				return EStepStatus::Passed;
+			}
+			if (APlayerController* Controller = Cast<APlayerController>(Player->GetController()))
+			{
+				Controller->SetControlRotation((Target->GetActorLocation() - (Player->GetActorLocation() + FVector(0, 0, 60))).Rotation());
+			}
+			const UMeridianAbilityDefinition* Ability = Player->GetCurrentWorldAbility();
+			if (Elapsed > AutoplaySettleSeconds && Ability && Player->Abilities->GetCooldownRemaining(Ability->AbilityId) <= 0.0f)
+			{
+				Note = Player->UseWorldAbility().ToString() + FString::Printf(TEXT(" target at %.0f cm"), FVector::Dist2D(Player->GetActorLocation(), Target->GetActorLocation()));
+			}
+			return EStepStatus::Running;
+		};
+		return Step;
+	};
+	const TCHAR* BeforeTheMap = TEXT("Quest.W08.BeforeTheMap");
+	const TCHAR* Herds = TEXT("Quest.W08.HerdsAtTheRiver");
+	const TCHAR* Station = TEXT("Quest.W08.FieldStation");
+	const TCHAR* Oldest = TEXT("Quest.W08.OldestAnchor");
+	const TCHAR* Guardian = TEXT("Quest.W08.GuardianOfTheBasin");
+
+	Steps.Add(Act(TEXT("Activate the Primeval gate (8.1 starts)"), TEXT("PrimevalGate"), Interact, [QuestActive, BeforeTheMap]() { return QuestActive(BeforeTheMap); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: the fern floodplain loaded, arrival completed"), TEXT("L_W08_Primeval"), MeridianTags::World_W08_Primeval));
 	{
 		FStep Step;
-		Step.Name = TEXT("Still in the hub, not sent to the main menu");
-		Step.Run = [this](double, FString&) { return IsMapLoaded(TEXT("L_Meridian_Hub")) && GetPlayer() ? EStatus::Passed : EStatus::Failed; };
+		Step.Name = TEXT("Basin audio: insects, water and a far herd fade in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W08.Floodplain"), TEXT("Basin"));
 		Steps.Add(Step);
 	}
+	{
+		FStep Step;
+		Step.Name = TEXT("The kept reflection is remembered on arrival");
+		Step.Run = [this](double, FString&) { return SawMessage(TEXT("I'll keep the door")) && !SawMessage(TEXT("The reflection is at rest")) ? EStatus::Passed : EStatus::Running; };
+		Steps.Add(Step);
+	}
+	Steps.Add(Enter(TEXT("Step into the basin"), TEXT("EnterBasin"), [this, BeforeTheMap]() { return ObjectiveDone(BeforeTheMap, TEXT("EnterBasin")); }));
+	Steps.Add(Act(TEXT("The field kit waits until the ground has been read"), TEXT("FieldKit"), Interact,
+		[this, Profile]() { return SawMessage(TEXT("Read the ground first")) && !Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_FieldStudy); }));
+	Steps.Add(Act(TEXT("Read the tracks (a track sign: possible)"), TEXT("TriceratopsTracks"), Interact,
+		[this, HasW08Sign, BeforeTheMap]() { return ObjectiveDone(BeforeTheMap, TEXT("ReadTracks")) && HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::Track)
+			&& SawMessage(TEXT("Triceratops: possible")); }));
+	Steps.Add(Act(TEXT("Read the browsed cycads (a feeding sign)"), TEXT("BrowsedCycads"), Interact,
+		[this, HasW08Sign, BeforeTheMap]() { return ObjectiveDone(BeforeTheMap, TEXT("ReadFeedingSign")) && HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::Feeding); }));
+	Steps.Add(Act(TEXT("Open the field kit: Field Study learned the moment it is taught"), TEXT("FieldKit"), Interact,
+		[this, Profile, BeforeTheMap]() { return ObjectiveDone(BeforeTheMap, TEXT("OpenFieldKit")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_FieldStudy); }));
+	Steps.Add(Act(TEXT("Try to file the dossier on two signs: refused, not enough yet"), TEXT("DossierTable"), Interact,
+		[this, BeforeTheMap]() { return SawMessage(TEXT("Not enough to file yet")) && !ObjectiveDone(BeforeTheMap, TEXT("FileFirstDossier")); }));
+	Steps.Add(Act(TEXT("Field Study at the camp: the herd is out of sight behind the ferns, but its call is recorded"), TEXT("DossierTable"), UseAbility,
+		[HasW08Sign, PlayedCue]() { return HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::Call) && !HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::Sighting)
+			&& PlayedCue(TEXT("SW_FieldStudy")); }));
+	Steps.Add(Act(TEXT("File the first dossier: track + feeding sign + call = probable (8.1 complete)"), TEXT("DossierTable"), Interact,
+		[this, BeforeTheMap]() { return QuestDone(BeforeTheMap) && SawMessage(TEXT("Triceratops, probable")); }));
+
+	Steps.Add(Enter(TEXT("Reach the river blind"), TEXT("ReachRiver"), [this, Herds]() { return ObjectiveDone(Herds, TEXT("ReachRiver")); }));
+	Steps.Add(Act(TEXT("The migration log waits for a sighting"), TEXT("MigrationLog"), Interact,
+		[this, Herds]() { return SawMessage(TEXT("Nothing to log yet")) && !ObjectiveDone(Herds, TEXT("LogTheHerd")); }));
+	Steps.Add(WatchFrom(TEXT("Watch the crossing from the blind with Field Study: a sighting from a respectful distance"), FVector(5000, -1400, 110), TEXT("TriceratopsA"),
+		[this, HasW08Sign]() { const AMeridianWildlife* Trike = Cast<AMeridianWildlife>(FindTagged(TEXT("TriceratopsA")));
+			return HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::Sighting) && Trike && Trike->GetAwareness().Disturbances == 0; }));
+	Steps.Add(Act(TEXT("Log the migration (nobody spooked the herd)"), TEXT("MigrationLog"), Interact, [this, Herds]() { return ObjectiveDone(Herds, TEXT("LogTheHerd")); }));
+	Steps.Add(Act(TEXT("Place the camera trap on the crossing"), TEXT("RiverCameraTrap"), Interact,
+		[this, Herds]() { const AMeridianCameraTrap* Trap = Cast<AMeridianCameraTrap>(FindTagged(TEXT("RiverCameraTrap")));
+			return Trap && Trap->IsPlaced() && ObjectiveDone(Herds, TEXT("PlaceCameraTrap")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("The herd walks past the trap: photographed (8.2 complete)");
+		Step.TimeoutSeconds = 90.0f;
+		Step.Run = [this, HasW08Sign, Profile, Herds](double, FString&) -> EStatus
+		{
+			return HasW08Sign(TEXT("Triceratops"), EMeridianSignKind::CameraTrap) && QuestDone(Herds)
+				&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.MigrationRoute"))) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Find the damaged research drone (side quest starts)"), TEXT("DamagedDrone"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W08.ResearchDrone"), TEXT("FindDrone")); }));
+	Steps.Add(Act(TEXT("Recover its log (side quest complete)"), TEXT("DroneLogCase"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W08.ResearchDrone")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.DroneLog"))); }));
+
+	Steps.Add(Enter(TEXT("Reach the abandoned field station"), TEXT("ReachStation"), [this, Station]() { return ObjectiveDone(Station, TEXT("ReachStation")); }));
+	Steps.Add(Act(TEXT("The fossil column needs the scanner first"), TEXT("FossilRecord"), Interact, [this]() { return SawMessage(TEXT("needs the scanner")); }));
+	Steps.Add(Act(TEXT("Recover the equipment"), TEXT("StationCrate"), Interact, [this, Station]() { return ObjectiveDone(Station, TEXT("RecoverEquipment")); }));
+	Steps.Add(Act(TEXT("Study the fossil column: Meridian alloy in rock older than the Meridian"), TEXT("FossilRecord"), Interact,
+		[this, Station]() { return ObjectiveDone(Station, TEXT("StudyFossilRecord")) && SawMessage(TEXT("far older than the Meridian")); }));
+	Steps.Add(Act(TEXT("Call the researcher (8.3 complete)"), TEXT("StationRadio"), Interact,
+		[this, Dialogue, Profile, Station]() { return QuestDone(Station) && Dialogue()->IsRunning() && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.FossilAnomaly"))); }));
+	Steps.Add(TalkThrough(TEXT("Protect the nesting grounds first: a basin choice the world shows"), TEXT("ProtectNests"),
+		[Profile]() { const FName* Priority = Profile()->Narrative.ChoiceFlags.Find(TEXT("Choice.W08.BasinPriority")); return Priority && *Priority == FName(TEXT("Nests")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("The cordon goes up round the nests; the station and the instrument stay as they were");
+		Step.Run = [Shown](double, FString&) -> EStatus
+		{
+			return Shown(TEXT("NestCordon")) && Shown(TEXT("StationTentsOld")) && !Shown(TEXT("StationTentsNew")) && !Shown(TEXT("InstrumentCase")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+
+	Steps.Add(Enter(TEXT("Enter the fossil corridor"), TEXT("EnterFossilCorridor"), [this, Oldest]() { return ObjectiveDone(Oldest, TEXT("EnterFossilCorridor")); }));
+	Steps.Add(WatchFrom(TEXT("Field Study on the small dromaeosaur: labelled at its true size"), FVector(11800, -200, 110), TEXT("Velociraptor"),
+		[this, HasW08Sign]() { return HasW08Sign(TEXT("Velociraptor"), EMeridianSignKind::Sighting) && SawMessage(TEXT("turkey-sized")); }));
+	Steps.Add(Act(TEXT("The Anchor waits until the strata are mapped"), TEXT("OldestAnchor"), Interact, [this]() { return SawMessage(TEXT("Map the strata first")); }));
+	Steps.Add(Act(TEXT("Map the strata: the glass band runs through every layer"), TEXT("FossilStrata"), Interact, [this, Oldest]() { return ObjectiveDone(Oldest, TEXT("MapTheStrata")); }));
+	Steps.Add(Enter(TEXT("Reach the oldest Anchor"), TEXT("ReachTheOldestAnchor"), [this, Oldest]() { return ObjectiveDone(Oldest, TEXT("ReachTheOldestAnchor")); }));
+	Steps.Add(Act(TEXT("Recover the Anchor core: the first fracture predates the Convergence Attempt (8.4 complete)"), TEXT("OldestAnchor"), Interact,
+		[this, Profile, Oldest]() { return QuestDone(Oldest) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.FirstFracture"))); }));
+
+	Steps.Add(Act(TEXT("Read the huge tracks: the guardian's territory"), TEXT("TyrannosaurTracks"), Interact,
+		[this, HasW08Sign, Guardian]() { return ObjectiveDone(Guardian, TEXT("ReadTheTerritory")) && HasW08Sign(TEXT("Tyrannosaurus"), EMeridianSignKind::Track); }));
+	{
+		// Step into its path: it telegraphs (stops to listen), notices, rumbles, and the player backs off to the edge unharmed.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> AlertsBefore = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Walk into the guardian's view: it stops to listen, then notices; you back away to the edge, unharmed");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, Phase, AlertsBefore, GuardianActor, PlayerNear, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Rex = GuardianActor();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Rex || !Player)
+			{
+				return EStatus::Running;
+			}
+			const FVector Where = Rex->GetActorLocation();
+			Note = FString::Printf(TEXT("phase %d guardian at (%.0f, %.0f) suspicion %.2f alerts %d"), *Phase, Where.X, Where.Y, Rex->GetDetectorState().Suspicion, Rex->GetAlertCount());
+			if (*Phase == 0)
+			{
+				if (FMath::Abs(Where.Y) > 500.0f)
+				{
+					return EStatus::Running; // wait until it is mid-patrol, so the spot ahead of it is on solid ground
+				}
+				*AlertsBefore = Rex->GetAlertCount();
+				const FVector Ahead = Where + Rex->GetActorForwardVector().GetSafeNormal2D() * 900.0f;
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(Ahead.X, Ahead.Y, 110.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			return Rex->GetAlertCount() > *AlertsBefore && SawMessage(TEXT("stopped to listen")) && SawMessage(TEXT("loses interest"))
+				&& PlayerNear(FVector(14800, 0, 0), 150.0f) && PlayedCue(TEXT("SW_GuardianRumble")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Wait at the edge until the guardian has calmed and is walking north, away from the crossing");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [GuardianActor](double, FString& Note) -> EStatus
+		{
+			const AMeridianSecurityDetector* Rex = GuardianActor();
+			if (!Rex)
+			{
+				return EStatus::Running;
+			}
+			const FVector Where = Rex->GetActorLocation();
+			const bool bNorthbound = Rex->GetActorForwardVector().Y > 0.9f;
+			Note = FString::Printf(TEXT("guardian at (%.0f, %.0f) northbound=%d state=%d"), Where.X, Where.Y, bNorthbound ? 1 : 0, static_cast<int32>(Rex->GetDetectorState().State));
+			return bNorthbound && Where.Y > 250.0f && Where.Y < 600.0f && Rex->GetDetectorState().State == EMeridianAlertState::Unaware ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		Steps.Add(WalkTo(TEXT("Cross the ash field behind it, past the boulders (real movement): unseen"), { FVector(18200, 0, 0) }, -100.0f,
+			[this, Guardian]() { return ObjectiveDone(Guardian, TEXT("CrossTheTerritory")); }));
+		FStep Step;
+		Step.Name = TEXT("The crossing went unnoticed: no new alert");
+		Step.Run = [GuardianActor](double, FString& Note) -> EStatus
+		{
+			const AMeridianSecurityDetector* Rex = GuardianActor();
+			Note = Rex ? FString::Printf(TEXT("alerts %d"), Rex->GetAlertCount()) : TEXT("no guardian");
+			return Rex && Rex->GetAlertCount() == 1 ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Step through the far return gate"), TEXT("GuardianGate"), Interact, [this, Guardian]() { return ObjectiveDone(Guardian, TEXT("ReturnThroughGate")); }));
+	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from the basin"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	Steps.Add(Act(TEXT("Workshop still locked"), TEXT("WorkshopDoor"), Interact, [this]() { return SawMessage(TEXT("workshop is locked")); }));
+	Steps.Add(Act(TEXT("Archive the basin's research (chapter 8 complete)"), TEXT("PrimevalArchiveDesk"), Interact,
+		[this, Profile, Guardian]() { return QuestDone(Guardian) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.Workshop")))
+			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.BasinDossier"))); }));
+	Steps.Add(Act(TEXT("Workshop opens"), TEXT("WorkshopDoor"), Interact, [this]() { return SawMessage(TEXT("workshop opens")); }));
 
 	{
 		FStep Step;

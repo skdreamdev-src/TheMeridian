@@ -66,7 +66,17 @@ namespace
 		B.Interactable(TEXT("DreamwalkerGate"), FVector(-1200, -1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Dreamwalker Gate"),
 			{ StartQuest(S.FloatingSea), Travel(MeridianTags::World_W07_Dreamwalker) });
 		B.Interactable(TEXT("PrimevalGate"), FVector(1200, -1500, 200), FVector(400, 60, 400), TEXT("Activate"), TEXT("Primeval Gate"),
-			{ Travel(MeridianTags::World_W08_Primeval) });
+			{ StartQuest(S.BeforeTheMap), Travel(MeridianTags::World_W08_Primeval) });
+
+		// Chapter 8 finale in the hub: archive the basin's research; the Workshop opens with the field equipment.
+		AMeridianInteractableActor* Archive8 = B.Interactable(TEXT("PrimevalArchiveDesk"), FVector(-1700, -1100, 60), FVector(200, 100, 120), TEXT("Archive"),
+			TEXT("Primeval research archive"), { Objective(S.GuardianOfTheBasin, TEXT("ArchiveTheBasin")), Save() });
+		Archive8->Conditions = { ObjectiveDone(S.GuardianOfTheBasin, TEXT("ReturnThroughGate")) };
+		Archive8->ConditionFailedMessage = FText::FromString(TEXT("Empty drawers, labelled in a hand you don't know: 'Basin. Before the map.'"));
+		AMeridianInteractableActor* WorkshopDoor = B.Interactable(TEXT("WorkshopDoor"), FVector(600, -1950, 200), FVector(400, 60, 400), TEXT("Open"),
+			TEXT("Workshop"), { Message(TEXT("The workshop opens. The basin's field kit hangs by the bench, ready for the next survey.")) });
+		WorkshopDoor->Conditions = { QuestDone(S.GuardianOfTheBasin) };
+		WorkshopDoor->ConditionFailedMessage = FText::FromString(TEXT("The workshop is locked. Its tools wait for the last expedition's kit."));
 
 		// Chapter 7 finale in the hub: the Convergence map wakes the navigation table; the Navigation Gallery opens.
 		AMeridianInteractableActor* Socket = B.Interactable(TEXT("InterfaceSocket"), FVector(500, 300, 60), FVector(120, 120, 120), TEXT("Install"),
@@ -460,6 +470,7 @@ namespace
 		Presence->bRespectsReducedIntensity = true;
 		Presence->SuspiciousWarning = FText::FromString(TEXT("The footsteps stop. Something in the corridor is listening."));
 		Presence->AlertMessage = FText::FromString(TEXT("Something passes through you. You come to in the front hall, and the house is quiet again."));
+		Presence->ReadoutLabel = FText::FromString(TEXT("Presence"));
 		Presence->MovementCueSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W03/SW_PresenceSteps.SW_PresenceSteps")));
 		Presence->MovementCueInterval = 3.0f;
 		B.Interactable(TEXT("FamilyClock"), FVector(4600, 1000, 150), FVector(80, 60, 220), TEXT("Stop"), TEXT("Family clock"),
@@ -1028,6 +1039,187 @@ namespace
 		return B.Save();
 	}
 
+	/** Chapter 8: floodplain → river delta → field station → fossil corridor → the guardian's ash field (Docs/Design/W08_Primeval_Data.md). */
+	bool BuildPrimeval(const FMeridianSliceContent& S)
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Worlds/W08_Primeval/L_W08_Primeval"), -1000.0f);
+		B.Lighting();
+		const TCHAR* Trike = TEXT("Triceratops");
+		auto Sign = [](const TCHAR* Species, EMeridianSignKind Kind) { return MeridianEcology::SignEvidenceId(FName(Species), Kind, TEXT("W08")); };
+
+		// --- Fern Floodplain (8.1): read the ground, open the field kit, hear the herd, file the first dossier.
+		B.Box(TEXT("Basin_Floodplain"), FVector(2000, 0, -25), FVector(5200, 4000, 50));
+		B.Arrival(FVector(0, 0, 110), 0.0f, MeridianTags::Arrival_W08_Entry);
+		B.Volume(TEXT("W08_ArrivalStart"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ StartQuest(S.BeforeTheMap), Message(TEXT("Primeval. Fern and mud to the horizon, and somewhere close, something very large breathing.")) });
+		AMeridianObjectiveVolume* KeptLine = B.Volume(TEXT("W08_ArrivalKept"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("Faint as a reflection, behind you: 'Go on. I'll keep the door.'")) });
+		KeptLine->Conditions = { ChoiceIs(TEXT("Choice.W07.Reflection"), TEXT("Kept")) };
+		AMeridianObjectiveVolume* ReleasedLine = B.Volume(TEXT("W08_ArrivalReleased"), FVector(0, 0, 100), FVector(200, 300, 200),
+			{ Message(TEXT("The gate is quiet behind you. The reflection is at rest.")) });
+		ReleasedLine->Conditions = { ChoiceIs(TEXT("Choice.W07.Reflection"), TEXT("Released")) };
+		B.Interactable(TEXT("W08ReturnGate"), FVector(-450, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.GuardianOfTheBasin, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+		B.Volume(TEXT("EnterBasin"), FVector(500, 0, 100), FVector(150, 800, 200), { Objective(S.BeforeTheMap, TEXT("EnterBasin"), false) });
+		AMeridianInteractableActor* Kit = B.Interactable(TEXT("FieldKit"), FVector(800, -500, 60), FVector(120, 80, 100), TEXT("Open"), TEXT("Field kit"),
+			{ Objective(S.BeforeTheMap, TEXT("OpenFieldKit")), UnlockAbility(MeridianTags::Ability_FieldStudy),
+			  Message(TEXT("Scanner, recorder, scale bar. Field Study [Q]: record what you can see, or the call you hear, and keep the doubt honest.")) });
+		Kit->Conditions = { ObjectiveDone(S.BeforeTheMap, TEXT("ReadTracks")), ObjectiveDone(S.BeforeTheMap, TEXT("ReadFeedingSign")) };
+		Kit->ConditionFailedMessage = FText::FromString(TEXT("Read the ground first. The kit is for confirming what the signs suggest."));
+		AMeridianInteractableActor* Dossier = B.Interactable(TEXT("DossierTable"), FVector(800, 500, 60), FVector(150, 100, 100), TEXT("File"), TEXT("Species dossier"),
+			{ Objective(S.BeforeTheMap, TEXT("FileFirstDossier")), StartQuest(S.HerdsAtTheRiver),
+			  Message(TEXT("Dossier: Triceratops, probable. Observed: tracks, browsing, a call. Interpreted: a small herd moving toward the river.")) });
+		Dossier->Conditions = { HasEvidence(Sign(Trike, EMeridianSignKind::Track)), HasEvidence(Sign(Trike, EMeridianSignKind::Feeding)),
+			HasEvidence(Sign(Trike, EMeridianSignKind::Call)) };
+		Dossier->ConditionFailedMessage = FText::FromString(TEXT("Not enough to file yet. A track, a feeding sign and a call would make the identification probable."));
+		AMeridianFieldSign* Tracks = B.InteractableOf<AMeridianFieldSign>(TEXT("TriceratopsTracks"), FVector(1500, 700, 5), FVector(150, 100, 10), TEXT("Read"),
+			TEXT("Tracks"), { Objective(S.BeforeTheMap, TEXT("ReadTracks"), false),
+				Message(TEXT("Broad four-toed fore prints, three-toed hind prints: a heavy quadruped, several of them, heading east.")) });
+		Tracks->SpeciesId = Trike;
+		Tracks->SpeciesName = FText::FromString(TEXT("Triceratops"));
+		Tracks->Kind = EMeridianSignKind::Track;
+		AMeridianFieldSign* Cycads = B.InteractableOf<AMeridianFieldSign>(TEXT("BrowsedCycads"), FVector(1800, -700, 60), FVector(100, 100, 120), TEXT("Read"),
+			TEXT("Browsed cycads"), { Objective(S.BeforeTheMap, TEXT("ReadFeedingSign"), false),
+				Message(TEXT("Cycad fronds sheared low and clean: a beaked browser, feeding near the ground.")) });
+		Cycads->SpeciesId = Trike;
+		Cycads->SpeciesName = FText::FromString(TEXT("Triceratops"));
+		Cycads->Kind = EMeridianSignKind::Feeding;
+		B.Box(TEXT("FernBank"), FVector(2700, 0, 200), FVector(100, 2400, 400));
+		FMeridianWildlifeParams HerdParams;
+		HerdParams.Temperament = EMeridianTemperament::Territorial;
+		HerdParams.AwarenessRadius = 1500.0f;
+		HerdParams.ComfortRadius = 800.0f;
+		HerdParams.ReactSeconds = 2.0f;
+		const TSoftObjectPtr<USoundBase> TrikeCall(FSoftObjectPath(TEXT("/Game/Core/Audio/W08/SW_CallTriceratops.SW_CallTriceratops")));
+		auto HerdMember = [&B, &HerdParams, &TrikeCall, Trike](const TCHAR* Label, const FVector& Start, const FVector& River)
+		{
+			AMeridianWildlife* Animal = B.Wildlife(Label, Start, FVector(300, 120, 200), Trike, TEXT("Triceratops"), HerdParams);
+			Animal->PatrolPoints = { Start, River };
+			Animal->Speed = 200.0f;
+			Animal->RetreatPoint = Start;
+			Animal->ObserveRange = 2600.0f;
+			Animal->bCalls = true;
+			Animal->CallHearingRange = 7000.0f;
+			Animal->CallSound = TrikeCall;
+			Animal->WaryMessage = FText::FromString(TEXT("The triceratops lowers its frill toward you. Too close."));
+			Animal->ReactMessage = FText::FromString(TEXT("The triceratops bluff-charges and stops short. Give the herd room."));
+		};
+		HerdMember(TEXT("TriceratopsA"), FVector(3600, -400, 150), FVector(6200, 900, 150));
+		HerdMember(TEXT("TriceratopsB"), FVector(3800, 400, 150), FVector(6400, 700, 150));
+
+		// --- River Delta (8.2): watch the crossing from the blind, place a camera trap on the route.
+		B.Box(TEXT("Basin_Delta"), FVector(6550, 0, -25), FVector(3900, 4000, 50));
+		B.Volume(TEXT("ReachRiver"), FVector(5000, -1300, 100), FVector(400, 400, 200), { Objective(S.HerdsAtTheRiver, TEXT("ReachRiver"), false) });
+		AMeridianInteractableActor* Log = B.Interactable(TEXT("MigrationLog"), FVector(4800, -1500, 80), FVector(80, 60, 120), TEXT("Log"), TEXT("Migration log"),
+			{ Objective(S.HerdsAtTheRiver, TEXT("LogTheHerd")), StartQuest(S.BasinStation),
+			  Message(TEXT("Logged from the blind: two adults, unhurried, crossing where the bank is lowest. Nobody spooked them.")) });
+		Log->Conditions = { HasEvidence(Sign(Trike, EMeridianSignKind::Sighting)) };
+		Log->ConditionFailedMessage = FText::FromString(TEXT("Nothing to log yet. Watch the herd from the blind with Field Study."));
+		AMeridianCameraTrap* Trap = B.InteractableOf<AMeridianCameraTrap>(TEXT("RiverCameraTrap"), FVector(6100, 600, 80), FVector(40, 40, 160), TEXT("Place"),
+			TEXT("Camera trap post"), { Objective(S.HerdsAtTheRiver, TEXT("PlaceCameraTrap")) });
+		Trap->PhotoActions = { Objective(S.HerdsAtTheRiver, TEXT("PhotographTheCrossing"), false), StartQuest(S.BasinStation) };
+		Trap->Conditions = { QuestActive(S.HerdsAtTheRiver) };
+		Trap->ConditionFailedMessage = FText::FromString(TEXT("Not yet. Learn what crosses here first."));
+		FMeridianWildlifeParams FlyerParams;
+		FlyerParams.Temperament = EMeridianTemperament::Skittish;
+		FlyerParams.AwarenessRadius = 400.0f;
+		FlyerParams.ComfortRadius = 200.0f;
+		AMeridianWildlife* Pterosaur = B.Wildlife(TEXT("Pteranodon"), FVector(6000, 1600, 900), FVector(200, 60, 40), TEXT("Pteranodon"),
+			TEXT("Pteranodon (a pterosaur, not a dinosaur)"), FlyerParams);
+		Pterosaur->PatrolPoints = { FVector(6000, 1600, 900), FVector(8000, 1600, 900) };
+		Pterosaur->Speed = 400.0f;
+		Pterosaur->RetreatPoint = FVector(8000, 1800, 1100);
+		B.Interactable(TEXT("DamagedDrone"), FVector(7500, -1500, 40), FVector(80, 80, 40), TEXT("Inspect"), TEXT("Damaged research drone"),
+			{ StartQuest(S.ResearchDrone), Objective(S.ResearchDrone, TEXT("FindDrone"), false),
+			  Message(TEXT("A station drone, rotor snapped, nose in the mud. Its log case is thrown clear nearby.")) });
+		AMeridianInteractableActor* DroneLog = B.Interactable(TEXT("DroneLogCase"), FVector(7700, -1350, 40), FVector(60, 40, 40), TEXT("Recover"), TEXT("Drone log case"),
+			{ Objective(S.ResearchDrone, TEXT("RecoverDroneLog")), Message(TEXT("The last frames: the guardian, crossing the ash field, looking straight at the drone.")) });
+		DroneLog->Conditions = { ObjectiveDone(S.ResearchDrone, TEXT("FindDrone")) };
+		DroneLog->ConditionFailedMessage = FText::FromString(TEXT("A sealed case. Find what it fell from first."));
+
+		// --- Abandoned Field Station (8.3): the fossil column, the researcher, and the basin's priority.
+		B.Box(TEXT("Basin_Station"), FVector(9800, 0, -25), FVector(2600, 3600, 50));
+		AMeridianObjectiveVolume* Station = B.Volume(TEXT("ReachStation"), FVector(8900, 0, 100), FVector(300, 900, 200),
+			{ StartQuest(S.BasinStation), Objective(S.BasinStation, TEXT("ReachStation"), false) });
+		Station->bOnce = false;
+		B.Interactable(TEXT("StationCrate"), FVector(9500, -800, 60), FVector(120, 80, 100), TEXT("Open"), TEXT("Equipment crate"),
+			{ Objective(S.BasinStation, TEXT("RecoverEquipment")), Message(TEXT("A field scanner, sample tubes, and a scale bar with someone's initials.")) });
+		AMeridianInteractableActor* Column = B.Interactable(TEXT("FossilRecord"), FVector(10200, 600, 90), FVector(200, 40, 160), TEXT("Study"), TEXT("Fossil column"),
+			{ Objective(S.BasinStation, TEXT("StudyFossilRecord")),
+			  Message(TEXT("The station's fossil column: ordinary sediment, layer after layer, then a band of fused glass with Meridian alloy in it, far older than the Meridian. Something was here before it was built.")) });
+		Column->Conditions = { ObjectiveDone(S.BasinStation, TEXT("RecoverEquipment")) };
+		Column->ConditionFailedMessage = FText::FromString(TEXT("The column needs the scanner from the crate."));
+		AMeridianInteractableActor* Radio = B.Interactable(TEXT("StationRadio"), FVector(10400, -600, 80), FVector(80, 60, 120), TEXT("Call"), TEXT("Station radio"),
+			{ Objective(S.BasinStation, TEXT("CallTheResearcher")), StartQuest(S.OldestAnchor), Dialogue(S.StationChoice) });
+		Radio->Conditions = { ObjectiveDone(S.BasinStation, TEXT("StudyFossilRecord")) };
+		Radio->ConditionFailedMessage = FText::FromString(TEXT("Static. Study the column first; then you will know what to ask."));
+		B.Box(TEXT("NestMounds"), FVector(10000, 1550, 30), FVector(500, 300, 60));
+		B.RoomState(TEXT("NestCordon"), FVector(10000, 1200, 50), FVector(1400, 40, 100), { ChoiceIs(TEXT("Choice.W08.BasinPriority"), TEXT("Nests")) }, false);
+		B.RoomState(TEXT("StationTentsOld"), FVector(9300, 900, 150), FVector(400, 300, 300), { ChoiceIs(TEXT("Choice.W08.BasinPriority"), TEXT("Station")) }, true);
+		B.RoomState(TEXT("StationTentsNew"), FVector(8900, -1450, 150), FVector(400, 300, 300), { ChoiceIs(TEXT("Choice.W08.BasinPriority"), TEXT("Station")) }, false);
+		B.RoomState(TEXT("InstrumentCase"), FVector(9800, -300, 40), FVector(80, 60, 60), { ChoiceIs(TEXT("Choice.W08.BasinPriority"), TEXT("Artifact")) }, false);
+
+		// --- Cave and Fossil Corridor (8.4): the glass band in the strata, and the oldest Anchor.
+		B.Box(TEXT("Basin_Corridor"), FVector(12600, 0, -25), FVector(3000, 1200, 50));
+		B.Box(TEXT("Corridor_WallN"), FVector(12600, 650, 300), FVector(3000, 100, 600));
+		B.Box(TEXT("Corridor_WallS"), FVector(12600, -650, 300), FVector(3000, 100, 600));
+		AMeridianObjectiveVolume* Corridor = B.Volume(TEXT("EnterFossilCorridor"), FVector(11400, 0, 100), FVector(200, 500, 200),
+			{ StartQuest(S.OldestAnchor), Objective(S.OldestAnchor, TEXT("EnterFossilCorridor"), false) });
+		Corridor->bOnce = false;
+		B.Interactable(TEXT("FossilStrata"), FVector(12200, 500, 120), FVector(300, 40, 200), TEXT("Map"), TEXT("Strata"),
+			{ Objective(S.OldestAnchor, TEXT("MapTheStrata")),
+			  Message(TEXT("You map the strata: the glass band runs through every layer of the wall, unbroken, older than the bones around it.")) });
+		FMeridianWildlifeParams RaptorParams;
+		RaptorParams.Temperament = EMeridianTemperament::Skittish;
+		RaptorParams.AwarenessRadius = 900.0f;
+		RaptorParams.ComfortRadius = 450.0f;
+		AMeridianWildlife* Raptor = B.Wildlife(TEXT("Velociraptor"), FVector(12900, -300, 40), FVector(60, 40, 50), TEXT("Velociraptor"),
+			TEXT("Velociraptor (turkey-sized, feathered)"), RaptorParams);
+		Raptor->PatrolPoints = { FVector(12900, -300, 40), FVector(13300, 200, 40) };
+		Raptor->Speed = 250.0f;
+		Raptor->RetreatPoint = FVector(13800, -400, 40);
+		B.Volume(TEXT("ReachTheOldestAnchor"), FVector(13500, 0, 100), FVector(300, 500, 200), { Objective(S.OldestAnchor, TEXT("ReachTheOldestAnchor"), false) });
+		AMeridianInteractableActor* Anchor = B.Interactable(TEXT("OldestAnchor"), FVector(13950, 0, 150), FVector(100, 300, 300), TEXT("Recover"), TEXT("The oldest Anchor"),
+			{ Objective(S.OldestAnchor, TEXT("RecoverAnchorCore")), StartQuest(S.GuardianOfTheBasin),
+			  Message(TEXT("A cracked Anchor core, fused into stone that formed long before the Convergence Attempt. The first fracture is older than anyone's experiment.")) });
+		Anchor->Conditions = { ObjectiveDone(S.OldestAnchor, TEXT("MapTheStrata")) };
+		Anchor->ConditionFailedMessage = FText::FromString(TEXT("Map the strata first: you need to know which layer the core sits in."));
+
+		// --- The guardian's ash field (8.5): read the territory, then cross while it walks away. Being seen costs position, never life.
+		B.Box(TEXT("Basin_AshField"), FVector(16500, 0, -25), FVector(4800, 4000, 50));
+		AMeridianFieldSign* RexTracks = B.InteractableOf<AMeridianFieldSign>(TEXT("TyrannosaurTracks"), FVector(14500, 0, 5), FVector(200, 120, 10), TEXT("Read"),
+			TEXT("Huge tracks"), { StartQuest(S.GuardianOfTheBasin), Objective(S.GuardianOfTheBasin, TEXT("ReadTheTerritory"), false),
+				Message(TEXT("Prints as long as your arm, a stride wider than you are tall, and fresh. This is its ground. Watch it, use the boulders, and cross while it walks away.")) });
+		RexTracks->SpeciesId = TEXT("Tyrannosaurus");
+		RexTracks->SpeciesName = FText::FromString(TEXT("Tyrannosaurus rex"));
+		RexTracks->Kind = EMeridianSignKind::Track;
+		B.Box(TEXT("BoulderNorth"), FVector(17100, 500, 250), FVector(600, 600, 500));
+		B.Box(TEXT("BoulderSouth"), FVector(15900, -500, 250), FVector(600, 600, 500));
+		FMeridianDetectorParams RexSenses;
+		RexSenses.RangeCm = 2000.0f;
+		RexSenses.HalfAngleDegrees = 35.0f;
+		RexSenses.SecondsToAlert = 1.8f;
+		RexSenses.SecondsToForget = 3.0f;
+		AMeridianSecurityDetector* Guardian = B.Detector(TEXT("Guardian"), FVector(16500, -1600, 250), 90.0f, RexSenses, FVector(14800, 0, 110), 0.0f);
+		Guardian->SetActorScale3D(FVector(3.0f, 3.0f, 3.0f));
+		Guardian->DisplayName = FText::FromString(TEXT("Tyrannosaurus rex"));
+		Guardian->ReadoutLabel = FText::FromString(TEXT("Predator"));
+		Guardian->SensorPitchDegrees = -10.0f;
+		Guardian->PatrolPoints = { FVector(16500, -1600, 250), FVector(16500, 1600, 250) };
+		Guardian->PatrolSpeed = 220.0f;
+		Guardian->bAlwaysWarnWhenSuspicious = true;
+		Guardian->SuspiciousWarning = FText::FromString(TEXT("The ground goes still. The tyrannosaur has stopped to listen."));
+		Guardian->AlertMessage = FText::FromString(TEXT("The tyrannosaur swings its head toward you. You back into the ferns before it commits, and it loses interest."));
+		Guardian->AlertSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W08/SW_GuardianRumble.SW_GuardianRumble")));
+		Guardian->MovementCueSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/W08/SW_GuardianSteps.SW_GuardianSteps")));
+		Guardian->MovementCueInterval = 1.8f;
+		B.Volume(TEXT("CrossTheTerritory"), FVector(18200, 0, 100), FVector(300, 700, 200), { Objective(S.GuardianOfTheBasin, TEXT("CrossTheTerritory"), false) });
+		B.Interactable(TEXT("GuardianGate"), FVector(18750, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
+			{ Objective(S.GuardianOfTheBasin, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+
+		return B.Save();
+	}
+
 	/** Title backdrop: a dormant gate seen across the concourse floor. The menu itself is Slate (UMeridianMenuSubsystem). */
 	bool BuildMainMenu()
 	{
@@ -1057,6 +1249,7 @@ namespace MeridianSliceMaps
 		const bool bDeepBlue = BuildDeepBlue(Slice);
 		const bool bLastTrain = BuildLastTrain(Slice);
 		const bool bDreamwalker = BuildDreamwalker(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain && bDreamwalker;
+		const bool bPrimeval = BuildPrimeval(Slice);
+		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain && bDreamwalker && bPrimeval;
 	}
 }

@@ -1,12 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "MeridianEcologyTypes.generated.h"
 
 /**
- * Field Ecology (ProjectBrief/DESIGN/Worlds/04_Wild_Earth.md): observation records confidence, not omniscient
- * facts. Each sign the player records is journal evidence "Evidence.W04.Sign.<Species>.<Kind>", so observations
- * persist with the save without any schema change; confidence is derived from the recorded signs.
+ * Field Ecology (ProjectBrief/DESIGN/Worlds/04_Wild_Earth.md) and Field Study (08_Primeval.md): observation records
+ * confidence, not omniscient facts. Each sign the player records is journal evidence
+ * "Evidence.<World>.Sign.<Species>.<Kind>" (W04 in Wild Earth, W08 in Primeval), so observations persist with the
+ * save without any schema change; confidence is derived from the recorded signs, wherever they were recorded.
  */
 UENUM(BlueprintType)
 enum class EMeridianSignKind : uint8
@@ -92,8 +94,14 @@ struct MERIDIAN_API FMeridianWildlifeAwareness
 
 namespace MeridianEcology
 {
-	/** Evidence ID for a recorded sign: Evidence.W04.Sign.<Species>.<Kind>. */
-	MERIDIAN_API FName SignEvidenceId(FName SpeciesId, EMeridianSignKind Kind);
+	/** Evidence ID for a recorded sign: Evidence.<WorldSegment>.Sign.<Species>.<Kind> (Wild Earth's W04 by default). */
+	MERIDIAN_API FName SignEvidenceId(FName SpeciesId, EMeridianSignKind Kind, const FString& WorldSegment = TEXT("W04"));
+
+	/** "W08" for World.W08.Primeval; "W04" when the tag is not a world. */
+	MERIDIAN_API FString WorldSegment(FGameplayTag WorldId);
+
+	/** Field Ecology (Wild Earth) and Field Study (Primeval) are the same observation verb in two worlds. */
+	MERIDIAN_API bool IsObservationAbility(FGameplayTag AbilityId);
 
 	/** How much one sign of a kind is worth (0-1): sighting > camera trap > track/call > feeding. */
 	MERIDIAN_API float SignWeight(EMeridianSignKind Kind);

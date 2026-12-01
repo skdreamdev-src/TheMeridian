@@ -1,4 +1,5 @@
 #include "Ecology/MeridianEcologyTypes.h"
+#include "Core/MeridianGameplayTags.h"
 
 namespace MeridianEcology
 {
@@ -34,9 +35,21 @@ namespace MeridianEcology
 			EMeridianSignKind::Call, EMeridianSignKind::Feeding };
 	}
 
-	FName SignEvidenceId(FName SpeciesId, EMeridianSignKind Kind)
+	FName SignEvidenceId(FName SpeciesId, EMeridianSignKind Kind, const FString& Segment)
 	{
-		return FName(*FString::Printf(TEXT("Evidence.W04.Sign.%s.%s"), *SpeciesId.ToString(), KindName(Kind)));
+		return FName(*FString::Printf(TEXT("Evidence.%s.Sign.%s.%s"), *Segment, *SpeciesId.ToString(), KindName(Kind)));
+	}
+
+	FString WorldSegment(FGameplayTag WorldId)
+	{
+		TArray<FString> Parts;
+		WorldId.ToString().ParseIntoArray(Parts, TEXT("."));
+		return Parts.Num() >= 2 && Parts[0] == TEXT("World") ? Parts[1] : FString(TEXT("W04"));
+	}
+
+	bool IsObservationAbility(FGameplayTag AbilityId)
+	{
+		return AbilityId == MeridianTags::Ability_FieldEcology || AbilityId == MeridianTags::Ability_FieldStudy;
 	}
 
 	float SignWeight(EMeridianSignKind Kind)
@@ -67,9 +80,13 @@ namespace MeridianEcology
 		TSet<EMeridianSignKind> Signs;
 		for (const EMeridianSignKind Kind : AllKinds)
 		{
-			if (EvidenceIds.Contains(SignEvidenceId(SpeciesId, Kind)))
+			for (const FGameplayTag& World : MeridianTags::GetAllWorldIds())
 			{
-				Signs.Add(Kind);
+				if (EvidenceIds.Contains(SignEvidenceId(SpeciesId, Kind, WorldSegment(World))))
+				{
+					Signs.Add(Kind);
+					break;
+				}
 			}
 		}
 		if (OutSigns)

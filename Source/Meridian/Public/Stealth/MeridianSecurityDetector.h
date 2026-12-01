@@ -84,6 +84,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
 	FText SuspiciousWarning;
 
+	/** Always shows SuspiciousWarning when it becomes suspicious (a predator telegraphs danger: 08_Primeval.md). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	bool bAlwaysWarnWhenSuspicious = false;
+
+	/** HUD readout label ("Security: Hidden", "Predator: Suspicious"). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Meridian|Stealth")
+	FText ReadoutLabel;
+
 	bool IsReducedIntensity() const { return bReducedIntensity; }
 
 	/** Hijack: no detection for Seconds (camera loop, drone reroute). */

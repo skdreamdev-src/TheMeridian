@@ -45,7 +45,7 @@ namespace MeridianField
 		{
 			return false;
 		}
-		const FName Evidence = MeridianEcology::SignEvidenceId(SpeciesId, Kind);
+		const FName Evidence = MeridianEcology::SignEvidenceId(SpeciesId, Kind, MeridianEcology::WorldSegment(Profile->Player.CurrentWorldId));
 		const bool bNew = !Profile->Journal.EvidenceIds.Contains(Evidence);
 		if (bNew)
 		{
@@ -269,7 +269,7 @@ void AMeridianWildlife::HandleWorldAbility(FGameplayTag AbilityId, AActor* User,
 		}
 		return;
 	}
-	if (AbilityId != MeridianTags::Ability_FieldEcology || !User)
+	if (!MeridianEcology::IsObservationAbility(AbilityId) || !User)
 	{
 		return;
 	}

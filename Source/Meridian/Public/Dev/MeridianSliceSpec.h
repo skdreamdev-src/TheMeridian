@@ -28,6 +28,7 @@ using FMeridianDefFactory = TFunction<UObject*(UClass* Class, const FString& Ass
  *  - Chapter 5, Project Deep Blue: Docs/Design/W05_DeepBlue_Data.md
  *  - Chapter 6, The Last Train Home: Docs/Design/W06_LastTrain_Data.md
  *  - Chapter 7, Dreamwalker: Docs/Design/W07_Dreamwalker_Data.md
+ *  - Chapter 8, Primeval: Docs/Design/W08_Primeval_Data.md
  */
 struct MERIDIAN_API FMeridianSliceContent
 {
@@ -98,6 +99,13 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* MirrorCity = nullptr;              // 7.3
 	UMeridianQuestDefinition* ConvergenceInterface = nullptr;    // 7.4
 	UMeridianQuestDefinition* SymbolicMemories = nullptr;        // side
+	// Chapter 8 — Primeval: The Lost Kingdom
+	UMeridianQuestDefinition* BeforeTheMap = nullptr;            // 8.1
+	UMeridianQuestDefinition* HerdsAtTheRiver = nullptr;         // 8.2
+	UMeridianQuestDefinition* BasinStation = nullptr;            // 8.3
+	UMeridianQuestDefinition* OldestAnchor = nullptr;            // 8.4
+	UMeridianQuestDefinition* GuardianOfTheBasin = nullptr;      // 8.5
+	UMeridianQuestDefinition* ResearchDrone = nullptr;           // side
 
 	UMeridianAbilityDefinition* MemoryVision = nullptr;
 	UMeridianAbilityDefinition* SignalHijack = nullptr;
@@ -106,10 +114,12 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianAbilityDefinition* EchoPulse = nullptr;
 	UMeridianAbilityDefinition* TrainCommand = nullptr;
 	UMeridianAbilityDefinition* DreamRules = nullptr;
+	UMeridianAbilityDefinition* FieldStudy = nullptr;
 	UMeridianDialogueDefinition* KeeperIntro = nullptr;
 	UMeridianDialogueDefinition* MaraIntro = nullptr;
 	UMeridianDialogueDefinition* RouteChoice = nullptr;
 	UMeridianDialogueDefinition* Reflection = nullptr;
+	UMeridianDialogueDefinition* StationChoice = nullptr;
 
 	/** Audio states are only built when their sounds exist (see BuildSlice). */
 	UMeridianAudioStateDefinition* HubAudio = nullptr;
@@ -123,6 +133,7 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianAudioStateDefinition* UnderwaterAudio = nullptr;
 	UMeridianAudioStateDefinition* LastTrainAudio = nullptr;
 	UMeridianAudioStateDefinition* DreamwalkerAudio = nullptr;
+	UMeridianAudioStateDefinition* PrimevalAudio = nullptr;
 
 	TArray<UMeridianQuestDefinition*> MainChain() const;
 	FMeridianContentCatalog MakeCatalog() const;

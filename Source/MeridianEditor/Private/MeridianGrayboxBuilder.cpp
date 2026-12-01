@@ -410,6 +410,15 @@ namespace MeridianGraybox
 		return Action;
 	}
 
+	FMeridianDialogueCondition QuestActive(UMeridianQuestDefinition* Quest)
+	{
+		FMeridianDialogueCondition Condition;
+		Condition.Type = EMeridianDialogueConditionType::QuestStateIs;
+		Condition.Key = Quest ? Quest->QuestId : NAME_None;
+		Condition.QuestState = EMeridianQuestState::Active;
+		return Condition;
+	}
+
 	FMeridianDialogueCondition ChoiceIs(const TCHAR* Key, const TCHAR* Value)
 	{
 		FMeridianDialogueCondition Condition;

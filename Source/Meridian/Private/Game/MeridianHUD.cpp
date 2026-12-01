@@ -19,6 +19,7 @@
 #include "Train/MeridianTrainTypes.h"
 #include "Dream/MeridianDreamActors.h"
 #include "Stealth/MeridianNetworkActors.h"
+#include "Stealth/MeridianSecurityDetector.h"
 #include "Stealth/MeridianStealthSubsystem.h"
 
 FString AMeridianHUD::SpeakerDisplayName(FName SpeakerId)
@@ -108,7 +109,16 @@ void AMeridianHUD::DrawHUD()
 		const TCHAR* Label = Alert == EMeridianAlertState::Alerted ? TEXT("DETECTED") : Alert == EMeridianAlertState::Suspicious ? TEXT("Suspicious") : TEXT("Hidden");
 		const FLinearColor Color = Alert == EMeridianAlertState::Alerted ? FLinearColor(1.0f, 0.25f, 0.2f)
 			: Alert == EMeridianAlertState::Suspicious ? FLinearColor(1.0f, 0.75f, 0.2f) : FLinearColor(0.5f, 0.9f, 0.6f);
-		DrawLine(FString::Printf(TEXT("Security: %s"), Label), X, Y, Color, Scale);
+		FString Readout = TEXT("Security");
+		for (const TWeakObjectPtr<AMeridianSecurityDetector>& Detector : Stealth->GetDetectors())
+		{
+			if (Detector.IsValid() && !Detector->ReadoutLabel.IsEmpty())
+			{
+				Readout = Detector->ReadoutLabel.ToString();
+				break;
+			}
+		}
+		DrawLine(FString::Printf(TEXT("%s: %s"), *Readout, Label), X, Y, Color, Scale);
 		Y += Line;
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X, Y, 200.0f * Scale, 8.0f * Scale);
 		DrawRect(Color, X, Y, 200.0f * Scale * Suspicion, 8.0f * Scale);

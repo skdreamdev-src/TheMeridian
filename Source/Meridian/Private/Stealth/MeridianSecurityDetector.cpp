@@ -34,6 +34,7 @@ void AMeridianSecurityDetector::BeginPlay()
 {
 	Super::BeginPlay();
 	BaseYaw = GetActorRotation().Yaw;
+	bWarnOnSuspicious = bAlwaysWarnWhenSuspicious;
 	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
 	if (bRespectsReducedIntensity && Profile && Profile->Settings.Accessibility.bHouseReducedIntensity)
 	{

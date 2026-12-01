@@ -26,7 +26,8 @@ TArray<UMeridianQuestDefinition*> FMeridianSliceContent::MainChain() const
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks,
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary,
-		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface };
+		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface,
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin };
 }
 
 FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
@@ -40,10 +41,11 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		BrokenCorridor, QuietWater, FieldStation, PatternInTracks, InjuredCurlew,
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
-		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories };
-	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules };
-	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection };
-	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio })
+		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories,
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone };
+	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
+	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice };
+	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio, PrimevalAudio })
 	{
 		if (State) { Catalog.AudioStates.Add(State); }
 	}
@@ -59,6 +61,7 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, LastTrain, PowerCell,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
 		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, DreamRules, Reflection, DreamwalkerAudio,
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, FieldStudy, StationChoice, PrimevalAudio,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
 		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
 	Objects.Remove(nullptr);
@@ -307,6 +310,55 @@ namespace MeridianSlice
 			Line(TEXT("ReleasedAnswer"), TEXT("Thank you. Remember the Cartographer kindly. I was only ever their reflection."), nullptr, Speaker)
 		};
 		return Dialogue;
+	}
+
+	UMeridianDialogueDefinition* MakeStationChoice(const FMeridianDefFactory* Factory)
+	{
+		UMeridianDialogueDefinition* Dialogue = SliceNewDef<UMeridianDialogueDefinition>(Factory, TEXT("/Game/Core/Data/Dialogue/DA_Dialogue_W08_StationChoice"));
+		Dialogue->DialogueId = TEXT("Dialogue.W08.StationChoice");
+		Dialogue->WorldId = MeridianTags::World_W08_Primeval;
+		Dialogue->StartNodeId = TEXT("Greeting");
+		const TCHAR* Speaker = TEXT("Character.Imre");
+		auto Priority = [](const TCHAR* ChoiceId, const TCHAR* Text, const TCHAR* Value, const TCHAR* Next)
+		{
+			FMeridianDialogueChoice Result = Choice(ChoiceId, Next);
+			Result.Text = FText::FromString(Text);
+			FMeridianDialogueConsequence Flag;
+			Flag.Type = EMeridianDialogueConsequenceType::SetChoiceFlag;
+			Flag.Key = TEXT("Choice.W08.BasinPriority");
+			Flag.FlagValue = Value;
+			Result.Consequences = { Flag };
+			return Result;
+		};
+		FMeridianDialogueNode Question = Line(TEXT("Question"),
+			TEXT("The basin can't keep everything. The herds need their river, the nests need quiet, and the instrument in the ash field is still drawing power. What do we protect first?"),
+			nullptr, Speaker);
+		Question.Choices = { Priority(TEXT("ProtectNests"), TEXT("Cordon the nesting grounds. They come first."), TEXT("Nests"), TEXT("NestsAnswer")),
+			Priority(TEXT("MoveStation"), TEXT("Move the station off the herd's route."), TEXT("Station"), TEXT("StationAnswer")),
+			Priority(TEXT("RecoverInstrument"), TEXT("Recover the time instrument before it does more damage."), TEXT("Artifact"), TEXT("ArtifactAnswer")) };
+		Dialogue->Nodes = {
+			Line(TEXT("Greeting"), TEXT("You found the column, so you've seen the glass band. I've been alone with it for a long time."), TEXT("Question"), Speaker),
+			Question,
+			Line(TEXT("NestsAnswer"), TEXT("Then I'll stake the cordon tonight. The station stays noisy, but the nests stay quiet."), nullptr, Speaker),
+			Line(TEXT("StationAnswer"), TEXT("We'll pack the tents and move up to the ridge. The herd can have its river back."), nullptr, Speaker),
+			Line(TEXT("ArtifactAnswer"), TEXT("Bring it here and I'll shield it. Mind the ash field: that is the guardian's ground."), nullptr, Speaker)
+		};
+		return Dialogue;
+	}
+
+	UMeridianAbilityDefinition* MakeFieldStudy(const FMeridianDefFactory* Factory)
+	{
+		UMeridianAbilityDefinition* Def = SliceNewDef<UMeridianAbilityDefinition>(Factory, TEXT("/Game/Core/Data/Abilities/DA_Ability_FieldStudy"));
+		Def->AbilityId = MeridianTags::Ability_FieldStudy;
+		Def->HomeWorldId = MeridianTags::World_W08_Primeval;
+		Def->DisplayName = FText::FromString(TEXT("Field Study"));
+		Def->Description = FText::FromString(TEXT("Observe without intruding: record the animal you can see, or the call you hear, and keep the uncertainty honest."));
+		Def->Activation = EMeridianAbilityActivation::Instant;
+		Def->CooldownSeconds = 1.5f;
+		Def->MaxCharges = 0;
+		Def->bRequiresTarget = false;
+		Def->UsableInWorlds.AddTag(MeridianTags::World_W08_Primeval);
+		return Def;
 	}
 
 	UMeridianAbilityDefinition* MakeDreamRules(const FMeridianDefFactory* Factory)
@@ -690,6 +742,39 @@ namespace MeridianSlice
 			Stage(TEXT("Collect"), { Objective(TEXT("FindCompassMemory")), Objective(TEXT("FindMapMemory")) }) }, Factory);
 		S.SymbolicMemories->RewardEvidenceIds = { TEXT("Evidence.W07.SymbolicMemories") };
 
+		// Chapter 8 — Primeval: The Lost Kingdom (Docs/Design/W08_Primeval_Data.md)
+		const FGameplayTag W08 = MeridianTags::World_W08_Primeval;
+		S.BeforeTheMap = MakeQuestDef(TEXT("Quest.W08.BeforeTheMap"), W08, EMeridianQuestCategory::Main, { S.ConvergenceInterface->QuestId }, {
+			Stage(TEXT("Signs"), { Objective(TEXT("EnterBasin")), Objective(TEXT("ReadTracks")), Objective(TEXT("ReadFeedingSign")) }),
+			Stage(TEXT("Study"), { Objective(TEXT("OpenFieldKit")), Objective(TEXT("FileFirstDossier")) }) }, Factory);
+		// The field kit unlocks Field Study when it is taught (UnlockAbility); the quest lists it too, as its reward.
+		S.BeforeTheMap->RewardAbilities.AddTag(MeridianTags::Ability_FieldStudy);
+
+		S.HerdsAtTheRiver = MakeQuestDef(TEXT("Quest.W08.HerdsAtTheRiver"), W08, EMeridianQuestCategory::Main, { S.BeforeTheMap->QuestId }, {
+			Stage(TEXT("River"), { Objective(TEXT("ReachRiver")), Objective(TEXT("LogTheHerd")), Objective(TEXT("PlaceCameraTrap")),
+				Objective(TEXT("PhotographTheCrossing")) }) }, Factory);
+		S.HerdsAtTheRiver->RewardEvidenceIds = { TEXT("Evidence.W08.MigrationRoute") };
+
+		S.BasinStation = MakeQuestDef(TEXT("Quest.W08.FieldStation"), W08, EMeridianQuestCategory::Main, { S.HerdsAtTheRiver->QuestId }, {
+			Stage(TEXT("Station"), { Objective(TEXT("ReachStation")), Objective(TEXT("RecoverEquipment")), Objective(TEXT("StudyFossilRecord")),
+				Objective(TEXT("CallTheResearcher")) }) }, Factory);
+		S.BasinStation->RewardEvidenceIds = { TEXT("Evidence.W08.FossilAnomaly") };
+
+		S.OldestAnchor = MakeQuestDef(TEXT("Quest.W08.OldestAnchor"), W08, EMeridianQuestCategory::Main, { S.BasinStation->QuestId }, {
+			Stage(TEXT("Corridor"), { Objective(TEXT("EnterFossilCorridor")), Objective(TEXT("MapTheStrata")), Objective(TEXT("ReachTheOldestAnchor")),
+				Objective(TEXT("RecoverAnchorCore")) }) }, Factory);
+		S.OldestAnchor->RewardEvidenceIds = { TEXT("Evidence.W08.FirstFracture") };
+
+		S.GuardianOfTheBasin = MakeQuestDef(TEXT("Quest.W08.GuardianOfTheBasin"), W08, EMeridianQuestCategory::Main, { S.OldestAnchor->QuestId }, {
+			Stage(TEXT("Territory"), { Objective(TEXT("ReadTheTerritory")), Objective(TEXT("CrossTheTerritory")) }),
+			Stage(TEXT("Return"), { Objective(TEXT("ReturnThroughGate")), Objective(TEXT("ArchiveTheBasin")) }) }, Factory);
+		S.GuardianOfTheBasin->UnlockHubRoomIds = { TEXT("Hub.Workshop") };
+		S.GuardianOfTheBasin->RewardEvidenceIds = { TEXT("Evidence.W08.BasinDossier") };
+
+		S.ResearchDrone = MakeQuestDef(TEXT("Quest.W08.ResearchDrone"), W08, EMeridianQuestCategory::Side, { S.BeforeTheMap->QuestId }, {
+			Stage(TEXT("Drone"), { Objective(TEXT("FindDrone")), Objective(TEXT("RecoverDroneLog")) }) }, Factory);
+		S.ResearchDrone->RewardEvidenceIds = { TEXT("Evidence.W08.DroneLog") };
+
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.SignalHijack = MakeSignalHijack(Factory);
 		S.SpatialEcho = MakeSpatialEcho(Factory);
@@ -697,11 +782,13 @@ namespace MeridianSlice
 		S.EchoPulse = MakeEchoPulse(Factory);
 		S.TrainCommand = MakeTrainCommand(Factory);
 		S.DreamRules = MakeDreamRules(Factory);
+		S.FieldStudy = MakeFieldStudy(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
 		S.MaraIntro = MakeMaraIntro(Factory);
 		S.RouteChoice = MakeRouteChoice(Factory);
 		S.Reflection = MakeReflection(Factory);
-		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand, S.DreamRules })
+		S.StationChoice = MakeStationChoice(Factory);
+		for (UMeridianAbilityDefinition* Ability : { S.MemoryVision, S.SignalHijack, S.SpatialEcho, S.FieldEcology, S.EchoPulse, S.TrainCommand, S.DreamRules, S.FieldStudy })
 		{
 			Ability->ActivateSound.Reset();
 			Ability->FailSound.Reset();
@@ -772,6 +859,13 @@ namespace MeridianSlice
 				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.35f) }, 4.0f, 2.0f, Factory);
 			S.DreamwalkerAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_DreamBed"), TEXT("W07"))));
 			S.DreamRules->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
+			// Primeval: the floodplain bed under the theme (the guardian is heard through its footfalls, not a music sting).
+			S.PrimevalAudio = MakeAudioState(TEXT("Audio.W08.Floodplain"), W08,
+				{ Layer(TEXT("Basin"), EMeridianAudioBus::Ambience, TEXT("SW_BasinBed"), 1.0f),
+				  Layer(TEXT("Theme"), EMeridianAudioBus::Music, TEXT("SW_MeridianTheme"), 0.3f) }, 4.0f, 2.0f, Factory);
+			S.PrimevalAudio->Layers[0].Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_BasinBed"), TEXT("W08"))));
+			S.FieldStudy->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_FieldStudy"), TEXT("Abilities"))));
+			S.FieldStudy->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(SoundPath(TEXT("SW_Ability_Fail"), TEXT("Abilities"))));
 			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
 			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
 			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));

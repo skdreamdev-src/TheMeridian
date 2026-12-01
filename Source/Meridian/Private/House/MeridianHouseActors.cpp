@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Game/MeridianDialogueSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "Meridian.h"
 #include "Quest/MeridianQuestSubsystem.h"
@@ -127,6 +128,10 @@ void AMeridianRoomStateActor::BeginPlay()
 		Quests->OnQuestStateChanged.AddUniqueDynamic(this, &AMeridianRoomStateActor::HandleQuestChanged);
 		Quests->OnObjectiveCompleted.AddUniqueDynamic(this, &AMeridianRoomStateActor::HandleObjectiveCompleted);
 	}
+	if (UMeridianDialogueSubsystem* Dialogue = GetGameInstance() ? GetGameInstance()->GetSubsystem<UMeridianDialogueSubsystem>() : nullptr)
+	{
+		Dialogue->OnDialogueEnded.AddUniqueDynamic(this, &AMeridianRoomStateActor::HandleDialogueEnded);
+	}
 	Refresh(false);
 }
 
@@ -137,6 +142,10 @@ void AMeridianRoomStateActor::EndPlay(const EEndPlayReason::Type Reason)
 		Quests->OnQuestStateChanged.RemoveDynamic(this, &AMeridianRoomStateActor::HandleQuestChanged);
 		Quests->OnObjectiveCompleted.RemoveDynamic(this, &AMeridianRoomStateActor::HandleObjectiveCompleted);
 	}
+	if (UMeridianDialogueSubsystem* Dialogue = GetGameInstance() ? GetGameInstance()->GetSubsystem<UMeridianDialogueSubsystem>() : nullptr)
+	{
+		Dialogue->OnDialogueEnded.RemoveDynamic(this, &AMeridianRoomStateActor::HandleDialogueEnded);
+	}
 	Super::EndPlay(Reason);
 }
 
@@ -146,6 +155,11 @@ void AMeridianRoomStateActor::HandleQuestChanged(FName QuestId, EMeridianQuestSt
 }
 
 void AMeridianRoomStateActor::HandleObjectiveCompleted(FName QuestId, FName ObjectiveId)
+{
+	Refresh(true);
+}
+
+void AMeridianRoomStateActor::HandleDialogueEnded(FName DialogueId)
 {
 	Refresh(true);
 }

@@ -71,4 +71,29 @@ bool FMeridianEcologyBehaviourTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeridianFieldStudyTest, "Meridian.Ecology.FieldStudySharesTheRules", MERIDIAN_TEST_FLAGS)
+bool FMeridianFieldStudyTest::RunTest(const FString& Parameters)
+{
+	using namespace MeridianEcology;
+	// Field Study (Primeval) and Field Ecology (Wild Earth) are one observation verb.
+	TestTrue(TEXT("Field Ecology observes"), IsObservationAbility(MeridianTags::Ability_FieldEcology));
+	TestTrue(TEXT("Field Study observes"), IsObservationAbility(MeridianTags::Ability_FieldStudy));
+	TestFalse(TEXT("Echo Pulse does not"), IsObservationAbility(MeridianTags::Ability_EchoPulse));
+	// Signs are filed under the world they were recorded in; Wild Earth's IDs are unchanged.
+	TestEqual(TEXT("world segment of Primeval"), WorldSegment(MeridianTags::World_W08_Primeval), FString(TEXT("W08")));
+	TestEqual(TEXT("not a world: Wild Earth's default"), WorldSegment(MeridianTags::Ability_FieldStudy), FString(TEXT("W04")));
+	TestEqual(TEXT("Primeval sign ID"), SignEvidenceId(TEXT("Triceratops"), EMeridianSignKind::Call, TEXT("W08")), FName(TEXT("Evidence.W08.Sign.Triceratops.Call")));
+	TestEqual(TEXT("Wild Earth sign ID unchanged"), SignEvidenceId(TEXT("Lynx"), EMeridianSignKind::Track), FName(TEXT("Evidence.W04.Sign.Lynx.Track")));
+	// Confidence reads signs wherever they were recorded: track + feeding + call is probable (the first dossier).
+	const TArray<FName> Journal = { SignEvidenceId(TEXT("Triceratops"), EMeridianSignKind::Track, TEXT("W08")),
+		SignEvidenceId(TEXT("Triceratops"), EMeridianSignKind::Feeding, TEXT("W08")), SignEvidenceId(TEXT("Triceratops"), EMeridianSignKind::Call, TEXT("W08")),
+		SignEvidenceId(TEXT("Lynx"), EMeridianSignKind::Sighting) };
+	TSet<EMeridianSignKind> Signs;
+	const float Trike = ConfidenceFromJournal(Journal, TEXT("Triceratops"), &Signs);
+	TestEqual(TEXT("three kinds of Primeval sign found"), Signs.Num(), 3);
+	TestEqual(TEXT("track + feeding + call: probable, not confirmed"), Level(Trike), EMeridianConfidence::Probable);
+	TestEqual(TEXT("other species' signs do not count"), Level(ConfidenceFromJournal(Journal, TEXT("Tyrannosaurus"))), EMeridianConfidence::None);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
