@@ -16,6 +16,7 @@ public class MeridianEditor : ModuleRules
 			"UnrealEd",
 			"AssetRegistry",
 			"AssetTools",
+			"MaterialEditor",
 			"Json",
 			"GameplayTags",
 			"Meridian"

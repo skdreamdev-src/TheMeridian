@@ -41,6 +41,10 @@ public:
 	/** Solid block; Center/Size in cm (Size is the full extent). */
 	AStaticMeshActor* Box(const FString& Label, const FVector& Center, const FVector& Size, const FRotator& Rotation = FRotator::ZeroRotator);
 
+	/** An imported static mesh (ContentPath, e.g. /Game/Props/Meridian/SM_MeridianGateRing) placed by its pivot. */
+	AStaticMeshActor* Mesh(const FString& Label, const FString& ContentPath, const FVector& Location, const FRotator& Rotation = FRotator::ZeroRotator,
+		const FVector& Scale = FVector::OneVector);
+
 	/** Stairs from Start (bottom of first step) rising by RiseTotal over RunTotal along Direction (unit X or Y). */
 	void Stairs(const FString& Label, const FVector& Start, const FVector& Direction, float RunTotal, float RiseTotal, float Width);
 

@@ -1,4 +1,5 @@
 #include "UI/MeridianMenuSubsystem.h"
+#include "UI/MeridianCredits.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -21,6 +22,13 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Containers/Ticker.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -146,6 +154,7 @@ namespace
 		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "LoadGame", "Load Game"), [Menu]() { if (Menu.IsValid()) { Menu->ShowSaveSlots(false); } },
 			FrontEnd->HasAnySaveFiles()));
 		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Settings", "Settings"), [Menu]() { if (Menu.IsValid()) { Menu->ShowSettings(); } }));
+		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "CreditsButton", "Credits"), [Menu]() { if (Menu.IsValid()) { Menu->ShowCredits(); } }));
 		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "QuitDesktop", "Quit"), [Menu]() { if (Menu.IsValid()) { Menu->ChooseQuit(); } }));
 		AddRow(Rows, Label(FrontEnd, TAttribute<FText>::CreateLambda([Menu, FrontEnd]()
 		{
@@ -238,6 +247,22 @@ namespace
 			[Menu]() { if (Menu.IsValid()) { Menu->CloseMenus(); } });
 		AddRow(Rows, Continue, 12.0f);
 		OutFocus = Continue;
+		return Panel(Rows, 0.92f, 820.0f);
+	}
+
+	TSharedRef<SWidget> MakeCredits(const FMenuWeak& Menu, const FFrontEndWeak& FrontEnd, TSharedPtr<SWidget>& OutFocus)
+	{
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (const FText& Text : MeridianCredits::Lines())
+		{
+			AddRow(List, Label(FrontEnd, Text, 18.0f), 8.0f);
+		}
+		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddRow(Rows, Label(FrontEnd, NSLOCTEXT("Meridian", "CreditsTitle", "Credits"), 40.0f, MenuText, true), 0.0f);
+		Rows->AddSlot().MaxHeight(560.0f).Padding(0.0f, 8.0f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
+		TSharedRef<SButton> Back = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Back", "Back"), [Menu]() { if (Menu.IsValid()) { Menu->GoBack(); } });
+		AddRow(Rows, Back, 12.0f);
+		OutFocus = Back;
 		return Panel(Rows, 0.92f, 820.0f);
 	}
 
@@ -405,6 +430,24 @@ bool UMeridianMenuSubsystem::IsWidgetOnScreen() const
 void UMeridianMenuSubsystem::ShowMainMenu()
 {
 	SetScreen(EMeridianMenuScreen::Main);
+
+	// Release-candidate smoke test (decision 0020; works in Shipping, where the autoplay is compiled out):
+	// -MeridianSmokeQuit [-MeridianSmokeFile=<path>] writes a marker once the main menu is up, then quits cleanly.
+	static bool bSmokeArmed = false;
+	if (!bSmokeArmed && FParse::Param(FCommandLine::Get(), TEXT("MeridianSmokeQuit")))
+	{
+		bSmokeArmed = true;
+		FString Marker = FPaths::ProjectSavedDir() / TEXT("Smoke/smoke_ok.txt");
+		FParse::Value(FCommandLine::Get(), TEXT("MeridianSmokeFile="), Marker);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this, Marker](float) -> bool
+		{
+			const FString Text = FString::Printf(TEXT("main menu shown; screen %d; version %s\n"), static_cast<int32>(Screen), FApp::GetBuildVersion());
+			const bool bWritten = FFileHelper::SaveStringToFile(Text, *Marker);
+			UE_LOG(LogMeridian, Display, TEXT("Smoke: main menu up, marker %s (%s); quitting"), *Marker, bWritten ? TEXT("written") : TEXT("NOT written"));
+			FPlatformMisc::RequestExit(false, TEXT("MeridianSmokeQuit"));
+			return false;
+		}), 2.0f);
+	}
 }
 
 void UMeridianMenuSubsystem::ShowPauseMenu()
@@ -494,6 +537,11 @@ void UMeridianMenuSubsystem::ShowEpilogue(const TArray<FText>& Lines)
 	SetScreen(EMeridianMenuScreen::Epilogue);
 }
 
+void UMeridianMenuSubsystem::ShowCredits()
+{
+	SetScreen(EMeridianMenuScreen::Credits);
+}
+
 void UMeridianMenuSubsystem::ShowSaveSlots(bool bForNewGame)
 {
 	bSlotsForNewGame = bForNewGame;
@@ -553,6 +601,9 @@ void UMeridianMenuSubsystem::GoBack()
 		break;
 	case EMeridianMenuScreen::SaveSlots:
 		StatusText = FText::GetEmpty();
+		SetScreen(EMeridianMenuScreen::Main);
+		break;
+	case EMeridianMenuScreen::Credits:
 		SetScreen(EMeridianMenuScreen::Main);
 		break;
 	case EMeridianMenuScreen::ConfirmDeleteSave:
@@ -688,6 +739,9 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 		break;
 	case EMeridianMenuScreen::SaveSlots:
 		Content = MakeSaveSlots(WeakMenu, WeakFrontEnd, bSlotsForNewGame, Focus);
+		break;
+	case EMeridianMenuScreen::Credits:
+		Content = MakeCredits(WeakMenu, WeakFrontEnd, Focus);
 		break;
 	case EMeridianMenuScreen::ConfirmDeleteSave:
 	{

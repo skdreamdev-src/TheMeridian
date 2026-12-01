@@ -1,5 +1,6 @@
 #include "MeridianBuildContentCommandlet.h"
 #include "MeridianAudioImport.h"
+#include "MeridianMeshImport.h"
 #include "MeridianSliceMaps.h"
 #include "Misc/Parse.h"
 #include "Core/MeridianContentCatalog.h"
@@ -120,6 +121,13 @@ int32 UMeridianBuildContentCommandlet::Main(const FString& Params)
 	if (!FParse::Param(*Params, TEXT("NoAudioImport")) && MeridianAudioImport::ImportGeneratedSounds() > 0)
 	{
 		UE_LOG(LogMeridianContentBuild, Error, TEXT("Nothing else built: generated-audio import failed."));
+		return 1;
+	}
+
+	// Meshes and textures (decision 0020): the original Blender props and the first free asset, before the maps use them.
+	if (!FParse::Param(*Params, TEXT("NoMeshImport")) && MeridianMeshImport::ImportManifest() > 0)
+	{
+		UE_LOG(LogMeridianContentBuild, Error, TEXT("Nothing else built: mesh import failed."));
 		return 1;
 	}
 

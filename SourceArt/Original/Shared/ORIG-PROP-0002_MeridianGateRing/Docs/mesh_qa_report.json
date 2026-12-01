@@ -1,0 +1,430 @@
+{
+  "generated_at": "2026-12-01T22:44:47+00:00",
+  "asset_id": "ORIG-PROP-0002",
+  "blend_file": "D:\\Dev\\TheMeridian\\SourceArt\\Original\\Shared\\ORIG-PROP-0002_MeridianGateRing\\Source\\MeridianGateRing.blend",
+  "blender_version": "5.3.0",
+  "objects": [
+    {
+      "name": "SM_MeridianGateRing",
+      "vertex_count": 664,
+      "polygon_count": 642,
+      "triangle_count": 1284,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [
+        "M_GateBronze",
+        "M_GateStone",
+        "M_GateGlow"
+      ],
+      "dimensions_m": [
+        4.56,
+        0.8,
+        4.73
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_00",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        2.2,
+        0.8,
+        0.3
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_01",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        1.32,
+        0.3,
+        0.32
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_02",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.4618,
+        0.3,
+        0.9009
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_03",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.7266,
+        0.3,
+        0.8808
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_04",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.8808,
+        0.3,
+        0.7266
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_05",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.9009,
+        0.3,
+        0.4618
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_06",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.9009,
+        0.3,
+        0.4618
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_07",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.8808,
+        0.3,
+        0.7266
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_08",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.7266,
+        0.3,
+        0.8808
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_09",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.4618,
+        0.3,
+        0.9009
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_10",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.4618,
+        0.3,
+        0.9009
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_11",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.7266,
+        0.3,
+        0.8808
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_12",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.8808,
+        0.3,
+        0.7266
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_13",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.9009,
+        0.3,
+        0.4618
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_14",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.9009,
+        0.3,
+        0.4618
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_15",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.8808,
+        0.3,
+        0.7266
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_16",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.7266,
+        0.3,
+        0.8808
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    },
+    {
+      "name": "UCX_SM_MeridianGateRing_17",
+      "vertex_count": 8,
+      "polygon_count": 6,
+      "triangle_count": 12,
+      "uv_layer_names": [
+        "UVMap"
+      ],
+      "material_names": [],
+      "dimensions_m": [
+        0.4618,
+        0.3,
+        0.9009
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "issues": [],
+      "status": "BASIC_CHECKS_PASSED_NEEDS_VISUAL_REVIEW"
+    }
+  ]
+}

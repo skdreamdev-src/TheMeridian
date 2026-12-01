@@ -1,0 +1,14 @@
+{
+  "comment": "Meshes and textures the content build imports (decision 0020). Each entry has a row in Docs/ASSET_REGISTER.csv. 'collision': 'ucx' uses the UCX_ proxies exported with the mesh, 'auto' generates a simple one. 'importMaterials': create materials from the FBX's own (flat colours from Blender).",
+  "textures": [
+    { "id": "PH-MODEL-0001", "file": "SourceArt/ThirdParty/PolyHaven/PH-MODEL-0001_ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg", "contentPath": "/Game/Props/PolyHaven/T_CeramicVase04_BC", "kind": "color" },
+    { "id": "PH-MODEL-0001", "file": "SourceArt/ThirdParty/PolyHaven/PH-MODEL-0001_ceramic_vase_04/textures/ceramic_vase_04_nor_dx_1k.jpg", "contentPath": "/Game/Props/PolyHaven/T_CeramicVase04_N", "kind": "normal" },
+    { "id": "PH-MODEL-0001", "file": "SourceArt/ThirdParty/PolyHaven/PH-MODEL-0001_ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg", "contentPath": "/Game/Props/PolyHaven/T_CeramicVase04_R", "kind": "mask" }
+  ],
+  "meshes": [
+    { "id": "ORIG-PROP-0001", "file": "SourceArt/Original/Shared/ORIG-PROP-0001_CalibrationCube/Export/SM_CalibrationCube_1m.fbx", "contentPath": "/Game/Props/Calibration/SM_CalibrationCube_1m", "collision": "ucx", "importMaterials": true },
+    { "id": "ORIG-PROP-0002", "file": "SourceArt/Original/Shared/ORIG-PROP-0002_MeridianGateRing/Export/SM_MeridianGateRing.fbx", "contentPath": "/Game/Props/Meridian/SM_MeridianGateRing", "collision": "ucx", "importMaterials": true },
+    { "id": "PH-MODEL-0001", "file": "SourceArt/ThirdParty/PolyHaven/PH-MODEL-0001_ceramic_vase_04/ceramic_vase_04_1k.fbx", "contentPath": "/Game/Props/PolyHaven/SM_CeramicVase04", "collision": "auto", "importMaterials": false,
+      "material": { "contentPath": "/Game/Props/PolyHaven/M_CeramicVase04", "baseColor": "/Game/Props/PolyHaven/T_CeramicVase04_BC", "normal": "/Game/Props/PolyHaven/T_CeramicVase04_N", "roughness": "/Game/Props/PolyHaven/T_CeramicVase04_R" } }
+  ]
+}

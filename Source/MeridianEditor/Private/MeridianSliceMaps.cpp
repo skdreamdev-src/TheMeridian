@@ -1596,11 +1596,31 @@ namespace
 		B.Lighting();
 		B.GetWorld()->GetWorldSettings()->DefaultGameMode = AMeridianMenuGameMode::StaticClass();
 		B.Box(TEXT("Menu_Floor"), FVector(0, 0, -25), FVector(3000, 3000, 50));
-		B.Box(TEXT("Menu_GateLeft"), FVector(-500, 1200, 400), FVector(150, 150, 800));
-		B.Box(TEXT("Menu_GateRight"), FVector(500, 1200, 400), FVector(150, 150, 800));
-		B.Box(TEXT("Menu_GateLintel"), FVector(0, 1200, 860), FVector(1150, 150, 120));
+		// The dormant gate is the project's first original Blender asset (decision 0020), at 1.8x its modelled size.
+		B.Mesh(TEXT("Menu_Gate"), TEXT("/Game/Props/Meridian/SM_MeridianGateRing"), FVector(0, 1200, 0), FRotator::ZeroRotator, FVector(1.8f));
 		B.Box(TEXT("Menu_BackWall"), FVector(0, 1800, 500), FVector(3000, 100, 1000));
 		B.Arrival(FVector(0, -700, 260), 90.0f, FGameplayTag()); // spectator camera start
+		return B.Save();
+	}
+}
+
+namespace
+{
+	/**
+	 * The prop review level (decision 0020; backlog P0 "a small test map and calibration prop", P2 "lighting/material
+	 * review level"): every imported prop beside known sizes. Not cooked into the game.
+	 */
+	bool BuildPropReview()
+	{
+		FMeridianGrayboxBuilder B(TEXT("/Game/Props/L_PropReview"), -1000.0f);
+		B.Lighting();
+		B.Box(TEXT("Review_Floor"), FVector(0, 0, -25), FVector(4000, 4000, 50));
+		B.Mesh(TEXT("Review_CalibrationCube"), TEXT("/Game/Props/Calibration/SM_CalibrationCube_1m"), FVector(0, 0, 0));
+		B.Box(TEXT("Review_ScaleFigure_175cm"), FVector(-250, 0, 87.5f), FVector(45, 30, 175)); // a 1.75 m person, for scale
+		B.Box(TEXT("Review_Plinth_100cm"), FVector(-500, 0, 50), FVector(60, 60, 100));
+		B.Mesh(TEXT("Review_CeramicVase"), TEXT("/Game/Props/PolyHaven/SM_CeramicVase04"), FVector(-500, 0, 100));
+		B.Mesh(TEXT("Review_GateRing"), TEXT("/Game/Props/Meridian/SM_MeridianGateRing"), FVector(700, 0, 0));
+		B.Arrival(FVector(0, -900, 170), 90.0f, FGameplayTag());
 		return B.Save();
 	}
 }
@@ -1609,6 +1629,7 @@ namespace MeridianSliceMaps
 {
 	bool Build(const FMeridianSliceContent& Slice)
 	{
+		const bool bReview = BuildPropReview();
 		const bool bMenu = BuildMainMenu();
 		const bool bHub = BuildHub(Slice);
 		const bool bEchoes = BuildEchoes(Slice);
@@ -1619,6 +1640,6 @@ namespace MeridianSliceMaps
 		const bool bLastTrain = BuildLastTrain(Slice);
 		const bool bDreamwalker = BuildDreamwalker(Slice);
 		const bool bPrimeval = BuildPrimeval(Slice);
-		return bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain && bDreamwalker && bPrimeval;
+		return bReview && bMenu && bHub && bEchoes && bLastSignal && bHouse && bWildEarth && bDeepBlue && bLastTrain && bDreamwalker && bPrimeval;
 	}
 }

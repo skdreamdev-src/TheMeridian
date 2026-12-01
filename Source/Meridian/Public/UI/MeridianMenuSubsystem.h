@@ -19,7 +19,9 @@ enum class EMeridianMenuScreen : uint8
 	Epilogue,
 	/** The save-slot picker, for New Game or Load Game (decision 0015). */
 	SaveSlots,
-	ConfirmDeleteSave
+	ConfirmDeleteSave,
+	/** The credits: the engine notice, third-party assets and their licences (decision 0020). */
+	Credits
 };
 
 /**
@@ -66,6 +68,9 @@ public:
 	/** Pauses and shows the finale epilogue (MeridianEpilogue::Compose). */
 	void ShowEpilogue(const TArray<FText>& Lines);
 	const TArray<FText>& GetEpilogueLines() const { return EpilogueLines; }
+
+	/** The credits (main menu); Back returns to the main menu. */
+	void ShowCredits();
 
 	/** The save-slot picker: for a new game (any slot; a filled one asks first) or to load a save (with Delete). */
 	void ShowSaveSlots(bool bForNewGame);

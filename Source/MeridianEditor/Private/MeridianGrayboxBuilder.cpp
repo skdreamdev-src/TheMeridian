@@ -110,6 +110,25 @@ AStaticMeshActor* FMeridianGrayboxBuilder::Box(const FString& Name, const FVecto
 	return Actor;
 }
 
+AStaticMeshActor* FMeridianGrayboxBuilder::Mesh(const FString& Label, const FString& ContentPath, const FVector& Location, const FRotator& Rotation,
+	const FVector& Scale)
+{
+	UStaticMesh* Asset = LoadObject<UStaticMesh>(nullptr, *(ContentPath + TEXT(".") + FPackageName::GetShortName(ContentPath)));
+	if (!Asset)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Graybox: mesh %s not found (run the mesh import)"), *ContentPath);
+		return nullptr;
+	}
+	AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(Rotation, Location, Scale));
+	UStaticMeshComponent* Component = Actor->GetStaticMeshComponent();
+	Component->SetMobility(EComponentMobility::Movable);
+	Component->SetStaticMesh(Asset);
+	Component->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Actor->SetActorLabel(Label);
+	Actor->Tags.Add(FName(*Label));
+	return Actor;
+}
+
 void FMeridianGrayboxBuilder::Stairs(const FString& Name, const FVector& Start, const FVector& Direction, float RunTotal, float RiseTotal, float Width)
 {
 	const int32 Steps = FMath::Max(1, FMath::CeilToInt(RiseTotal / 30.0f)); // 30 cm steps: below the 45 cm step-up limit

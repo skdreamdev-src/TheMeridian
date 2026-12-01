@@ -29,6 +29,7 @@
 #include "Game/MeridianFrontEndSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "UI/MeridianMenuSubsystem.h"
+#include "UI/MeridianCredits.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -3185,6 +3186,25 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			Note = FString::Printf(TEXT("asked=%d kept=%d gone=%d continue='%s'"), bAsked ? 1 : 0, bKept ? 1 : 0, bGone ? 1 : 0, *Summary.ToString());
 			return bAsked && bKept && bGone && Menu()->GetScreen() == EMeridianMenuScreen::Main && bContinue && Summary.ToString().StartsWith(TEXT("Slot 1"))
 				? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Credits from the main menu: the engine notice and the CC0 asset's author are listed; Back returns to the menu");
+		Step.Run = [Menu](double, FString& Note) -> EStatus
+		{
+			Menu()->ShowCredits();
+			const bool bShown = Menu()->GetScreen() == EMeridianMenuScreen::Credits;
+			FString All;
+			for (const FText& Line : MeridianCredits::Lines())
+			{
+				All += Line.ToString() + TEXT("\n");
+			}
+			Menu()->GoBack();
+			Note = FString::Printf(TEXT("shown=%d lines=%d"), bShown ? 1 : 0, MeridianCredits::Lines().Num());
+			return bShown && All.Contains(TEXT("Epic Games, Inc.")) && All.Contains(TEXT("James Ray Cock")) && All.Contains(TEXT("CC0"))
+				&& Menu()->GetScreen() == EMeridianMenuScreen::Main ? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}
