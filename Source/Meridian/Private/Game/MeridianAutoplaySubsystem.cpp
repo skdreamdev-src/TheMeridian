@@ -1,5 +1,6 @@
 #include "Game/MeridianAutoplaySubsystem.h"
 #include "Ability/MeridianAbilityComponent.h"
+#include "Audio/MeridianAudioSubsystem.h"
 #include "Core/MeridianGameplayTags.h"
 #include "Core/MeridianProfileAccess.h"
 #include "Dom/JsonObject.h"
@@ -250,6 +251,27 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 
 	auto Dialogue = [this]() { return GetGameInstance()->GetSubsystem<UMeridianDialogueSubsystem>(); };
 	auto Profile = [this]() { return MeridianProfile::GetActive(GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()); };
+	auto Audio = [this]() { return GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>(); };
+	auto FindLayer = [Audio](const TCHAR* LayerId, FMeridianAudioLayerStatus& Out)
+	{
+		for (const FMeridianAudioLayerStatus& Layer : Audio()->GetLayerStatus())
+		{
+			if (Layer.LayerId == FName(LayerId))
+			{
+				Out = Layer;
+				return true;
+			}
+		}
+		return false;
+	};
+	// A layer is "playing" when it is in the mix and, if the engine has an audio device, its component is playing.
+	auto LayerPlaying = [Audio, FindLayer](const TCHAR* LayerId)
+	{
+		FMeridianAudioLayerStatus Layer;
+		return FindLayer(LayerId, Layer) && Layer.Gain > 0.0f && (!Audio()->HasAudioDevice() || (Layer.bHasAudioComponent && Layer.bComponentPlaying));
+	};
+	auto PlayedCue = [Audio](const TCHAR* SoundName) { return Audio()->GetOneShotHistory().Contains(FName(SoundName)); };
+	TSharedRef<int32> ThemeSerial = MakeShared<int32>(0);
 
 	// --- The Meridian (prologue) ---
 	Steps.Add(ArriveIn(TEXT("Hub loaded, player spawned at the arrival point"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
@@ -257,6 +279,53 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		FStep Step;
 		Step.Name = TEXT("Prologue quest started on arrival");
 		Step.Run = [this](double, FString&) { return GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W00.StationBetween")) == EMeridianQuestState::Active ? EStatus::Passed : EStatus::Running; };
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Hub audio state plays: concourse bed + Meridian theme");
+		Step.Run = [Audio, FindLayer, LayerPlaying, ThemeSerial](double, FString& Note) -> EStatus
+		{
+			FMeridianAudioLayerStatus Theme;
+			Note = FString::Printf(TEXT("state=%s device=%d layers=%d"), *Audio()->GetCurrentStateId().ToString(), Audio()->HasAudioDevice() ? 1 : 0,
+				Audio()->GetLayerStatus().Num());
+			if (Audio()->GetCurrentStateId() != FName(TEXT("Audio.W00.Concourse")) || !LayerPlaying(TEXT("Bed")) || !LayerPlaying(TEXT("Theme"))
+				|| !FindLayer(TEXT("Theme"), Theme))
+			{
+				return EStatus::Running;
+			}
+			*ThemeSerial = Theme.PlaybackSerial;
+			return EStatus::Passed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("Music slider at 50% halves the theme; restored afterwards");
+		Step.Run = [Profile, FindLayer, Phase](double, FString& Note) -> EStatus
+		{
+			FMeridianAudioSettings& Settings = Profile()->Settings.Audio;
+			if (*Phase == 0)
+			{
+				Settings.MusicVolume = 0.5f;
+				*Phase = 1;
+				return EStatus::Running; // applied on the next audio update
+			}
+			FMeridianAudioLayerStatus Theme;
+			if (!FindLayer(TEXT("Theme"), Theme))
+			{
+				return EStatus::Running;
+			}
+			const float Expected = Theme.Gain * 0.5f * Settings.MasterVolume;
+			Note = FString::Printf(TEXT("gain=%.3f applied=%.3f expected=%.3f"), Theme.Gain, Theme.AppliedVolume, Expected);
+			if (FMath::Abs(Theme.AppliedVolume - Expected) > 0.01f)
+			{
+				return EStatus::Running;
+			}
+			Settings.MusicVolume = FMeridianAudioSettings().MusicVolume;
+			return EStatus::Passed;
+		};
 		Steps.Add(Step);
 	}
 	Steps.Add(Enter(TEXT("Walk into the concourse"), TEXT("Hub_ConcourseCentre"), [this]() { return ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("ReachConcourse")); }));
@@ -295,6 +364,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("InspectBrokenGate")); }));
 	Steps.Add(Act(TEXT("Restore the power coupling"), TEXT("PowerCoupling"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("RestorePowerPath")); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("Interface cues played: interact, refusal, objective");
+		Step.Run = [PlayedCue](double, FString& Note) -> EStatus
+		{
+			Note = FString::Printf(TEXT("interact=%d refuse=%d positive=%d"), PlayedCue(TEXT("SW_UI_Interact")) ? 1 : 0,
+				PlayedCue(TEXT("SW_UI_Refuse")) ? 1 : 0, PlayedCue(TEXT("SW_UI_Positive")) ? 1 : 0);
+			return PlayedCue(TEXT("SW_UI_Interact")) && PlayedCue(TEXT("SW_UI_Refuse")) && PlayedCue(TEXT("SW_UI_Positive")) ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Last Signal gate explains why it is locked"), TEXT("LastSignalGate"), Interact,
 		[this]() { return SawMessage(TEXT("signal is too weak")) && !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress(); }));
 	Steps.Add(Act(TEXT("Activate the Echoes gate"), TEXT("EchoesGate"), Interact,
@@ -302,6 +382,40 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 
 	// --- Echoes of the Forgotten ---
 	Steps.Add(ArriveIn(TEXT("Portal travel: Echoes loaded, arrival completed"), TEXT("L_W01_Echoes"), MeridianTags::World_W01_Echoes));
+	auto ThemeContinues = [Audio, FindLayer, LayerPlaying, PlayedCue, ThemeSerial](const TCHAR* StateId, const TCHAR* BedLayer)
+	{
+		return [Audio, FindLayer, LayerPlaying, PlayedCue, ThemeSerial, StateId, BedLayer](double, FString& Note) -> EStepStatus
+		{
+			FMeridianAudioLayerStatus Theme;
+			const bool bTheme = FindLayer(TEXT("Theme"), Theme);
+			Note = FString::Printf(TEXT("state=%s theme serial %d (hub %d) gate cue=%d"), *Audio()->GetCurrentStateId().ToString(),
+				bTheme ? Theme.PlaybackSerial : -1, *ThemeSerial, PlayedCue(TEXT("SW_Gate_Travel")) ? 1 : 0);
+			if (bTheme && Theme.PlaybackSerial != *ThemeSerial)
+			{
+				Note += TEXT(" - the theme restarted");
+				return EStepStatus::Failed;
+			}
+			return Audio()->GetCurrentStateId() == FName(StateId) && LayerPlaying(BedLayer) && LayerPlaying(TEXT("Theme")) && PlayedCue(TEXT("SW_Gate_Travel"))
+				? EStepStatus::Passed : EStepStatus::Running;
+		};
+	};
+	{
+		FStep Step;
+		Step.Name = TEXT("Echoes audio: canopy bed fades in, the theme carries on without restarting");
+		Step.Run = ThemeContinues(TEXT("Audio.W01.CanopyApproach"), TEXT("Canopy"));
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Hub bed has faded out completely");
+		Step.TimeoutSeconds = 12.0f;
+		Step.Run = [FindLayer](double, FString&) -> EStatus
+		{
+			FMeridianAudioLayerStatus Bed;
+			return FindLayer(TEXT("Bed"), Bed) ? EStatus::Running : EStatus::Passed;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Enter(TEXT("Reach the outer terrace"), TEXT("ReachOuterTerrace"), [this]() { return ObjectiveDone(TEXT("Quest.W01.RootsThroughStone"), TEXT("ReachOuterTerrace")); }));
 	Steps.Add(Act(TEXT("Survey camp before 1.1 is done: 'not yet'"), TEXT("SurveyCamp"), Interact,
 		[this]() { return SawMessage(TEXT("Not yet")) && !ObjectiveDone(TEXT("Quest.W01.MissingSurveyNotes"), TEXT("FindSurveyCamp")); }));
@@ -317,8 +431,9 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			[this, Outcome](FString& Note) { if (AMeridianCharacter* Player = GetPlayer()) { *Outcome = Player->UseWorldAbility().ToString(); Note = *Outcome; } },
 			[this, Outcome]() { return Outcome->Contains(TEXT("AbilityInvalidTarget")) && GetPlayer()->Abilities->GetCharges(MeridianTags::Ability_MemoryVision) == 2; }));
 	}
-	Steps.Add(Act(TEXT("Memory Vision at the sealing anchor"), TEXT("MemoryAnchor_Sealing"), UseAbility,
-		[this]() { return ObjectiveDone(TEXT("Quest.W01.FloodedArchive"), TEXT("ObserveSealingMemory")); }));
+	Steps.Add(Act(TEXT("Memory Vision at the sealing anchor (activation cue; the wall attempt played the fail cue)"), TEXT("MemoryAnchor_Sealing"), UseAbility,
+		[this, PlayedCue]() { return ObjectiveDone(TEXT("Quest.W01.FloodedArchive"), TEXT("ObserveSealingMemory"))
+			&& PlayedCue(TEXT("SW_MemoryVision_Activate")) && PlayedCue(TEXT("SW_Ability_Fail")); }));
 	{
 		FStep EndEarly;
 		EndEarly.Name = TEXT("Press the ability again: the active vision ends early");
@@ -372,6 +487,12 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 
 	// --- Back in The Meridian ---
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	{
+		FStep Step;
+		Step.Name = TEXT("Hub audio returns; the theme still has not restarted");
+		Step.Run = ThemeContinues(TEXT("Audio.W00.Concourse"), TEXT("Bed"));
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Archive wing still sealed before the Anchor is installed"), TEXT("ArchiveWingDoor"), Interact,
 		[this]() { return SawMessage(TEXT("archive wing is sealed")); }));
 	Steps.Add(Act(TEXT("Install the Anchor fragment (chapter 1 complete)"), TEXT("AnchorCradle"), Interact,
@@ -495,6 +616,25 @@ void UMeridianAutoplaySubsystem::Finish(bool bPassed, const FString& Reason)
 		Messages.Add(MakeShared<FJsonValueString>(Message));
 	}
 	Report->SetArrayField(TEXT("feedbackMessages"), Messages);
+
+	const UMeridianAudioSubsystem* AudioSystem = GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>();
+	TSharedRef<FJsonObject> AudioReport = MakeShared<FJsonObject>();
+	AudioReport->SetBoolField(TEXT("audioDevice"), AudioSystem->HasAudioDevice());
+	AudioReport->SetStringField(TEXT("state"), AudioSystem->GetCurrentStateId().ToString());
+	TArray<TSharedPtr<FJsonValue>> Layers;
+	for (const FMeridianAudioLayerStatus& Layer : AudioSystem->GetLayerStatus())
+	{
+		Layers.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s gain=%.3f applied=%.3f serial=%d component=%d playing=%d"),
+			*Layer.LayerId.ToString(), Layer.Gain, Layer.AppliedVolume, Layer.PlaybackSerial, Layer.bHasAudioComponent ? 1 : 0, Layer.bComponentPlaying ? 1 : 0)));
+	}
+	AudioReport->SetArrayField(TEXT("layers"), Layers);
+	TArray<TSharedPtr<FJsonValue>> Cues;
+	for (const FName& Cue : AudioSystem->GetOneShotHistory())
+	{
+		Cues.Add(MakeShared<FJsonValueString>(Cue.ToString()));
+	}
+	AudioReport->SetArrayField(TEXT("oneShots"), Cues);
+	Report->SetObjectField(TEXT("audio"), AudioReport);
 
 	FString Json;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);

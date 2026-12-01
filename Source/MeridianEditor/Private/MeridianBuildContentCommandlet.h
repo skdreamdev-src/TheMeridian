@@ -10,6 +10,8 @@
  *
  *   UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi
  *
+ * Steps: import the generated placeholder sounds (SourceArt/Audio/Generated, skipped with -NoAudioImport),
+ * write the data assets, then build the graybox maps (skipped with -NoMaps).
  * Refuses to save anything if the generated content has validation errors (Docs/CONTENT_VALIDATION.md).
  * Audio-state assets are only written once every sound they reference exists.
  */

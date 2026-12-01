@@ -281,10 +281,15 @@ namespace MeridianSlice
 
 		S.MemoryVision = MakeMemoryVision(Factory);
 		S.KeeperIntro = MakeKeeperIntro(Factory);
+		S.MemoryVision->ActivateSound.Reset();
+		S.MemoryVision->FailSound.Reset();
 		if (bIncludeAudio)
 		{
 			S.HubAudio = MakeHubAudio(Factory);
 			S.EchoesAudio = MakeEchoesAudio(Factory);
+			// Generated placeholder cues (Tools/Audio/generate_placeholder_audio.py, decision 0004).
+			S.MemoryVision->ActivateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_MemoryVision_Activate.SW_MemoryVision_Activate")));
+			S.MemoryVision->FailSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Core/Audio/Abilities/SW_Ability_Fail.SW_Ability_Fail")));
 		}
 		return S;
 	}

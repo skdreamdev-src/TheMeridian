@@ -22,13 +22,13 @@ namespace
 		return World ? World->GetGameInstance() : nullptr;
 	}
 
-	void ActionFeedback(const UObject* WorldContext, const FText& Message)
+	void ActionFeedback(const UObject* WorldContext, const FText& Message, EMeridianFeedbackKind Kind = EMeridianFeedbackKind::Info)
 	{
 		if (UGameInstance* GameInstance = ActionGameInstance(WorldContext))
 		{
 			if (UMeridianFeedbackSubsystem* Feedback = GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>())
 			{
-				Feedback->PushMessage(Message);
+				Feedback->PushMessage(Message, Kind);
 			}
 		}
 	}
@@ -96,7 +96,8 @@ namespace MeridianActions
 			const FMeridianResult Result = Quests->StartQuest(Action.Quest);
 			if (Result.IsOk())
 			{
-				ActionFeedback(WorldContext, FText::Format(NSLOCTEXT("Meridian", "QuestStarted", "New objective: {0}"), Action.Quest->Title));
+				ActionFeedback(WorldContext, FText::Format(NSLOCTEXT("Meridian", "QuestStarted", "New objective: {0}"), Action.Quest->Title),
+					EMeridianFeedbackKind::Positive);
 			}
 			return Result;
 		}
@@ -118,7 +119,7 @@ namespace MeridianActions
 			{
 				if (const UMeridianWorldDefinition* Definition = Travel->FindWorldDefinition(Action.WorldId))
 				{
-					ActionFeedback(WorldContext, Definition->LockedExplanation);
+					ActionFeedback(WorldContext, Definition->LockedExplanation, EMeridianFeedbackKind::Refusal);
 				}
 				return Check;
 			}
@@ -140,7 +141,7 @@ namespace MeridianActions
 			const FMeridianResult Result = GameInstance->GetSubsystem<UMeridianSaveSubsystem>()->SaveActiveProfile();
 			if (Result.IsOk())
 			{
-				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "Saved", "Progress saved."));
+				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "Saved", "Progress saved."), EMeridianFeedbackKind::Saved);
 			}
 			return Result;
 		}
@@ -156,7 +157,8 @@ namespace MeridianActions
 	{
 		if (!ConditionsPass(Conditions, WorldContext))
 		{
-			ActionFeedback(WorldContext, ConditionFailedMessage.IsEmpty() ? ActionRefusalText(EMeridianReason::None) : ConditionFailedMessage);
+			ActionFeedback(WorldContext, ConditionFailedMessage.IsEmpty() ? ActionRefusalText(EMeridianReason::None) : ConditionFailedMessage,
+				EMeridianFeedbackKind::Refusal);
 			return FMeridianResult::Fail(EMeridianReason::InteractionRejected, TEXT("conditions not met"));
 		}
 
@@ -174,7 +176,7 @@ namespace MeridianActions
 			}
 			if (Result.Reason != EMeridianReason::WorldLocked) // locked gates already explained themselves
 			{
-				ActionFeedback(WorldContext, ActionRefusalText(Result.Reason));
+				ActionFeedback(WorldContext, ActionRefusalText(Result.Reason), EMeridianFeedbackKind::Refusal);
 			}
 			return Result;
 		}

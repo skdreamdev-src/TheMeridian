@@ -59,7 +59,9 @@ The lines are placeholders for the writer.
 | `Audio.W00.Concourse` | W00 | Bed (Ambience 0.8), Theme (Music 0.6) | 2 s / 3 s |
 | `Audio.W01.CanopyApproach` | W01 | Canopy (Ambience 1.0), Theme (Music 0.4, same sound as the hub) | 4 s / 2 s |
 
-The shared Meridian theme continues through the portal and only changes volume, so the music never restarts or hard-cuts. The sounds themselves are not chosen yet; each needs an `AUDIO_REGISTER.csv` entry before use.
+The shared Meridian theme continues through the portal and only changes volume, so the music never restarts or hard-cuts. The crossfade starts when the gate opens (`UMeridianAudioSubsystem`, decision 0004).
+
+The sounds are generated placeholders (`SW_HubBed`, `SW_MeridianTheme`, `SW_CanopyBed` under `/Game/Core/Audio/Slice/`), made by `Tools/Audio/generate_placeholder_audio.py` and registered as `GEN-AUD-*` in `AUDIO_REGISTER.csv`. They are not yet approved: they need a listening review, then replacement or approval. Memory Vision uses `SW_MemoryVision_Activate` and `SW_Ability_Fail`.
 
 ## Open questions for the owner
 1. **Echoes outcome choice.** The world doc says the player may preserve the archive, extract an artifact or stabilize the chamber, which changes a hub exhibit and one later line. This needs a documented enum world-state key, proposed as `Echoes_Archive_Outcome` {Undecided, Preserved, Extracted, Stabilized}. It is not in the vertical-slice definition, so it has not been added. Should it be in the slice?

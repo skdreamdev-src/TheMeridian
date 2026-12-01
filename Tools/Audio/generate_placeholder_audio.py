@@ -1,0 +1,668 @@
+"""Generates THE MERIDIAN's placeholder sounds: original, procedural, deterministic (decision 0004).
+
+Every sound is synthesised here from oscillators and seeded noise; nothing is sampled, downloaded or
+derived from third-party material, so the files are project-owned (Docs/AUDIO_REGISTER.csv, License
+"Project-original"). They are placeholders for the slice's audio pipeline (world audio states, portal
+crossfade, UI/ability cues) until recorded or licensed sound replaces them after listening tests.
+
+Recipes follow ProjectBrief/DESIGN/Audio/Audio_Scene_and_Adaptive_Music_Design.md:
+  * The Meridian: ventilation, deep structural resonance, distant gate pulses; the Meridian motif.
+  * Echoes: canopy wind, leaf movement, bird calls, insects, water drips, a far stream.
+  * Memory Vision cue: "reversed tonal breath" with a localised transient.
+
+Loops are rendered into circular buffers (events wrap around the end, filtering and reverb are circular
+FFT operations, continuous oscillators sit on the loop's frequency grid), so they repeat without a seam.
+The script checks seams, clipping and DC offset, and writes manifest.json (read by the Unreal importer,
+-run=MeridianBuildContent) with loudness and seam measurements.
+
+Usage:
+  python -I Tools/Audio/generate_placeholder_audio.py            # write SourceArt/Audio/Generated/ + register rows
+  python -I Tools/Audio/generate_placeholder_audio.py --check    # regenerate in memory, compare to files + register
+Exit code 0 = every sound passed its checks (and, with --check, matches the files on disk).
+The GEN-AUD-* rows of Docs/AUDIO_REGISTER.csv are owned by this script; other rows are left untouched.
+Then import into Unreal: UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime
+import hashlib
+import io
+import json
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+
+SR = 48000
+REPO_ROOT = Path(__file__).resolve().parents[2]
+OUT_DIR = REPO_ROOT / "SourceArt" / "Audio" / "Generated"
+GENERATOR = "Tools/Audio/generate_placeholder_audio.py"
+
+
+# ----------------------------------------------------------------------------------------------- helpers
+
+def midi_hz(note: float) -> float:
+    return 440.0 * 2.0 ** ((note - 69.0) / 12.0)
+
+
+def pan_gains(pan: float) -> tuple[float, float]:
+    """Equal-power pan, -1 = left, +1 = right."""
+    theta = (pan + 1.0) * np.pi / 4.0
+    return float(np.cos(theta)), float(np.sin(theta))
+
+
+def spectral_filter(x: np.ndarray, lo: float | None = None, hi: float | None = None, tilt: float = 0.0,
+                    order: int = 2) -> np.ndarray:
+    """Circular (FFT-domain) filter: Butterworth-shaped magnitude high/low pass plus a spectral tilt
+    (dB/oct ~ 6*tilt). Circular, so a loop stays seamless."""
+    n = x.shape[0]
+    spectrum = np.fft.rfft(x, axis=0)
+    freqs = np.fft.rfftfreq(n, 1.0 / SR)
+    safe = np.maximum(freqs, 1e-3)
+    gain = np.ones_like(freqs)
+    if tilt:
+        gain *= (np.maximum(freqs, 20.0) / 1000.0) ** tilt
+    if hi:
+        gain /= np.sqrt(1.0 + (safe / hi) ** (2 * order))
+    if lo:
+        gain /= np.sqrt(1.0 + (lo / safe) ** (2 * order))
+    gain[0] = 0.0  # no DC
+    if x.ndim == 2:
+        gain = gain[:, None]
+    return np.fft.irfft(spectrum * gain, n=n, axis=0)
+
+
+def noise(rng: np.random.Generator, n: int, channels: int = 1) -> np.ndarray:
+    data = rng.standard_normal((n, channels)) if channels > 1 else rng.standard_normal(n)
+    return data
+
+
+def env_ar(n: int, attack: float, release: float) -> np.ndarray:
+    """Raised-cosine attack, sustain, raised-cosine release; length n samples."""
+    env = np.ones(n)
+    a = min(int(attack * SR), n)
+    r = min(int(release * SR), n - a)
+    if a > 0:
+        env[:a] = 0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, a, endpoint=False))
+    if r > 0:
+        env[n - r:] = 0.5 + 0.5 * np.cos(np.linspace(0.0, np.pi, r))
+    return env
+
+
+def add_circular(buf: np.ndarray, start: int, sig: np.ndarray, pan: float = 0.0, gain: float = 1.0) -> None:
+    """Adds a mono event into a stereo loop buffer, wrapping past the end."""
+    n = buf.shape[0]
+    idx = (start + np.arange(sig.shape[0])) % n
+    left, right = pan_gains(pan)
+    np.add.at(buf[:, 0], idx, sig * left * gain)
+    np.add.at(buf[:, 1], idx, sig * right * gain)
+
+
+def add_linear(buf: np.ndarray, start: int, sig: np.ndarray, gain: float = 1.0) -> None:
+    end = min(buf.shape[0], start + sig.shape[0])
+    buf[start:end] += sig[: end - start] * gain
+
+
+def reverb_ir(rng: np.random.Generator, seconds: float, decay: float, brightness: float = 6000.0) -> np.ndarray:
+    """Stereo decorrelated exponentially decaying noise impulse response (a simple diffuse room).
+    Long enough to decay ~60 dB, and faded to zero at the end, so tails never stop abruptly."""
+    n = int(max(seconds, 7.0 * decay) * SR)
+    t = np.arange(n) / SR
+    ir = noise(rng, n, 2) * np.exp(-t / decay)[:, None]
+    ir = spectral_filter(ir, lo=120.0, hi=brightness, order=1)
+    ir *= env_ar(n, 0.0, 0.25 * n / SR)[:, None]
+    predelay = int(0.012 * SR)
+    ir[:predelay] = 0.0
+    ir /= np.sqrt(np.sum(ir ** 2, axis=0, keepdims=True))
+    return ir
+
+
+def reverb_circular(x: np.ndarray, ir: np.ndarray, wet: float) -> np.ndarray:
+    """Circular convolution with a stereo IR (loop-safe), mixed with the dry signal."""
+    n = x.shape[0]
+    pad = np.zeros((n, 2))
+    m = min(n, ir.shape[0])
+    pad[:m] = ir[:m]
+    wet_sig = np.fft.irfft(np.fft.rfft(x, axis=0) * np.fft.rfft(pad, axis=0), n=n, axis=0)
+    return x * (1.0 - wet) + wet_sig * wet * 2.0
+
+
+def reverb_linear(x: np.ndarray, ir: np.ndarray, wet: float) -> np.ndarray:
+    """Linear convolution for one-shots; the output grows by the IR length (the tail)."""
+    mono_in = x.ndim == 1
+    if mono_in:
+        x = np.stack([x, x], axis=1)
+    n = x.shape[0] + ir.shape[0]
+    size = 1 << int(np.ceil(np.log2(n)))
+    wet_sig = np.fft.irfft(np.fft.rfft(x, size, axis=0) * np.fft.rfft(ir, size, axis=0), size, axis=0)[:n]
+    dry = np.zeros((n, 2))
+    dry[: x.shape[0]] = x
+    out = dry * (1.0 - wet) + wet_sig * wet * 2.0
+    return out.mean(axis=1) if mono_in else out
+
+
+def smooth_random(rng: np.random.Generator, n: int, loop_seconds: float, harmonics: int) -> np.ndarray:
+    """A slow periodic random curve in [0, 1]: sum of sines on the loop's frequency grid."""
+    t = np.arange(n) / SR
+    curve = np.zeros(n)
+    for k in range(1, harmonics + 1):
+        curve += rng.uniform(0.3, 1.0) / k * np.sin(2 * np.pi * k * t / loop_seconds + rng.uniform(0, 2 * np.pi))
+    curve -= curve.min()
+    return curve / max(curve.max(), 1e-9)
+
+
+def bell(freq: float, seconds: float, rng: np.random.Generator, partials=((1.0, 1.0, 1.0), (2.0, 0.45, 0.5),
+         (3.01, 0.25, 0.28), (4.17, 0.12, 0.15))) -> np.ndarray:
+    """Soft bell/glass tone: (ratio, amplitude, decay fraction) partials with a gentle 6 ms attack."""
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for ratio, amp, decay in partials:
+        out += amp * np.sin(2 * np.pi * freq * ratio * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / (seconds * 0.35 * decay))
+    attack = int(0.006 * SR)
+    out[:attack] *= np.linspace(0.0, 1.0, attack)
+    out *= env_ar(n, 0.0, min(0.05, seconds / 4))
+    return out
+
+
+def chirp(f0: float, f1: float, seconds: float, harmonic2: float = 0.15, vibrato_hz: float = 0.0,
+          vibrato_depth: float = 0.0) -> np.ndarray:
+    """Frequency sweep with a sin^2 envelope (a bird syllable)."""
+    n = max(int(seconds * SR), 8)
+    t = np.arange(n) / SR
+    freq = f0 + (f1 - f0) * (t / seconds)
+    if vibrato_hz:
+        freq = freq + vibrato_depth * np.sin(2 * np.pi * vibrato_hz * t)
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    env = np.sin(np.pi * np.arange(n) / n) ** 2
+    return (np.sin(phase) + harmonic2 * np.sin(2 * phase)) * env
+
+
+def band_noise_sweep(rng: np.random.Generator, n: int, centre_hz: np.ndarray, bands: int = 14,
+                     width_oct: float = 0.6) -> np.ndarray:
+    """Noise whose spectral centre follows centre_hz (per sample): crossfaded fixed bands."""
+    edges = np.geomspace(120.0, 9000.0, bands + 1)
+    centres = np.sqrt(edges[:-1] * edges[1:])
+    log_centre = np.log2(np.maximum(centre_hz, 1.0))
+    out = np.zeros(n)
+    for i, c in enumerate(centres):
+        band = spectral_filter(noise(rng, n), lo=edges[i], hi=edges[i + 1], order=3)
+        band /= max(np.std(band), 1e-9)
+        weight = np.exp(-0.5 * ((log_centre - np.log2(c)) / width_oct) ** 2)
+        out += band * weight
+    return out / np.sqrt(bands / 3.0)
+
+
+def db(x: float) -> float:
+    return 20.0 * np.log10(max(x, 1e-12))
+
+
+def normalise(x: np.ndarray, rms_dbfs: float | None = None, peak_dbfs: float | None = None,
+              ceiling_dbfs: float = -1.0) -> np.ndarray:
+    """Scales to an RMS or a peak target, then gently limits anything above the ceiling."""
+    x = x - x.mean(axis=0)
+    if rms_dbfs is not None:
+        x = x * (10 ** (rms_dbfs / 20.0) / max(np.sqrt(np.mean(x ** 2)), 1e-12))
+    if peak_dbfs is not None:
+        x = x * (10 ** (peak_dbfs / 20.0) / max(np.max(np.abs(x)), 1e-12))
+    ceiling = 10 ** (ceiling_dbfs / 20.0)
+    over = np.abs(x) > ceiling * 0.8
+    if np.any(over):  # soft knee above 80 % of the ceiling
+        knee = ceiling * 0.8
+        span = ceiling - knee
+        mag = np.abs(x)
+        mag = np.where(over, knee + span * np.tanh((mag - knee) / span), mag)
+        x = np.sign(x) * mag
+    return x
+
+
+def fade_edges(x: np.ndarray, fade_in: float = 0.002, fade_out: float = 0.02) -> np.ndarray:
+    n = x.shape[0]
+    env = env_ar(n, fade_in, fade_out)
+    return x * (env[:, None] if x.ndim == 2 else env)
+
+
+# ------------------------------------------------------------------------------------------------- loops
+
+def hub_bed(seed: int = 1001, seconds: float = 32.0) -> np.ndarray:
+    """The Meridian concourse: ventilation, deep structural resonance, distant gate pulses, metal ticks."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+
+    # Deep resonance: partials on the loop's frequency grid (k / 32 Hz) so the drone itself loops cleanly.
+    grid = 1.0 / seconds
+    drone_partials = [(41.0, 0.55), (55.0, 1.0), (82.5, 0.3), (110.0, 0.35), (110.25, 0.28), (165.0, 0.12), (220.0625, 0.06)]
+    lfo = 0.8 + 0.2 * np.sin(2 * np.pi * t / 16.0)
+    for freq, amp in drone_partials:
+        assert abs(freq / grid - round(freq / grid)) < 1e-9, freq
+        for ch in range(2):
+            out[:, ch] += amp * np.sin(2 * np.pi * freq * t + rng.uniform(0, 2 * np.pi)) * lfo
+    out *= 0.22
+
+    # Ventilation: dark noise with a slow breathing movement.
+    vent = spectral_filter(noise(rng, n, 2), lo=70.0, hi=900.0, tilt=-0.45)
+    vent /= np.std(vent)
+    breathe = 0.75 + 0.25 * smooth_random(rng, n, seconds, 4)
+    out += vent * breathe[:, None] * 0.35
+
+    # Distant gate pulses: a low swell every 8 s (D2 with a breath of filtered noise).
+    for start_s in (3.0, 11.0, 19.0, 27.0):
+        m = int(5.0 * SR)
+        tt = np.arange(m) / SR
+        env = np.minimum(tt / 1.4, 1.0) ** 2 * np.exp(-np.maximum(tt - 1.4, 0) / 1.2)
+        tone = (np.sin(2 * np.pi * midi_hz(38) * tt) + 0.35 * np.sin(2 * np.pi * midi_hz(50) * tt)) * env
+        air = spectral_filter(noise(rng, m), lo=200.0, hi=700.0) * env
+        sig = tone * 0.5 + air / np.std(air) * 0.08
+        add_circular(out, int((start_s + rng.uniform(-0.3, 0.3)) * SR), sig, pan=rng.uniform(-0.4, 0.4))
+
+    # Metal ticks/resonances from the structure: inharmonic partials, far away.
+    for _ in range(7):
+        m = int(2.6 * SR)
+        base = rng.uniform(520.0, 1100.0)
+        sig = bell(base, 2.6, rng, partials=((1.0, 1.0, 1.0), (2.76, 0.5, 0.45), (5.4, 0.25, 0.2), (8.9, 0.1, 0.1)))
+        add_circular(out, int(rng.uniform(0, seconds) * SR), sig[:m], pan=rng.uniform(-0.9, 0.9), gain=0.05)
+
+    out = reverb_circular(out, reverb_ir(rng, 3.0, 0.9, brightness=4000.0), wet=0.3)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+def meridian_theme(seed: int = 2002, seconds: float = 32.0) -> np.ndarray:
+    """The Meridian motif: a restrained D minor pad (i - VI - III - VII) with a sparse bell melody."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    out = np.zeros((n, 2))
+    chords = [  # voice-led, 8 s each
+        [50, 57, 62, 65],  # Dm
+        [46, 58, 62, 65],  # Bb
+        [41, 57, 60, 65],  # F
+        [48, 55, 60, 64],  # C
+    ]
+    chord_len = seconds / len(chords)
+    release = 3.0
+    for index, chord in enumerate(chords):
+        m = int((chord_len + release) * SR)
+        t = np.arange(m) / SR
+        env = env_ar(m, 2.2, release)
+        for voice, note in enumerate(chord):
+            pan = (-0.45, -0.15, 0.15, 0.45)[voice]
+            for detune in (-4.0, 4.0):  # cents
+                freq = midi_hz(note + detune / 100.0)
+                sig = np.zeros(m)
+                for h in range(1, 9):
+                    sig += np.sin(2 * np.pi * freq * h * t + rng.uniform(0, 2 * np.pi)) / h ** 1.6
+                gain = 0.5 if voice == 0 else 0.32
+                add_circular(out, int(index * chord_len * SR), sig * env, pan=pan + detune / 40.0, gain=gain * 0.5)
+        # Sub bass an octave under the root, entering softly.
+        sub = np.sin(2 * np.pi * midi_hz(chord[0] - 12) * t) * env_ar(m, 3.0, release)
+        add_circular(out, int(index * chord_len * SR), sub, gain=0.18)
+
+    motif = [(2.0, 69), (3.5, 74), (5.0, 72), (6.2, 69),
+             (10.0, 70), (11.5, 74), (13.0, 77),
+             (18.0, 72), (19.5, 69), (21.0, 65),
+             (26.0, 67), (27.5, 72), (29.0, 76)]
+    for start_s, note in motif:
+        sig = bell(midi_hz(note), 3.2, rng)
+        add_circular(out, int(start_s * SR), sig, pan=rng.uniform(-0.3, 0.3), gain=0.16)
+
+    out = reverb_circular(out, reverb_ir(rng, 3.5, 0.95, brightness=7000.0), wet=0.38)
+    return normalise(out, rms_dbfs=-22.0)
+
+
+def canopy_bed(seed: int = 3003, seconds: float = 40.0) -> np.ndarray:
+    """Echoes canopy approach: wind and leaves, bird calls, insects, drips, a far stream."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    out = np.zeros((n, 2))
+
+    gust = 0.3 + 0.7 * smooth_random(rng, n, seconds, 6)
+    wind = spectral_filter(noise(rng, n, 2), lo=110.0, hi=1400.0, tilt=-0.7)
+    wind /= np.std(wind)
+    out += wind * gust[:, None] * 0.45
+
+    flutter = spectral_filter(noise(rng, n), hi=9.0, order=1)
+    flutter = np.clip(flutter / np.std(flutter) * 0.5 + 0.5, 0.0, None)
+    leaves = spectral_filter(noise(rng, n, 2), lo=2500.0, hi=8500.0)
+    leaves /= np.std(leaves)
+    out += leaves * (gust ** 2 * flutter)[:, None] * 0.07
+
+    # Far stream: a soft noise floor plus many tiny bubbles (babbling texture).
+    stream = spectral_filter(noise(rng, n, 2), lo=300.0, hi=2800.0, tilt=-0.3)
+    out += stream / np.std(stream) * 0.05
+    for _ in range(int(seconds * 35)):
+        m = int(rng.uniform(0.015, 0.04) * SR)
+        tt = np.arange(m) / SR
+        f = rng.uniform(600.0, 1700.0)
+        blip = np.sin(2 * np.pi * (f * tt + 900.0 * tt ** 2)) * np.exp(-tt / (m / SR / 3.0)) * env_ar(m, 0.0, m / SR * 0.4)
+        add_circular(out, int(rng.uniform(0, seconds) * SR), blip, pan=rng.uniform(0.2, 0.7), gain=0.012)
+
+    # Insects: two pulse-train chirpers, left and right.
+    for carrier, rate, period, pan in ((4600.0, 32.0, 1.25, -0.6), (5300.0, 41.0, 1.6, 0.55)):
+        count = int(seconds / period)
+        for i in range(count):
+            m = int(0.32 * SR)
+            tt = np.arange(m) / SR
+            pulses = (0.5 + 0.5 * np.sin(2 * np.pi * rate * tt)) ** 3
+            sig = np.sin(2 * np.pi * carrier * tt) * pulses * np.sin(np.pi * tt / tt[-1]) ** 2
+            add_circular(out, int((i * period + rng.uniform(-0.05, 0.05)) * SR), sig, pan=pan, gain=0.018)
+
+    # Birds: three call types, varied per call.
+    def call_whistle() -> np.ndarray:
+        parts = []
+        for k in range(rng.integers(2, 4)):
+            f0 = rng.uniform(3500.0, 3900.0) - k * 250.0
+            parts += [chirp(f0, f0 - rng.uniform(700.0, 1100.0), rng.uniform(0.12, 0.2)), np.zeros(int(rng.uniform(0.05, 0.1) * SR))]
+        return np.concatenate(parts)
+
+    def call_trill() -> np.ndarray:
+        f = rng.uniform(4600.0, 5400.0)
+        return chirp(f, f - 300.0, rng.uniform(0.45, 0.8), harmonic2=0.05, vibrato_hz=rng.uniform(22.0, 28.0), vibrato_depth=380.0)
+
+    def call_wheeoo() -> np.ndarray:
+        return np.concatenate([chirp(2200.0, 3000.0, 0.22), np.zeros(int(0.06 * SR)), chirp(2850.0, 1950.0, 0.3)])
+
+    for _ in range(13):
+        kind = rng.integers(0, 3)
+        sig = (call_whistle, call_trill, call_wheeoo)[kind]()
+        distance = rng.uniform(0.0, 1.0)
+        if distance > 0.5:  # far birds are duller
+            sig = spectral_filter(np.concatenate([sig, np.zeros(1024)]), hi=3200.0, order=1)
+        add_circular(out, int(rng.uniform(0, seconds) * SR), sig, pan=rng.uniform(-0.85, 0.85), gain=0.18 * (1.0 - 0.6 * distance))
+
+    # Water drips: rising plinks.
+    for _ in range(11):
+        m = int(0.12 * SR)
+        tt = np.arange(m) / SR
+        f = rng.uniform(1300.0, 2100.0)
+        sig = np.sin(2 * np.pi * (f * tt + 4000.0 * tt ** 2)) * np.exp(-tt / 0.025)
+        add_circular(out, int(rng.uniform(0, seconds) * SR), sig, pan=rng.uniform(-0.7, 0.7), gain=0.05)
+
+    out = reverb_circular(out, reverb_ir(rng, 2.0, 0.45, brightness=8000.0), wet=0.22)
+    return normalise(out, rms_dbfs=-24.0)
+
+
+# --------------------------------------------------------------------------------------------- one-shots
+
+def ui_interact(seed: int = 4001) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    n = int(0.14 * SR)
+    t = np.arange(n) / SR
+    sig = (np.sin(2 * np.pi * 1320.0 * t) + 0.5 * np.sin(2 * np.pi * 1980.0 * t)) * np.exp(-t / 0.035)
+    click = spectral_filter(noise(rng, n), lo=1500.0, hi=6000.0) * np.exp(-t / 0.004)
+    sig = sig + click / np.std(click) * 0.15
+    return normalise(fade_edges(sig, 0.001, 0.03), peak_dbfs=-10.0)
+
+
+def ui_positive(seed: int = 4002) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(1.4 * SR))
+    add_linear(out, 0, bell(midi_hz(81), 1.2, rng), 0.8)            # A5
+    add_linear(out, int(0.13 * SR), bell(midi_hz(88), 1.25, rng), 0.7)  # E6
+    out = reverb_linear(out, reverb_ir(rng, 1.2, 0.35), wet=0.25)
+    return normalise(fade_edges(out, 0.001, 0.2), peak_dbfs=-9.0)
+
+
+def ui_refuse(seed: int = 4003) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(0.5 * SR))
+    for start, f in ((0.0, 220.0), (0.13, 185.0)):
+        m = int(0.22 * SR)
+        t = np.arange(m) / SR
+        tone = np.sin(2 * np.pi * f * t * (1.0 - 0.08 * t)) * np.exp(-t / 0.06)
+        add_linear(out, int(start * SR), tone + 0.25 * np.sin(4 * np.pi * f * t) * np.exp(-t / 0.03))
+    out = spectral_filter(out, hi=1800.0, order=1)
+    return normalise(fade_edges(out, 0.002, 0.05), peak_dbfs=-10.0)
+
+
+def ui_save(seed: int = 4004) -> np.ndarray:
+    n = int(0.35 * SR)
+    t = np.arange(n) / SR
+    freq = 660.0 + 330.0 * np.minimum(t / 0.08, 1.0)
+    sig = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-t / 0.09)
+    return normalise(fade_edges(sig, 0.003, 0.06), peak_dbfs=-12.0)
+
+
+def memory_vision_activate(seed: int = 5001) -> np.ndarray:
+    """'Reversed tonal breath': a decaying tonal noise burst played backwards, ending on a soft transient."""
+    rng = np.random.default_rng(seed)
+    n = int(1.5 * SR)
+    t = np.arange(n) / SR
+    breath = spectral_filter(noise(rng, n), lo=500.0, hi=3500.0, tilt=-0.3)
+    breath = breath / np.std(breath) * np.exp(-t / 0.35) * 0.4
+    tones = sum(np.sin(2 * np.pi * midi_hz(note) * t + rng.uniform(0, 6.28)) * amp
+                for note, amp in ((74, 0.5), (81, 0.35), (86, 0.2), (69, 0.3))) * np.exp(-t / 0.45)
+    swell = (breath + tones)[::-1]
+    transient = bell(midi_hz(86), 0.9, rng) * 0.6
+    out = np.zeros(n + transient.shape[0])
+    out[:n] = swell
+    out[n - int(0.01 * SR): n - int(0.01 * SR) + transient.shape[0]] += transient
+    out = reverb_linear(out, reverb_ir(rng, 1.8, 0.5), wet=0.3)
+    return normalise(fade_edges(out, 0.05, 0.3), peak_dbfs=-6.0)
+
+
+def ability_fail(seed: int = 5002) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    n = int(0.55 * SR)
+    t = np.arange(n) / SR
+    freq = np.where(t < 0.14, 330.0, 247.0)
+    tone = np.sin(2 * np.pi * np.cumsum(freq) / SR) * (np.exp(-t / 0.09) + np.where(t >= 0.14, np.exp(-(t - 0.14) / 0.12), 0.0))
+    air = spectral_filter(noise(rng, n), lo=400.0, hi=1800.0) * np.exp(-t / 0.1)
+    out = spectral_filter(tone + air / np.std(air) * 0.12, hi=2500.0, order=1)
+    return normalise(fade_edges(out, 0.003, 0.08), peak_dbfs=-10.0)
+
+
+def gate_travel(seed: int = 6001) -> np.ndarray:
+    """Gate activation: a rising tone under a sweeping air rush (stereo), 3 s plus tail."""
+    rng = np.random.default_rng(seed)
+    seconds = 3.0
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    centre = 250.0 * (14.0 ** np.sin(np.pi * np.minimum(t / seconds, 1.0)))  # 250 Hz -> 3.5 kHz -> 250 Hz
+    env = np.sin(np.pi * t / seconds) ** 1.5
+    out = np.zeros((n, 2))
+    for ch, offset in ((0, 0.0), (1, 0.04)):
+        rush = band_noise_sweep(rng, n, centre * (1.0 + offset))
+        out[:, ch] += rush * env * 0.35
+    glide = midi_hz(50) * 2.0 ** (np.minimum(t / 2.2, 1.0))
+    tone = (np.sin(2 * np.pi * np.cumsum(glide) / SR) + 0.3 * np.sin(4 * np.pi * np.cumsum(glide) / SR)) * env
+    out += tone[:, None] * 0.25
+    out = reverb_linear(out, reverb_ir(rng, 2.0, 0.6), wet=0.3)
+    return normalise(fade_edges(out, 0.02, 0.4), peak_dbfs=-6.0)
+
+
+# ------------------------------------------------------------------------------------------------ catalog
+
+SOUNDS = [
+    # name, function, loop, bus, unreal content folder, world, category, description
+    ("SW_HubBed", hub_bed, True, "Ambience", "/Game/Core/Audio/Slice", "W00", "Ambience bed",
+     "Concourse: ventilation, deep structural resonance, distant gate pulses, far metal resonances"),
+    ("SW_MeridianTheme", meridian_theme, True, "Music", "/Game/Core/Audio/Slice", "Shared", "Music layer",
+     "Meridian motif placeholder: D minor pad (i-VI-III-VII) with sparse bell melody; shared hub/Echoes layer"),
+    ("SW_CanopyBed", canopy_bed, True, "Ambience", "/Game/Core/Audio/Slice", "W01", "Ambience bed",
+     "Echoes canopy: wind, leaves, bird calls, insects, water drips, far stream"),
+    ("SW_UI_Interact", ui_interact, False, "Ui", "/Game/Core/Audio/UI", "Shared", "UI", "Interaction / dialogue advance click"),
+    ("SW_UI_Positive", ui_positive, False, "Ui", "/Game/Core/Audio/UI", "Shared", "UI", "Objective / quest completed chime"),
+    ("SW_UI_Refuse", ui_refuse, False, "Ui", "/Game/Core/Audio/UI", "Shared", "UI", "Soft refusal ('Not yet', locked gate)"),
+    ("SW_UI_Save", ui_save, False, "Ui", "/Game/Core/Audio/UI", "Shared", "UI", "Progress saved tick"),
+    ("SW_MemoryVision_Activate", memory_vision_activate, False, "Sfx", "/Game/Core/Audio/Abilities", "W01", "Ability",
+     "Memory Vision activation: reversed tonal breath with a soft transient"),
+    ("SW_Ability_Fail", ability_fail, False, "Sfx", "/Game/Core/Audio/Abilities", "Shared", "Ability",
+     "Ability refused (no target / no charges)"),
+    ("SW_Gate_Travel", gate_travel, False, "Sfx", "/Game/Core/Audio/Gates", "W00", "Gate", "Gate activation and travel rush"),
+]
+
+
+def to_pcm16(x: np.ndarray, seed: int) -> bytes:
+    """TPDF-dithered 16-bit little-endian PCM."""
+    rng = np.random.default_rng(seed)
+    dither = (rng.uniform(-0.5, 0.5, x.shape) + rng.uniform(-0.5, 0.5, x.shape))
+    pcm = np.clip(np.round(x * 32767.0 + dither), -32768, 32767).astype("<i2")
+    return pcm.tobytes()
+
+
+def wav_bytes(x: np.ndarray, seed: int) -> bytes:
+    channels = 1 if x.ndim == 1 else x.shape[1]
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(channels)
+        handle.setsampwidth(2)
+        handle.setframerate(SR)
+        handle.writeframes(to_pcm16(x, seed))
+    return buffer.getvalue()
+
+
+def measure(x: np.ndarray, loop: bool) -> dict:
+    stereo = x if x.ndim == 2 else x[:, None]
+    diffs = np.abs(np.diff(stereo, axis=0))
+    typical_step = float(np.percentile(diffs, 99.9))
+    seam = float(np.max(np.abs(stereo[0] - stereo[-1]))) if loop else 0.0
+    return {
+        "rmsDbfs": round(db(float(np.sqrt(np.mean(stereo ** 2)))), 2),
+        "peakDbfs": round(db(float(np.max(np.abs(stereo)))), 2),
+        "dcOffset": round(float(np.max(np.abs(stereo.mean(axis=0)))), 6),
+        "seamStep": round(seam, 6),
+        "typicalStep999": round(typical_step, 6),
+        "startAbs": round(float(np.max(np.abs(stereo[0]))), 6),
+        "endAbs": round(float(np.max(np.abs(stereo[-1]))), 6),
+    }
+
+
+def check(name: str, loop: bool, metrics: dict) -> list[str]:
+    problems = []
+    if metrics["peakDbfs"] > -0.9:
+        problems.append(f"{name}: peak {metrics['peakDbfs']} dBFS (clipping risk)")
+    if metrics["dcOffset"] > 0.002:
+        problems.append(f"{name}: DC offset {metrics['dcOffset']}")
+    if loop and metrics["seamStep"] > metrics["typicalStep999"]:
+        problems.append(f"{name}: loop seam step {metrics['seamStep']} exceeds the 99.9th percentile step {metrics['typicalStep999']}")
+    if not loop and (metrics["startAbs"] > 0.01 or metrics["endAbs"] > 0.001):
+        problems.append(f"{name}: one-shot does not start/end at silence (click risk)")
+    return problems
+
+
+def render_all() -> tuple[dict[str, bytes], list[dict], list[str]]:
+    files: dict[str, bytes] = {}
+    manifest: list[dict] = []
+    problems: list[str] = []
+    for index, (name, func, loop, bus, folder, world, category, description) in enumerate(SOUNDS):
+        x = func()
+        metrics = measure(x, loop)
+        problems += check(name, loop, metrics)
+        data = wav_bytes(x, seed=90000 + index)
+        files[f"{name}.wav"] = data
+        manifest.append({
+            "name": name,
+            "file": f"SourceArt/Audio/Generated/{name}.wav",
+            "contentPath": f"{folder}/{name}",
+            "loop": loop,
+            "bus": bus,
+            "world": world,
+            "category": category,
+            "description": description,
+            "seconds": round(x.shape[0] / SR, 3),
+            "sampleRate": SR,
+            "bitDepth": 16,
+            "channels": 1 if x.ndim == 1 else 2,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            **metrics,
+        })
+    return files, manifest, problems
+
+
+REGISTER = REPO_ROOT / "Docs" / "AUDIO_REGISTER.csv"
+REGISTER_PREFIX = "GEN-AUD-"
+
+
+def register_rows(manifest: list[dict], existing: dict[str, dict], today: str) -> list[dict]:
+    """AUDIO_REGISTER.csv rows for the generated sounds. A row keeps its date while its file is unchanged."""
+    rows = []
+    for entry in manifest:
+        audio_id = REGISTER_PREFIX + entry["name"]
+        short_hash = entry["sha256"][:12]
+        previous = existing.get(audio_id)
+        date = previous["DownloadDate"] if previous and short_hash in (previous.get("Notes") or "") else today
+        rows.append({
+            "AudioID": audio_id,
+            "AssetName": entry["contentPath"],
+            "World": entry["world"],
+            "Category": entry["category"],
+            "SourceURL": GENERATOR,
+            "Creator": "THE MERIDIAN project (procedural generator written with Claude Code)",
+            "License": "Project-original",
+            "CommercialUse": "Yes (project-owned)",
+            "Attribution": "No",
+            "DownloadDate": date,
+            "SourceFile": entry["file"],
+            "Modified": "No",
+            "ValidationStatus": "NEEDS_REVIEW",
+            "Notes": (f"{entry['description']}. Placeholder: replace, or approve after listening tests on headphones "
+                      f"and speakers (decision 0004). sha256 {short_hash}"),
+            "EditHistory": "Synthesised by the generator (seeded, deterministic); seam, clipping and DC checks passed",
+            "SampleRate": str(entry["sampleRate"]),
+            "BitDepth": str(entry["bitDepth"]),
+            "ChannelLayout": "Stereo" if entry["channels"] == 2 else "Mono",
+            "LoudnessTarget": f"RMS {entry['rmsDbfs']} dBFS, peak {entry['peakDbfs']} dBFS (not LUFS-measured)",
+            "LoopPoints": "Whole file (seamless circular render)" if entry["loop"] else "One-shot",
+            "AttenuationProfile": "2D (non-spatial)",
+            "Bus": entry["bus"],
+            "Tags": "placeholder;procedural",
+            "SubtitleNeeded": "No",
+            "LocalizationStatus": "N/A",
+            "TestScene": "Tools/Build/RunAutoplay.ps1 (hub + Echoes)",
+        })
+    return rows
+
+
+def updated_register_text(manifest: list[dict], today: str) -> tuple[str, str]:
+    """Returns (current text, text with the generated rows replaced) for Docs/AUDIO_REGISTER.csv."""
+    current = REGISTER.read_text(encoding="utf-8-sig") if REGISTER.is_file() else ""
+    reader = csv.DictReader(io.StringIO(current))
+    columns = reader.fieldnames or []
+    kept, existing = [], {}
+    for row in reader:
+        if (row.get("AudioID") or "").startswith(REGISTER_PREFIX):
+            existing[row["AudioID"]] = row
+        else:
+            kept.append(row)
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=columns, lineterminator="\n")
+    writer.writeheader()
+    for row in kept + register_rows(manifest, existing, today):
+        writer.writerow({column: row.get(column, "") for column in columns})
+    return current, out.getvalue()
+
+
+def main(argv: list[str]) -> int:
+    check_only = "--check" in argv
+    files, manifest, problems = render_all()
+    manifest_bytes = (json.dumps({"generator": GENERATOR, "sampleRate": SR, "sounds": manifest}, indent=2) + "\n").encode("utf-8")
+    for entry in manifest:
+        print(f"{entry['name']:<26} {'loop' if entry['loop'] else 'once':<5} {entry['seconds']:>6.2f}s "
+              f"{entry['channels']}ch rms {entry['rmsDbfs']:>6.1f} peak {entry['peakDbfs']:>5.1f} "
+              f"seam {entry['seamStep']:.4f}/{entry['typicalStep999']:.4f}")
+    current_register, new_register = updated_register_text(manifest, datetime.date.today().isoformat())
+    if check_only:
+        for name, data in list(files.items()) + [("manifest.json", manifest_bytes)]:
+            path = OUT_DIR / name
+            if not path.is_file() or path.read_bytes() != data:
+                problems.append(f"{name}: differs from the file on disk (regenerate)")
+        if current_register.replace("\r\n", "\n") != new_register:
+            problems.append("Docs/AUDIO_REGISTER.csv: generated-audio rows are out of date (regenerate)")
+    else:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        for name, data in files.items():
+            (OUT_DIR / name).write_bytes(data)
+        (OUT_DIR / "manifest.json").write_bytes(manifest_bytes)
+        REGISTER.write_text(new_register, encoding="utf-8", newline="")
+        print(f"wrote {len(files)} sounds + manifest.json to {OUT_DIR}; updated {REGISTER.name}")
+    for problem in problems:
+        print("PROBLEM:", problem)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

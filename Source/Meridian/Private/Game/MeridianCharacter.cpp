@@ -1,6 +1,7 @@
 #include "Game/MeridianCharacter.h"
 #include "Ability/MeridianAbilityComponent.h"
 #include "Ability/MeridianAbilityDefinition.h"
+#include "Audio/MeridianAudioSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Core/MeridianProfileAccess.h"
@@ -26,6 +27,12 @@ namespace
 	{
 		const UGameInstance* GameInstance = Actor ? Actor->GetGameInstance() : nullptr;
 		return GameInstance ? GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>() : nullptr;
+	}
+
+	UMeridianAudioSubsystem* CharacterAudio(const AActor* Actor)
+	{
+		const UGameInstance* GameInstance = Actor ? Actor->GetGameInstance() : nullptr;
+		return GameInstance ? GameInstance->GetSubsystem<UMeridianAudioSubsystem>() : nullptr;
 	}
 }
 
@@ -171,12 +178,31 @@ FMeridianResult AMeridianCharacter::InteractOrAdvance()
 	UMeridianDialogueSubsystem* Dialogue = GetGameInstance()->GetSubsystem<UMeridianDialogueSubsystem>();
 	if (Dialogue && Dialogue->IsRunning())
 	{
-		return Dialogue->GetAvailableChoices().Num() > 0
-			? FMeridianResult::Fail(EMeridianReason::DialogueAwaitingChoice) // choose with 1-4 / D-pad
-			: Dialogue->Advance();
+		if (Dialogue->GetAvailableChoices().Num() > 0)
+		{
+			return FMeridianResult::Fail(EMeridianReason::DialogueAwaitingChoice); // choose with 1-4 / D-pad
+		}
+		const FMeridianResult Advanced = Dialogue->Advance();
+		if (Advanced.IsOk())
+		{
+			if (UMeridianAudioSubsystem* Audio = CharacterAudio(this))
+			{
+				Audio->PlayUiSound(EMeridianUiSound::Interact);
+			}
+		}
+		return Advanced;
 	}
 	Interaction->UpdateFocus();
-	return Interaction->TryInteract();
+	const FMeridianResult Result = Interaction->TryInteract();
+	if (Result.IsOk())
+	{
+		// Refusals have their own cue (feedback kind Refusal), so the click only confirms success.
+		if (UMeridianAudioSubsystem* Audio = CharacterAudio(this))
+		{
+			Audio->PlayUiSound(EMeridianUiSound::Interact);
+		}
+	}
+	return Result;
 }
 
 const UMeridianAbilityDefinition* AMeridianCharacter::GetCurrentWorldAbility() const
@@ -220,6 +246,10 @@ FMeridianResult AMeridianCharacter::UseWorldAbility()
 	const FMeridianResult Result = Abilities->TryActivateAbility(Ability->AbilityId, Target);
 	if (Result.IsOk())
 	{
+		if (UMeridianAudioSubsystem* Audio = CharacterAudio(this))
+		{
+			Audio->PlayOneShot(Ability->ActivateSound, EMeridianAudioBus::Sfx);
+		}
 		if (AMeridianInteractableActor* Interactable = Cast<AMeridianInteractableActor>(Target))
 		{
 			Interactable->HandleAbility(Ability->AbilityId);
@@ -248,6 +278,16 @@ void AMeridianCharacter::HandleAbilityFailed(FGameplayTag AbilityId, const FMeri
 	}
 	if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
 	{
-		Feedback->PushMessage(Message);
+		Feedback->PushMessage(Message); // Info: the ability's own fail cue plays instead of the generic refusal
+	}
+	const UMeridianAbilityDefinition* Ability = GetCurrentWorldAbility();
+	UMeridianAudioSubsystem* Audio = CharacterAudio(this);
+	if (Audio && Ability && Ability->AbilityId == AbilityId && !Ability->FailSound.IsNull())
+	{
+		Audio->PlayOneShot(Ability->FailSound, EMeridianAudioBus::Sfx);
+	}
+	else if (Audio)
+	{
+		Audio->PlayUiSound(EMeridianUiSound::Refuse);
 	}
 }

@@ -13,7 +13,8 @@ public class Meridian : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"GameplayTags"
+			"GameplayTags",
+			"DeveloperSettings"
 		});
 
 		// Autoplay smoke-test report (Game/MeridianAutoplaySubsystem).

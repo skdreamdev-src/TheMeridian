@@ -1,4 +1,5 @@
 #include "Game/MeridianGameMode.h"
+#include "Audio/MeridianAudioSubsystem.h"
 #include "Core/MeridianProfileAccess.h"
 #include "EngineUtils.h"
 #include "Game/MeridianArrivalPoint.h"
@@ -50,7 +51,7 @@ void AMeridianGameMode::EnsureActiveProfile()
 			if (bFromBackup)
 			{
 				GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>()->PushMessage(
-					NSLOCTEXT("Meridian", "BackupRestored", "Your last save was damaged; the previous save was restored."), 8.0f);
+					NSLOCTEXT("Meridian", "BackupRestored", "Your last save was damaged; the previous save was restored."), EMeridianFeedbackKind::Info, 8.0f);
 			}
 			return;
 		}
@@ -137,6 +138,14 @@ void AMeridianGameMode::BeginPlay()
 	Super::BeginPlay();
 	UMeridianQuestSubsystem* Quests = GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>();
 	Quests->OnQuestStateChanged.AddUniqueDynamic(this, &AMeridianGameMode::HandleQuestStateChanged);
+
+	// World audio: after portal travel the crossfade began when the gate opened, so this is a no-op;
+	// a map opened directly (new game, continue, editor) starts its audio state here.
+	if (const UMeridianWorldDefinition* Loaded = FindLoadedWorldDefinition())
+	{
+		MeridianProfile::LogIfFailed(TEXT("GameMode"), TEXT("EnterWorldAudio"),
+			GetGameInstance()->GetSubsystem<UMeridianAudioSubsystem>()->EnterWorld(Loaded->WorldId));
+	}
 }
 
 void AMeridianGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
@@ -175,5 +184,5 @@ void AMeridianGameMode::HandleQuestStateChanged(FName QuestId, EMeridianQuestSta
 	const UMeridianQuestDefinition* Quest = GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->FindQuestDefinition(QuestId);
 	const FText Title = Quest ? Quest->Title : FText::FromName(QuestId);
 	GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>()->PushMessage(
-		FText::Format(NSLOCTEXT("Meridian", "QuestDone", "Completed: {0}"), Title), 5.0f);
+		FText::Format(NSLOCTEXT("Meridian", "QuestDone", "Completed: {0}"), Title), EMeridianFeedbackKind::Positive, 5.0f);
 }

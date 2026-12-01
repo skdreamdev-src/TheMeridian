@@ -3,6 +3,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Ability/MeridianAbilityTypes.h"
+#include "Audio/MeridianAudioSubsystem.h"
+#include "Game/MeridianFeedbackSubsystem.h"
 #include "Dialogue/MeridianDialogueTypes.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -238,6 +240,94 @@ bool FMeridianEchoesSlicePlaythroughTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("dialogue evidence persists"), Loaded->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W00.KeeperArchiveAccount"))));
 		}
 	}
+
+	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
+	return true;
+}
+
+/**
+ * World audio inside a real game instance (decision 0004): world states, the shared theme surviving a world
+ * change without restarting, refusing unknown worlds, interface cues from feedback kinds, cue de-duplication.
+ * Runs headless with -nosound, so it checks the logical mix; the autoplay checks real audio components.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeridianWorldAudioTest, "Meridian.Integration.WorldAudio", MERIDIAN_TEST_FLAGS)
+bool FMeridianWorldAudioTest::RunTest(const FString& Parameters)
+{
+	using namespace MeridianTest;
+	using namespace MeridianIntegrationTest;
+	FMeridianSliceFixture Slice;
+	const FString ProfileId = TEXT("AutoTest_WorldAudio");
+	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
+
+	FTestGameInstance Game;
+	UMeridianAudioSubsystem* Audio = Game.Get<UMeridianAudioSubsystem>();
+	UMeridianFeedbackSubsystem* Feedback = Game.Get<UMeridianFeedbackSubsystem>();
+	if (!TestTrue(TEXT("audio and feedback subsystems exist"), Audio && Feedback))
+	{
+		return false;
+	}
+	ExpectResult(*this, TEXT("new profile"), Game.Get<UMeridianSaveSubsystem>()->StartNewProfile(ProfileId), EMeridianReason::None);
+	for (UMeridianAudioStateDefinition* State : { Slice.HubAudio, Slice.EchoesAudio })
+	{
+		if (!Audio->FindAudioState(State->AudioStateId))
+		{
+			ExpectResult(*this, TEXT("register fallback audio state"), Audio->RegisterAudioState(State), EMeridianReason::None);
+		}
+	}
+
+	auto Layer = [Audio](const TCHAR* LayerId, FMeridianAudioLayerStatus& Out)
+	{
+		for (const FMeridianAudioLayerStatus& Status : Audio->GetLayerStatus())
+		{
+			if (Status.LayerId == FName(LayerId))
+			{
+				Out = Status;
+				return true;
+			}
+		}
+		return false;
+	};
+
+	ExpectResult(*this, TEXT("a world without an audio state is refused"), Audio->EnterWorld(MeridianTags::World_W02_LastSignal), EMeridianReason::AudioStateUnknown);
+	ExpectResult(*this, TEXT("unknown state id"), Audio->SetAudioState(TEXT("Audio.Nowhere")), EMeridianReason::AudioStateUnknown);
+
+	ExpectResult(*this, TEXT("enter the hub"), Audio->EnterWorld(MeridianTags::World_W00_Meridian), EMeridianReason::None);
+	TestEqual(TEXT("hub state current"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W00.Concourse")));
+	Audio->Tick(0.0f);
+	FMeridianAudioLayerStatus Theme, Bed, Canopy;
+	TestTrue(TEXT("hub bed in the mix"), Layer(TEXT("Bed"), Bed));
+	if (!TestTrue(TEXT("theme in the mix"), Layer(TEXT("Theme"), Theme)))
+	{
+		return false;
+	}
+	const int32 ThemeSerial = Theme.PlaybackSerial;
+
+	ExpectResult(*this, TEXT("re-entering the same world"), Audio->EnterWorld(MeridianTags::World_W00_Meridian), EMeridianReason::None);
+	ExpectResult(*this, TEXT("travel to Echoes"), Audio->EnterWorld(MeridianTags::World_W01_Echoes), EMeridianReason::None);
+	TestEqual(TEXT("Echoes state current"), Audio->GetCurrentStateId(), FName(TEXT("Audio.W01.CanopyApproach")));
+	Audio->Tick(0.0f);
+	TestTrue(TEXT("canopy bed joins the mix"), Layer(TEXT("Canopy"), Canopy));
+	TestTrue(TEXT("hub bed is still fading out, not cut"), Layer(TEXT("Bed"), Bed));
+	TestTrue(TEXT("theme still in the mix"), Layer(TEXT("Theme"), Theme));
+	TestEqual(TEXT("the shared theme did not restart"), Theme.PlaybackSerial, ThemeSerial);
+	TestNotEqual(TEXT("the canopy bed is a new playback"), Canopy.PlaybackSerial, ThemeSerial);
+	if (!Audio->HasAudioDevice())
+	{
+		AddInfo(TEXT("No audio device (-nosound): logical mix checked; the autoplay checks real audio components."));
+	}
+
+	const int32 CuesBefore = Audio->GetOneShotHistory().Num();
+	Feedback->PushMessage(FText::FromString(TEXT("Not yet.")), EMeridianFeedbackKind::Refusal);
+	Feedback->PushMessage(FText::FromString(TEXT("Done.")), EMeridianFeedbackKind::Positive);
+	Feedback->PushMessage(FText::FromString(TEXT("Also done.")), EMeridianFeedbackKind::Positive); // same instant: one cue
+	Feedback->PushMessage(FText::FromString(TEXT("Just information.")), EMeridianFeedbackKind::Info);
+	const TArray<FName>& Cues = Audio->GetOneShotHistory();
+	TestEqual(TEXT("refusal + one positive cue (info is silent, duplicates merge)"), Cues.Num() - CuesBefore, 2);
+	TestTrue(TEXT("refusal cue"), Cues.Contains(FName(TEXT("SW_UI_Refuse"))));
+	TestTrue(TEXT("positive cue"), Cues.Contains(FName(TEXT("SW_UI_Positive"))));
+
+	Audio->StopWorldAudio();
+	TestTrue(TEXT("stopping clears the current state"), Audio->GetCurrentStateId().IsNone());
 
 	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
 	return true;

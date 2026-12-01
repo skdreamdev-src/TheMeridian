@@ -1,6 +1,6 @@
 # Project Status — THE MERIDIAN: EIGHT WORLDS
 
-> Updated 2026-11-30 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself").
+> Updated 2026-12-01 by Claude Code. Decisions: `Docs/Decisions/0001-M0-owner-decisions.md`, `0002-autonomous-delivery-defaults.md` (owner: "complete this project end to end by yourself"), `0003-github-public-sync.md`, `0004-generated-placeholder-audio.md`.
 > The first-session inspection findings (machine, toolchain, conflicts C1–C9) are kept in §6–§7 below.
 
 | Field | Value |
@@ -14,13 +14,13 @@
 | Target OS/platform | Windows PC |
 | Target minimum hardware profile | **Not set; blocked on D1 (GPU/review machine)** |
 | Source control | Git 2.55 + Git LFS 3.7.1, local only (D5) |
-| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b and **M1c (playable graybox vertical slice, verified headless by autoplay)** done; next: M1.9 audio playback, UI/menus, packaged build smoke test |
+| Current milestone | M0 done except M0.6; M1.1–M1.7, M1b, M1c (playable graybox vertical slice) and **M1.9 (world audio with generated placeholder sounds)** done; next: UI/menus, packaged build smoke test |
 | Build status | `MeridianEditor Win64 Development`: **Succeeded**, 0 warnings (adaptive and forced-unity builds) |
-| Automated tests | **40/40 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 34/34 steps** playing the real game (`Tools\Build\RunAutoplay.ps1`) |
+| Automated tests | **41/41 pass** headless (`Meridian.*`); mutation checks (M1, M1b) confirm the tests catch injected bugs; **autoplay smoke test 40/40 steps** playing the real game with real (silent) audio components (`Tools\Build\RunAutoplay.ps1`) |
 | Manual tests | None by a person (no GPU session). The graybox maps have never been looked at. |
 | Asset licensing blockers | None acquired. Registers contain 4 leads, all `NOT_DOWNLOADED` |
-| Audio blockers | No sound content yet. RDP session audio is not valid for listening tests |
-| Next task | M1.9 audio playback (generated placeholder sounds + audio subsystem), main menu/settings/pause UI, packaged Development build + packaged autoplay |
+| Audio blockers | Only generated placeholder sounds (project-original, decision 0004), never listened to. RDP session audio is not valid for listening tests |
+| Next task | Main menu/settings/pause UI, packaged Development build + packaged autoplay |
 
 ---
 
@@ -74,6 +74,17 @@ Every system returns `FMeridianResult` (success + `EMeridianReason` + detail) an
 | Autoplay smoke test | `UMeridianAutoplaySubsystem` (excluded from Shipping; enabled by `-MeridianAutoplay`). Plays the whole slice in the real game (`-game -nullrhi`) and writes a JSON report | **34/34 steps** (`Saved/Autoplay/autoplay_sixth.json`) |
 | Fixes found by the autoplay | • The survey camp gave no feedback before its side quest was available; it now says "Not yet".<br>• Pressing the ability during an active Memory Vision was silently refused; it now ends the vision early.<br>• Play-In-Editor map names (`UEDPIE_n_`) would have failed travel arrival; the prefix is now stripped.<br>• Regenerating a map crashed or refused to save; the builder now uses a fresh, fully loaded package | Autoplay re-run |
 
+### M1.9 — World audio with generated placeholder sounds (decision 0004, verified headless)
+| Item | Implemented as | Verified by |
+|---|---|---|
+| Placeholder sounds | `Tools/Audio/generate_placeholder_audio.py`: 10 original, seeded, procedurally synthesised WAVs in `SourceArt/Audio/Generated/`:<br>• loops: hub bed, Meridian theme, Echoes canopy bed;<br>• interface: interact, positive, refuse, save;<br>• Memory Vision activate and fail;<br>• gate travel.<br>Loops are rendered circularly (seamless). The script checks seams, clipping, DC offset and silent edges, writes `manifest.json` and owns the `GEN-AUD-*` register rows | Generator checks pass; `--check` confirms byte-identical regeneration; spectrograms inspected (two click risks found and fixed: truncated reverb tails, unfaded stream bubbles). **Not listened to** |
+| Licence category "Project-original" | `validate_registers.py`: a project-original entry's `SourceURL` must be the repository tool that made it | Self-test PASS (new cases); registers 0 errors |
+| Import | `MeridianAudioImport` in `-run=MeridianBuildContent`: imports a sound when its source hash changes; loops get `bLooping` + `PlayWhenSilent`. Audio states and Memory Vision cues are now written | Second run: `0 imported or updated` |
+| No-churn content build | The commandlet compares each existing asset property by property and saves only what the spec changed (texts compare by display string) | Re-run after restoring the committed assets: `1 written, 14 unchanged` (only the ability, which gained its cues) |
+| World-audio runtime | `UMeridianAudioSubsystem`:<br>• persistent 2D layers driven by `FMeridianAudioCrossfader`;<br>• the crossfade starts when the gate opens; shared layers never restart;<br>• a map opened directly enters its state in `AMeridianGameMode::BeginPlay`;<br>• the profile's bus sliders are applied every frame;<br>• works without an audio device | `Meridian.Integration.WorldAudio`; autoplay |
+| Interface cues | `EMeridianFeedbackKind` on `PushMessage` (Positive / Refusal / Saved / Info); interact click on success; ability Activate/Fail cues; gate cue; 0.15 s de-duplication. Cue sounds are configured in `DefaultGame.ini` (`UMeridianAudioConfig`); `/Game/Core/Audio` is always cooked | Same |
+| Headless audio verification | `RunAutoplay.ps1` uses `-DeterministicAudio` (non-realtime renderer: real components, nothing sent to the speakers); `-NoSound` covers the no-device path | Autoplay **40/40** with each |
+
 ## 2. Evidence (commands actually run, exact outcomes)
 
 Engine 5.8.3, target `MeridianEditor Win64 Development`.
@@ -105,7 +116,21 @@ M1c evidence:
 | `powershell -File Tools\Build\BuildAndTest.ps1 -Label M1c_final` | `Result: Succeeded`, 0 compiler warnings. `Tests: 40 passed, 0 failed`. The only report warnings are the 3 missing audio states (`Content.ProjectAssets`) |
 | `Build.bat ... -DisableAdaptiveUnity` | `Result: Succeeded` (`Module.Meridian.cpp`), no unity collisions |
 
+M1.9 evidence:
+
+| Command | Outcome |
+|---|---|
+| `python -I Tools/Audio/generate_placeholder_audio.py` then `--check` | 10 sounds, 0 problems; loop seams below the 99.9th-percentile sample step (hub 0.0045/0.0145, theme 0.0009/0.0136, canopy 0.0041/0.0341); `--check` exit 0 |
+| `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianBuildContent -unattended -nullrhi` | `Generated audio: 10 sound(s) in manifest, 10 imported or updated, 0 failure(s)`; both audio states saved; one expected warning (`World.W02.LastSignal has no audio state`) |
+| Same, again, with `-NoMaps` | `0 imported or updated`; `1 written (0 new), 14 unchanged` |
+| `powershell -File Tools\Build\BuildAndTest.ps1 -Label M1_9_final` | `Result: Succeeded`, 0 compiler warnings; `Tests: 41 passed, 0 failed, 41 total` |
+| `powershell -File Tools\Build\RunAutoplay.ps1` (`-DeterministicAudio`) | `Autoplay: 40/40 steps, all steps passed (exit 0)`. Audio steps:<br>• hub state with components playing (`device=1`);<br>• music slider 50 % → applied 0.082 = gain 0.164 × 0.5;<br>• interact, refusal and objective cues;<br>• Echoes canopy fades in with the gate cue, and the theme keeps playback serial 2 (no restart);<br>• the hub bed has fully faded out 2.9 s after arrival;<br>• Memory Vision fail and activate cues;<br>• back in the hub, the theme is still serial 2 |
+| `powershell -File Tools\Build\RunAutoplay.ps1 -NoSound` | `Autoplay: 40/40 steps, all steps passed (exit 0)` (logical mix only) |
+| `python -I Tools/Validation/validate_registers.py --self-test` / without flag | `Self-test: PASS`; `Registers: 0 error(s), 0 warning(s)` (10 `GEN-AUD-*` rows) |
+
 Issues found and fixed during the work:
+- Every content-build save rewrote all 15 data assets (a new byte layout each save), churning Git LFS. The build now saves only changed assets.
+- A byte-level snapshot comparison flagged every asset with text, because a regenerated `FText::FromString` has no localization key yet. The comparison is now per property, matching the editor's own rule.
 - Interface default bodies collided with UHT-generated ones. Removed; the header documents the generated defaults.
 - File-local helper names would have collided in unity builds. Consolidated into `MeridianProfileAccess`, and the forced unity build is verified.
 - Reading a missing save slot produced engine "failed to read" warnings. The code now checks existence first.
@@ -116,7 +141,7 @@ Issues found and fixed during the work:
 |---|---|---|
 | Blueprint exposure of the APIs | Compiles; not opened in the editor UI (no usable GPU session) | GPU machine |
 | Interaction implementers | Engine-generated defaults return `false`, so implementers **must** implement `CanInteract` | Documented in `MeridianInteractable.h` |
-| Audio playback | `FMeridianAudioCrossfader` computes gains; nothing drives audio components yet; no sounds licensed | M1.9 + listening tests on a non-RDP machine |
+| How the audio sounds | The placeholders and the mix have never been heard. Checked so far: generator measurements, spectrograms, and real components on the non-realtime renderer. Not done: LUFS loudness, spatial 3D sound, occlusion/reverb zones, MetaSounds | Listening tests (owner / D1), then real sound design |
 | Dialogue/subtitle UI | Runner and subtitle rules tested; no widgets | UI milestone |
 | What the graybox looks like; camera, movement and HUD feel | No GPU session. The autoplay teleports next to targets instead of walking, so no human has proven the routes and jumps walkable | GPU machine (D1) |
 | A real engine-side portal travel *failure* | Only simulated in `Meridian.Integration.*` | Packaged-build test with a missing map |
@@ -138,12 +163,11 @@ Both are free/open-source (GPL); no cost. Blender `.blend` files and Audacity `.
 Per decision 0002, functional work proceeds headless. Visual, performance and listening checks wait for D1.
 
 **Next (functional, verified headless):**
-- **M1.9:** generated placeholder sounds (original, procedural) and an audio world-state subsystem driving audio components through `FMeridianAudioCrossfader`, with the bus sliders applied.
 - **UI:** main menu (continue / new game), pause, settings (audio sliders, accessibility), and the "save restored from backup" notice.
 - **Packaging:** a Win64 Development package, then the autoplay run against the packaged build (the "launch packaged build" acceptance test).
 - Then chapter 2+ systems and content, in campaign order.
 
-**Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests.
+**Waiting for D1 (GPU/review machine):** M0.6 benchmark and minimum spec, visual review of every map/asset, performance budgets, audio listening tests (including every `GEN-AUD-*` placeholder).
 
 ## 6. Machine/toolchain summary (from inspection)
 

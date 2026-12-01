@@ -4,7 +4,21 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "MeridianFeedbackSubsystem.generated.h"
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMeridianFeedbackEvent, const FText&, Message);
+/** What a message means to the player; the audio subsystem plays a matching UI cue. */
+UENUM(BlueprintType)
+enum class EMeridianFeedbackKind : uint8
+{
+	/** Neutral information; no UI cue. */
+	Info,
+	/** Progress: objective or quest completed, something unlocked. */
+	Positive,
+	/** Something was refused ("Not yet", a locked gate); a soft cue, never punishing. */
+	Refusal,
+	/** Progress was saved. */
+	Saved
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FMeridianFeedbackEvent, const FText&, Message, EMeridianFeedbackKind, Kind);
 
 /**
  * Short player-facing messages ("The gate has no power.", "Memory Vision unlocked", "Saved").
@@ -17,7 +31,7 @@ class MERIDIAN_API UMeridianFeedbackSubsystem : public UGameInstanceSubsystem
 
 public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Feedback")
-	void PushMessage(const FText& Message, float Seconds = 4.0f);
+	void PushMessage(const FText& Message, EMeridianFeedbackKind Kind = EMeridianFeedbackKind::Info, float Seconds = 4.0f);
 
 	UFUNCTION(BlueprintPure, Category = "Meridian|Feedback")
 	TArray<FText> GetActiveMessages() const;

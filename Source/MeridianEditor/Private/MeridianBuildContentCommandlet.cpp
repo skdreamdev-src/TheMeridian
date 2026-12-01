@@ -1,4 +1,5 @@
 #include "MeridianBuildContentCommandlet.h"
+#include "MeridianAudioImport.h"
 #include "MeridianSliceMaps.h"
 #include "Misc/Parse.h"
 #include "Core/MeridianContentCatalog.h"
@@ -7,6 +8,8 @@
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
+#include "UObject/StrongObjectPtr.h"
+#include "UObject/UnrealType.h"
 #include "UObject/UObjectGlobals.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMeridianContentBuild, Log, All);
@@ -21,8 +24,44 @@ UMeridianBuildContentCommandlet::UMeridianBuildContentCommandlet()
 
 namespace
 {
-	/** Finds the existing asset (loading its package) or creates a new public standalone object in its own package. */
-	UObject* FindOrCreateDefinition(UClass* Class, const FString& AssetPath, TSet<UObject*>& OutCreated)
+	using FSnapshots = TMap<UObject*, TStrongObjectPtr<UObject>>;
+
+	/** Transient copy of an existing asset, taken before the spec writes to it. */
+	TStrongObjectPtr<UObject> Snapshot(UObject* Object)
+	{
+		return TStrongObjectPtr<UObject>(DuplicateObject<UObject>(Object, GetTransientPackage()));
+	}
+
+	/**
+	 * Same saved property values? Uses each property's own comparison, so texts compare by display string
+	 * (a regenerated FText::FromString has no localization key yet, but is the same text).
+	 */
+	bool SameProperties(const UObject* A, const UObject* B)
+	{
+		for (TFieldIterator<FProperty> It(A->GetClass()); It; ++It)
+		{
+			if (It->HasAnyPropertyFlags(CPF_Transient | CPF_DuplicateTransient))
+			{
+				continue;
+			}
+			for (int32 Index = 0; Index < It->ArrayDim; ++Index)
+			{
+				if (!It->Identical_InContainer(A, B, Index, PPF_None))
+				{
+					UE_LOG(LogMeridianContentBuild, Verbose, TEXT("%s: %s changed"), *A->GetName(), *It->GetName());
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Finds the existing asset (loading its package) or creates a new public standalone object in its own package.
+	 * Existing assets are snapshotted first, so unchanged ones are not re-saved (every save rewrites the file's
+	 * bytes, which would churn Git LFS).
+	 */
+	UObject* FindOrCreateDefinition(UClass* Class, const FString& AssetPath, TSet<UObject*>& OutCreated, FSnapshots& OutSnapshots)
 	{
 		const FString AssetName = FPackageName::GetShortName(AssetPath);
 		UPackage* Package = nullptr;
@@ -38,6 +77,10 @@ namespace
 
 		if (UObject* Existing = StaticFindObject(Class, Package, *AssetName))
 		{
+			if (!OutSnapshots.Contains(Existing))
+			{
+				OutSnapshots.Add(Existing, Snapshot(Existing));
+			}
 			return Existing;
 		}
 		UObject* Created = NewObject<UObject>(Package, Class, *AssetName, RF_Public | RF_Standalone | RF_Transactional);
@@ -73,7 +116,14 @@ namespace
 
 int32 UMeridianBuildContentCommandlet::Main(const FString& Params)
 {
-	// Decide on audio first: build the audio states transiently and check their sounds.
+	// Generated placeholder sounds first (decision 0004), so the audio states below can reference them.
+	if (!FParse::Param(*Params, TEXT("NoAudioImport")) && MeridianAudioImport::ImportGeneratedSounds() > 0)
+	{
+		UE_LOG(LogMeridianContentBuild, Error, TEXT("Nothing else built: generated-audio import failed."));
+		return 1;
+	}
+
+	// Decide on audio: build the audio states transiently and check their sounds.
 	const UMeridianAudioStateDefinition* ProbeHub = MeridianSlice::MakeHubAudio();
 	const UMeridianAudioStateDefinition* ProbeEchoes = MeridianSlice::MakeEchoesAudio();
 	const bool bIncludeAudio = AllSoundsExist(*ProbeHub) && AllSoundsExist(*ProbeEchoes);
@@ -83,9 +133,10 @@ int32 UMeridianBuildContentCommandlet::Main(const FString& Params)
 	}
 
 	TSet<UObject*> Created;
-	const FMeridianDefFactory Factory = [&Created](UClass* Class, const FString& AssetPath)
+	FSnapshots Snapshots;
+	const FMeridianDefFactory Factory = [&Created, &Snapshots](UClass* Class, const FString& AssetPath)
 	{
-		return FindOrCreateDefinition(Class, AssetPath, Created);
+		return FindOrCreateDefinition(Class, AssetPath, Created, Snapshots);
 	};
 	const FMeridianSliceContent Slice = MeridianSlice::BuildSlice(&Factory, bIncludeAudio);
 
@@ -105,17 +156,23 @@ int32 UMeridianBuildContentCommandlet::Main(const FString& Params)
 	}
 
 	int32 Failures = 0;
+	int32 Written = 0;
 	for (UObject* Asset : Slice.AllObjects())
 	{
 		if (Created.Contains(Asset))
 		{
 			FAssetRegistryModule::AssetCreated(Asset);
 		}
+		else if (const TStrongObjectPtr<UObject>* Before = Snapshots.Find(Asset); Before && Before->IsValid() && SameProperties(Asset, Before->Get()))
+		{
+			continue; // unchanged
+		}
 		Failures += SaveDefinition(Asset) ? 0 : 1;
+		++Written;
 	}
 
-	UE_LOG(LogMeridianContentBuild, Display, TEXT("MeridianBuildContent: %d asset(s) written (%d new), %d failure(s), %d warning(s)."),
-		Slice.AllObjects().Num(), Created.Num(), Failures, Report.Warnings.Num());
+	UE_LOG(LogMeridianContentBuild, Display, TEXT("MeridianBuildContent: %d asset(s) in the slice, %d written (%d new), %d unchanged, %d failure(s), %d warning(s)."),
+		Slice.AllObjects().Num(), Written, Created.Num(), Slice.AllObjects().Num() - Written, Failures, Report.Warnings.Num());
 
 	if (Failures == 0 && !FParse::Param(*Params, TEXT("NoMaps")))
 	{

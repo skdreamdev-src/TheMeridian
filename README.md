@@ -16,6 +16,7 @@ Internal code name / C++ module: `Meridian`.
 | `Source/Meridian/` | C++ game module. Tests are in `Private/Tests/`. |
 | `Config/` | Engine/game config. |
 | `Content/` | Unreal content (Git LFS). |
+| `SourceArt/` | Source files that Unreal assets are imported from (Git LFS), e.g. `SourceArt/Audio/Generated/` (placeholder sounds, decision 0004). |
 | `Tools/` | Blender, validation and build scripts. |
 | `_Incoming/` | Git-ignored staging for raw downloads awaiting license review. |
 
@@ -28,12 +29,16 @@ powershell -ExecutionPolicy Bypass -File Tools\Build\BuildAndTest.ps1
 python -I Tools\Validation\validate_registers.py
 ```
 
-Regenerate the slice data assets and graybox maps from code, then play the whole vertical slice headless (exit code 0 = every step passed):
+Regenerate the placeholder sounds, the slice data assets and the graybox maps from code, then play the whole vertical slice headless (exit code 0 = every step passed):
 
 ```bat
+python -I Tools\Audio\generate_placeholder_audio.py
 "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\Dev\TheMeridian\Meridian.uproject" -run=MeridianBuildContent -unattended -nullrhi
 powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
 ```
+
+- The content build imports changed sounds, saves only the data assets the spec changed, and rebuilds both maps. Add `-NoMaps` when the map code is unchanged, so the map files are not rewritten.
+- The autoplay mixes audio on the engine's silent non-realtime renderer (`-DeterministicAudio`), so nothing plays aloud. Add `-NoSound` to run without an audio device.
 
 Play it yourself (needs a GPU): open the project in the editor (the hub map loads) and press Play, or run `UnrealEditor.exe Meridian.uproject -game`. Controls:
 - **Move:** WASD / left stick. **Look:** mouse / right stick. **Jump:** Space / A.

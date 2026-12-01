@@ -5,15 +5,19 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
   powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1 -GameExe "D:\Builds\Meridian\Windows\Meridian.exe"
+  powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1 -NoSound
 
 .OUTPUTS
   Exit code 0 = every step passed. Report: Saved\Autoplay\<Label>.json; log: Saved\Logs\<Label>_autoplay.log.
   Without -GameExe the editor binaries run the game (-game); with -GameExe a packaged build is tested.
+  Audio runs on the engine's non-realtime renderer (-DeterministicAudio): real audio components are created
+  and mixed, but nothing is sent to the speakers. -NoSound runs without any audio device instead.
 #>
 param(
     [string]$EngineRoot = 'C:\Program Files\Epic Games\UE_5.8',
     [string]$GameExe = '',
-    [string]$Label = ('autoplay_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    [string]$Label = ('autoplay_' + (Get-Date -Format 'yyyyMMdd_HHmmss')),
+    [switch]$NoSound
 )
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -24,7 +28,8 @@ $Log = Join-Path $ProjectRoot "Saved\Logs\${Label}_autoplay.log"
 New-Item -ItemType Directory -Force $ReportDir, (Split-Path $Log) | Out-Null
 Remove-Item $Report -ErrorAction SilentlyContinue
 
-$Common = @('-nullrhi', '-nosound', '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
+$AudioMode = $(if ($NoSound) { '-nosound' } else { '-DeterministicAudio' })
+$Common = @('-nullrhi', $AudioMode, '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
     '-MeridianProfile=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
 if ($GameExe) {
     & $GameExe @Common *> $null
