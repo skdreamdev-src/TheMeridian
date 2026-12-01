@@ -1058,6 +1058,66 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		};
 		Steps.Add(Step);
 	}
+	{
+		// The pursuit (decision 0018 P2; reduced intensity is still on): seen in the family wing it gives chase, slower than
+		// you walk; the way out is back through the hidden doorway into the library, which it never enters.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> AlertsBefore = MakeShared<int32>(0);
+		TSharedRef<int32> EscapesBefore = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("The pursuit: seen in the family wing it gives chase (reduced intensity: slower); run back through the hidden doorway into the library, where it never follows");
+		Step.TimeoutSeconds = 75.0f;
+		Step.Run = [this, Phase, AlertsBefore, EscapesBefore, Detector, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Presence = Detector(TEXT("Presence"));
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Presence || !Player)
+			{
+				return EStatus::Running;
+			}
+			const FVector Where = Presence->GetActorLocation();
+			Note = FString::Printf(TEXT("phase %d presence x %.0f state %d pursuing %d escapes %d alerts %d player x %.0f"), *Phase, Where.X,
+				static_cast<int32>(Presence->GetDetectorState().State), Presence->IsPursuing() ? 1 : 0, Presence->GetEscapes(), Presence->GetAlertCount(),
+				Player->GetActorLocation().X);
+			if (*Phase == 0)
+			{
+				// Wait until it walks west through the middle of the wing, unaware; then stand a few metres ahead of it.
+				if (Presence->GetActorForwardVector().X > -0.9f || Where.X < 4400.0f || Where.X > 4600.0f
+					|| Presence->GetDetectorState().State != EMeridianAlertState::Unaware || Presence->IsPursuing())
+				{
+					return EStatus::Running;
+				}
+				*AlertsBefore = Presence->GetAlertCount();
+				*EscapesBefore = Presence->GetEscapes();
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(Where.X - 560.0f, 0.0f, 110.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				if (Presence->IsPursuing())
+				{
+					*Phase = 2;
+				}
+				return Presence->GetAlertCount() > *AlertsBefore ? EStatus::Failed : EStatus::Running; // caught before any chase: wrong
+			}
+			if (*Phase == 2)
+			{
+				const FVector Goal(3200.0f, 0.0f, 0.0f);
+				if (Presence->IsPursuing() && FVector::Dist2D(Player->GetActorLocation(), Goal) > 50.0f)
+				{
+					Player->AddMovementInput((Goal - Player->GetActorLocation()).GetSafeNormal2D(), 1.0f); // real movement
+					return EStatus::Running;
+				}
+				*Phase = 3;
+			}
+			return !Presence->IsPursuing() && Presence->GetEscapes() == *EscapesBefore + 1 && Presence->GetAlertCount() == *AlertsBefore
+				&& SawMessage(TEXT("The footsteps start again, faster")) && SawMessage(TEXT("The footsteps stop at the library door"))
+				&& PlayedCue(TEXT("SW_PresenceRush")) && Player->GetActorLocation().X < 3580.0f ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Stop the family clock"), TEXT("FamilyClock"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.MissingOccupant"), TEXT("StopTheClock")); }));
 	Steps.Add(Act(TEXT("Study the nursery photograph"), TEXT("NurseryPhotograph"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.MissingOccupant"), TEXT("StudyPhotograph")); }));
 	{
@@ -2545,6 +2605,53 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("File the first dossier: track + feeding sign + call = probable (8.1 complete)"), TEXT("DossierTable"), Interact,
 		[this, BeforeTheMap]() { return QuestDone(BeforeTheMap) && SawMessage(TEXT("Triceratops, probable")); }));
 
+	// --- The basin roster (decision 0019): read each species' sign, then a Field Study sighting from a respectful distance.
+	auto Undisturbed = [this](const TCHAR* Tag) { const AMeridianWildlife* Animal = Cast<AMeridianWildlife>(FindTagged(Tag)); return Animal && Animal->GetAwareness().Disturbances == 0; };
+	Steps.Add(Act(TEXT("Read the huge round prints: a sauropod (the roster side quest starts)"), TEXT("BrachiosaurTracks"), Interact,
+		[this, HasW08Sign]() { return HasW08Sign(TEXT("Brachiosaurus"), EMeridianSignKind::Track)
+			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W08.BasinRoster")) == EMeridianQuestState::Active; }));
+	Steps.Add(WatchFrom(TEXT("Field Study on the Brachiosaurus pair from thirteen metres: filed, not disturbed"), FVector(1200, 400, 110), TEXT("BrachiosaurusA"),
+		[this, HasW08Sign, Undisturbed]() { return HasW08Sign(TEXT("Brachiosaurus"), EMeridianSignKind::Sighting) && Undisturbed(TEXT("BrachiosaurusA"))
+			&& ObjectiveDone(TEXT("Quest.W08.BasinRoster"), TEXT("ObserveBrachiosaurus")) && SawMessage(TEXT("head twelve metres up")); }));
+	Steps.Add(Act(TEXT("Read the cropped ferns: a low browser"), TEXT("CroppedFerns"), Interact,
+		[this, HasW08Sign]() { return HasW08Sign(TEXT("Stegosaurus"), EMeridianSignKind::Feeding); }));
+	Steps.Add(WatchFrom(TEXT("Field Study on the Stegosaurus from a respectful distance: filed, not disturbed"), FVector(7800, -300, 110), TEXT("Stegosaurus"),
+		[this, HasW08Sign, Undisturbed]() { return HasW08Sign(TEXT("Stegosaurus"), EMeridianSignKind::Sighting) && Undisturbed(TEXT("Stegosaurus"))
+			&& ObjectiveDone(TEXT("Quest.W08.BasinRoster"), TEXT("ObserveStegosaurus")); }));
+	{
+		// Too close to the Stegosaurus: it turns side-on and swings its tail (a warning that never harms).
+		TSharedRef<bool> bPlaced = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Walk up close to the Stegosaurus: it turns side-on, raises its tail and swings it as a warning (never harms)");
+		Step.TimeoutSeconds = 20.0f;
+		Step.Run = [this, bPlaced](double, FString& Note) -> EStatus
+		{
+			AMeridianCharacter* Player = GetPlayer();
+			const AMeridianWildlife* Stego = Cast<AMeridianWildlife>(FindTagged(TEXT("Stegosaurus")));
+			if (!Player || !Stego)
+			{
+				return EStatus::Running;
+			}
+			if (!*bPlaced)
+			{
+				const FVector Where = Stego->GetActorLocation();
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(Where.X, Where.Y + 380.0f, 110.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*bPlaced = true;
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("disturbances %d"), Stego->GetAwareness().Disturbances);
+			return SawMessage(TEXT("raises its tail")) && SawMessage(TEXT("The tail swings")) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(Act(TEXT("Read the tracks at the waterline: something at home in the shallows"), TEXT("SpinosaurTracks"), Interact,
+		[this, HasW08Sign]() { return HasW08Sign(TEXT("Spinosaurus"), EMeridianSignKind::Track); }));
+	Steps.Add(WatchFrom(TEXT("Field Study on the Spinosaurus at the river mouth: filed with its interpretation labelled (roster complete)"), FVector(7900, 400, 110), TEXT("Spinosaurus"),
+		[this, HasW08Sign, Undisturbed, Profile]() { return HasW08Sign(TEXT("Spinosaurus"), EMeridianSignKind::Sighting) && Undisturbed(TEXT("Spinosaurus"))
+			&& SawMessage(TEXT("Interpretation, not certainty")) && QuestDone(TEXT("Quest.W08.BasinRoster"))
+			&& Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.BasinRoster"))); }));
+
 	Steps.Add(Enter(TEXT("Reach the river blind"), TEXT("ReachRiver"), [this, Herds]() { return ObjectiveDone(Herds, TEXT("ReachRiver")); }));
 	Steps.Add(Act(TEXT("The migration log waits for a sighting"), TEXT("MigrationLog"), Interact,
 		[this, Herds]() { return SawMessage(TEXT("Nothing to log yet")) && !ObjectiveDone(Herds, TEXT("LogTheHerd")); }));
@@ -2660,6 +2767,72 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		Steps.Add(Step);
 	}
 	{
+		// The chase (decision 0018 P3): seen far off, it charges; run east through the rock gap (too narrow for it) and it
+		// gives up. Then back to the west edge for the unseen crossing.
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<int32> AlertsBefore = MakeShared<int32>(0);
+		TSharedRef<int32> EscapesBefore = MakeShared<int32>(0);
+		FStep Step;
+		Step.Name = TEXT("The chase: seen far off, the guardian charges; run east through the rock gap (real movement), too narrow for it, and it gives up");
+		Step.TimeoutSeconds = 90.0f;
+		Step.Run = [this, Phase, AlertsBefore, EscapesBefore, GuardianActor, PlayedCue](double, FString& Note) -> EStatus
+		{
+			AMeridianSecurityDetector* Rex = GuardianActor();
+			AMeridianCharacter* Player = GetPlayer();
+			if (!Rex || !Player)
+			{
+				return EStatus::Running;
+			}
+			const FVector Where = Rex->GetActorLocation();
+			const FVector Me = Player->GetActorLocation();
+			Note = FString::Printf(TEXT("phase %d guardian (%.0f, %.0f) state %d pursuing %d escapes %d alerts %d player (%.0f, %.0f)"), *Phase, Where.X, Where.Y,
+				static_cast<int32>(Rex->GetDetectorState().State), Rex->IsPursuing() ? 1 : 0, Rex->GetEscapes(), Rex->GetAlertCount(), Me.X, Me.Y);
+			if (*Phase == 0)
+			{
+				// Wait until it walks north through the south of its patrol, calm; then stand fourteen metres ahead of it.
+				if (Rex->GetActorForwardVector().Y < 0.9f || Where.Y < -1450.0f || Where.Y > -1300.0f
+					|| Rex->GetDetectorState().State != EMeridianAlertState::Unaware || Rex->IsPursuing())
+				{
+					return EStatus::Running;
+				}
+				*AlertsBefore = Rex->GetAlertCount();
+				*EscapesBefore = Rex->GetEscapes();
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(16500.0f, Where.Y + 1400.0f, 110.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				*Phase = 1;
+				return EStatus::Running;
+			}
+			if (*Phase == 1)
+			{
+				if (Rex->IsPursuing())
+				{
+					*Phase = 2;
+				}
+				return Rex->GetAlertCount() > *AlertsBefore ? EStatus::Failed : EStatus::Running;
+			}
+			if (*Phase == 2)
+			{
+				const FVector Safe(18175.0f, 0.0f, 0.0f);
+				if (Rex->IsPursuing() && FVector::Dist2D(Me, Safe) > 50.0f)
+				{
+					const FVector Goal = Me.X < 17500.0f ? FVector(17500.0f, 0.0f, 0.0f) : Safe;
+					Player->AddMovementInput((Goal - Me).GetSafeNormal2D(), 1.0f); // real movement
+					return EStatus::Running;
+				}
+				*Phase = 3;
+			}
+			if (!Rex->IsPursuing() && Rex->GetEscapes() == *EscapesBefore + 1 && Rex->GetAlertCount() == *AlertsBefore
+				&& SawMessage(TEXT("The tyrannosaur commits")) && SawMessage(TEXT("It slams against the rocks")) && PlayedCue(TEXT("SW_GuardianCharge")) && Me.X > 18050.0f)
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(FVector(14800.0f, 0.0f, 110.0f), false, nullptr, ETeleportType::TeleportPhysics); // back to the west edge
+				return EStatus::Passed;
+			}
+			return EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
 		FStep Step;
 		Step.Name = TEXT("Wait at the edge until the guardian has calmed and is walking north, away from the crossing");
 		Step.TimeoutSeconds = 60.0f;
@@ -2678,15 +2851,15 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		Steps.Add(Step);
 	}
 	{
-		Steps.Add(WalkTo(TEXT("Cross the ash field behind it, past the boulders (real movement): unseen"), { FVector(18200, 0, 0) }, -100.0f,
+		Steps.Add(WalkTo(TEXT("Cross the ash field behind it, past the boulders and through the rock gap (real movement): unseen"), { FVector(18500, 0, 0) }, -100.0f,
 			[this, Guardian]() { return ObjectiveDone(Guardian, TEXT("CrossTheTerritory")); }));
 		FStep Step;
 		Step.Name = TEXT("The crossing went unnoticed: no new alert");
 		Step.Run = [GuardianActor](double, FString& Note) -> EStatus
 		{
 			const AMeridianSecurityDetector* Rex = GuardianActor();
-			Note = Rex ? FString::Printf(TEXT("alerts %d"), Rex->GetAlertCount()) : TEXT("no guardian");
-			return Rex && Rex->GetAlertCount() == 1 ? EStatus::Passed : EStatus::Failed;
+			Note = Rex ? FString::Printf(TEXT("alerts %d chases %d"), Rex->GetAlertCount(), Rex->GetPursuits()) : TEXT("no guardian");
+			return Rex && Rex->GetAlertCount() == 1 && Rex->GetPursuits() == 2 ? EStatus::Passed : EStatus::Failed; // one catch, one escape, no new chase
 		};
 		Steps.Add(Step);
 	}

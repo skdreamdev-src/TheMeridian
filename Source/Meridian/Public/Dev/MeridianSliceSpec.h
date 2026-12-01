@@ -109,6 +109,7 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* OldestAnchor = nullptr;            // 8.4
 	UMeridianQuestDefinition* GuardianOfTheBasin = nullptr;      // 8.5
 	UMeridianQuestDefinition* ResearchDrone = nullptr;           // side
+	UMeridianQuestDefinition* BasinRoster = nullptr;             // side: the three named species not in the first slice (decision 0019)
 	// Finale — The Convergence (in The Meridian)
 	UMeridianQuestDefinition* Convergence = nullptr;
 

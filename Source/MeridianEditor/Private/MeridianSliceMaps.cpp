@@ -1397,6 +1397,70 @@ namespace
 		HerdMember(TEXT("TriceratopsA"), FVector(3600, -400, 150), FVector(6200, 900, 150));
 		HerdMember(TEXT("TriceratopsB"), FVector(3800, 400, 150), FVector(6400, 700, 150));
 
+		// --- The basin roster (decision 0019; 08_Primeval.md species notes; Dinosaur_Species_Bible.md). Graybox bodies sized to
+		// each animal, each with its own behaviour set and a sign to read; a sighting with Field Study files it.
+		auto RosterSign = [&B, &S](const TCHAR* Label, const FVector& Where, const FVector& Size, const TCHAR* Name, const TCHAR* Species,
+			const TCHAR* SpeciesName, EMeridianSignKind Kind, const TCHAR* Text)
+		{
+			AMeridianFieldSign* SignActor = B.InteractableOf<AMeridianFieldSign>(Label, Where, Size, TEXT("Read"), Name,
+				{ StartQuest(S.BasinRoster), Message(Text) });
+			SignActor->SpeciesId = Species;
+			SignActor->SpeciesName = FText::FromString(SpeciesName);
+			SignActor->Kind = Kind;
+		};
+		auto RosterAnimal = [&B, &S](const TCHAR* Label, const FVector& Start, const FVector& End, const FVector& Size, const TCHAR* Species, const TCHAR* SpeciesName,
+			const FMeridianWildlifeParams& Params, float Speed, const TCHAR* Objective, const TCHAR* Sighted, const TCHAR* Wary, const TCHAR* React)
+		{
+			AMeridianWildlife* Animal = B.Wildlife(Label, Start, Size, Species, SpeciesName, Params);
+			Animal->PatrolPoints = { Start, End };
+			Animal->Speed = Speed;
+			Animal->RetreatPoint = Start + (Start - End).GetSafeNormal() * 400.0f;
+			Animal->ObserveRange = 2600.0f;
+			Animal->SightingActions = { StartQuest(S.BasinRoster), MeridianGraybox::Objective(S.BasinRoster, Objective, false), Message(Sighted) };
+			Animal->WaryMessage = FText::FromString(Wary);
+			Animal->ReactMessage = FText::FromString(React);
+			return Animal;
+		};
+		// Brachiosaurus: a towering pair browsing the floodplain's north edge; slow, wide turns; they shift away from a crowd.
+		FMeridianWildlifeParams SauropodParams;
+		SauropodParams.Temperament = EMeridianTemperament::Skittish;
+		SauropodParams.AwarenessRadius = 1100.0f;
+		SauropodParams.ComfortRadius = 600.0f;
+		SauropodParams.ReactSeconds = 3.0f;
+		RosterAnimal(TEXT("BrachiosaurusA"), FVector(600, 1700, 600), FVector(1800, 1700, 600), FVector(350, 250, 1200), TEXT("Brachiosaurus"), TEXT("Brachiosaurus"),
+			SauropodParams, 60.0f, TEXT("ObserveBrachiosaurus"),
+			TEXT("Field Study: Brachiosaurus, a pair. Long forelimbs, the head twelve metres up in the crowns. Slow mass, wide turns."),
+			TEXT("The sauropods stop browsing and turn their heads, slowly, toward you."),
+			TEXT("The pair moves off with ground-shaking slowness. You were too close."));
+		RosterSign(TEXT("BrachiosaurTracks"), FVector(1200, 900, 5), FVector(160, 160, 10), TEXT("Huge round prints"), TEXT("Brachiosaurus"), TEXT("Brachiosaurus"),
+			EMeridianSignKind::Track, TEXT("Round prints a metre across, the front ones larger than the hind: a sauropod with long forelimbs."));
+		// Stegosaurus: browses low at the delta's southern edge, keeps its spacing, and swings its tail only when crowded.
+		FMeridianWildlifeParams StegoParams;
+		StegoParams.Temperament = EMeridianTemperament::Territorial;
+		StegoParams.AwarenessRadius = 1000.0f;
+		StegoParams.ComfortRadius = 500.0f;
+		StegoParams.ReactSeconds = 2.0f;
+		RosterAnimal(TEXT("Stegosaurus"), FVector(7500, -1500, 130), FVector(8100, -1500, 130), FVector(400, 120, 260), TEXT("Stegosaurus"), TEXT("Stegosaurus"),
+			StegoParams, 80.0f, TEXT("ObserveStegosaurus"),
+			TEXT("Field Study: Stegosaurus. Low browsing posture, two rows of plates, a spiked tail held off the ground."),
+			TEXT("The stegosaurus turns side-on and raises its tail: it wants space."),
+			TEXT("The tail swings through the ferns where you would have been. Keep your distance."));
+		RosterSign(TEXT("CroppedFerns"), FVector(6900, -600, 30), FVector(120, 120, 60), TEXT("Cropped ferns"), TEXT("Stegosaurus"), TEXT("Stegosaurus"),
+			EMeridianSignKind::Feeding, TEXT("Ferns cropped low and evenly, under a metre high: a low browser, not the herd."));
+		// Spinosaurus: at the river mouth, wading the shallows. Its hunting and swimming are labelled as interpretation.
+		FMeridianWildlifeParams SpinoParams;
+		SpinoParams.Temperament = EMeridianTemperament::Skittish;
+		SpinoParams.AwarenessRadius = 1000.0f;
+		SpinoParams.ComfortRadius = 500.0f;
+		SpinoParams.ReactSeconds = 2.0f;
+		RosterAnimal(TEXT("Spinosaurus"), FVector(7600, 1600, 150), FVector(8200, 1700, 150), FVector(450, 120, 300), TEXT("Spinosaurus"), TEXT("Spinosaurus"),
+			SpinoParams, 90.0f, TEXT("ObserveSpinosaurus"),
+			TEXT("Field Study: Spinosaurus, at the water's edge. A tall sail and a long, narrow snout. Interpretation, not certainty: it seems to hunt the shallows."),
+			TEXT("The spinosaur lifts its snout from the water and watches you."),
+			TEXT("The spinosaur wades off into the deeper channel."));
+		RosterSign(TEXT("SpinosaurTracks"), FVector(6900, 800, 5), FVector(150, 100, 10), TEXT("Tracks at the waterline"), TEXT("Spinosaurus"), TEXT("Spinosaurus"),
+			EMeridianSignKind::Track, TEXT("Long three-toed prints running into the water and out again. Whatever made them was at home in the shallows."));
+
 		// --- River Delta (8.2): watch the crossing from the blind, place a camera trap on the route.
 		B.Box(TEXT("Basin_Delta"), FVector(6550, 0, -25), FVector(3900, 4000, 50));
 		B.Volume(TEXT("ReachRiver"), FVector(5000, -1300, 100), FVector(400, 400, 200), { Objective(S.HerdsAtTheRiver, TEXT("ReachRiver"), false) });

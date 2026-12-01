@@ -42,7 +42,7 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, RuinChamber,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
 		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, TurningRoom,
-		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, Convergence };
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, BasinRoster, Convergence };
 	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
 	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread };
 	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio, PrimevalAudio })
@@ -61,7 +61,7 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, RuinChamber, LastTrain, PowerCell,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache, Dreamwalker, TrainCommand, MaraIntro, RouteChoice,
 		Primeval, FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, TurningRoom, DreamRules, Reflection, DreamwalkerAudio,
-		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, FieldStudy, StationChoice, PrimevalAudio,
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, BasinRoster, FieldStudy, StationChoice, PrimevalAudio,
 		Convergence, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
 		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
@@ -974,6 +974,12 @@ namespace MeridianSlice
 		S.ResearchDrone = MakeQuestDef(TEXT("Quest.W08.ResearchDrone"), W08, EMeridianQuestCategory::Side, { S.BeforeTheMap->QuestId }, {
 			Stage(TEXT("Drone"), { Objective(TEXT("FindDrone")), Objective(TEXT("RecoverDroneLog")) }) }, Factory);
 		S.ResearchDrone->RewardEvidenceIds = { TEXT("Evidence.W08.DroneLog") };
+
+		// The basin roster (decision 0019; Dinosaur_Species_Bible.md): the sauropods, the armoured herbivore and the
+		// river-edge theropod, each observed with Field Study from a respectful distance.
+		S.BasinRoster = MakeQuestDef(TEXT("Quest.W08.BasinRoster"), W08, EMeridianQuestCategory::Side, { S.BeforeTheMap->QuestId }, {
+			Stage(TEXT("Observe"), { Objective(TEXT("ObserveBrachiosaurus")), Objective(TEXT("ObserveStegosaurus")), Objective(TEXT("ObserveSpinosaurus")) }) }, Factory);
+		S.BasinRoster->RewardEvidenceIds = { TEXT("Evidence.W08.BasinRoster") };
 
 		// Finale — The Convergence (Docs/Design/Finale_Convergence_Data.md): in The Meridian, after chapters 7 and 8.
 		S.Convergence = MakeQuestDef(TEXT("Quest.W00.Convergence"), W00, EMeridianQuestCategory::Main,

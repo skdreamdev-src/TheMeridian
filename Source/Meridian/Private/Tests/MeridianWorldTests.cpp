@@ -127,7 +127,11 @@ bool FMeridianWorldStateRegistryTest::RunTest(const FString& Parameters)
 	const FMeridianStateKeyDef* Convergence = FMeridianWorldStateRegistry::Project().Find(TEXT("Convergence_Choice"));
 	TestTrue(TEXT("Convergence_Choice registered as an enum starting Undecided, with the three ending families (finale)"),
 		Convergence && Convergence->Type == EMeridianStateType::Enum && Convergence->EnumValues.Num() == 4 && Convergence->EnumValues[0] == FName(TEXT("Undecided")));
-	TestEqual(TEXT("project registry key count (chapters 1-7 and the finale; Primeval's evidence set lives in the journal)"), FMeridianWorldStateRegistry::Project().Num(), 8);
+	const FMeridianStateKeyDef* TrialBest = FMeridianWorldStateRegistry::Project().Find(TEXT("Dream_TrialBestTenths"));
+	TestTrue(TEXT("Dream_TrialBestTenths registered as an Int starting at 0 (the Turning Room trial, decision 0018)"),
+		TrialBest && TrialBest->Type == EMeridianStateType::Int && TrialBest->DefaultInt == 0 && TrialBest->MinInt == 0);
+	TestEqual(TEXT("project registry key count (chapters 1-7, the trial's best time and the finale; Primeval's evidence set lives in the journal)"),
+		FMeridianWorldStateRegistry::Project().Num(), 9);
 	return true;
 }
 
