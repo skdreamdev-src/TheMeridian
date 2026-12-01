@@ -439,9 +439,11 @@ void UMeridianMenuSubsystem::ShowMainMenu()
 		bSmokeArmed = true;
 		FString Marker = FPaths::ProjectSavedDir() / TEXT("Smoke/smoke_ok.txt");
 		FParse::Value(FCommandLine::Get(), TEXT("MeridianSmokeFile="), Marker);
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this, Marker](float) -> bool
+		const TWeakObjectPtr<UMeridianMenuSubsystem> WeakThis(this);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Marker](float) -> bool
 		{
-			const FString Text = FString::Printf(TEXT("main menu shown; screen %d; version %s\n"), static_cast<int32>(Screen), FApp::GetBuildVersion());
+			const int32 ShownScreen = WeakThis.IsValid() ? static_cast<int32>(WeakThis->GetScreen()) : -1;
+			const FString Text = FString::Printf(TEXT("main menu shown; screen %d; version %s\n"), ShownScreen, FApp::GetBuildVersion());
 			const bool bWritten = FFileHelper::SaveStringToFile(Text, *Marker);
 			UE_LOG(LogMeridian, Display, TEXT("Smoke: main menu up, marker %s (%s); quitting"), *Marker, bWritten ? TEXT("written") : TEXT("NOT written"));
 			FPlatformMisc::RequestExit(false, TEXT("MeridianSmokeQuit"));
