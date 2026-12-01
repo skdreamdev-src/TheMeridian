@@ -3,7 +3,7 @@
 Single-player Unreal Engine 5.8 action-adventure: eight worlds connected through The Meridian hub.
 Internal code name / C++ module: `Meridian`.
 
-**Status (2026-12-01):** the whole campaign is playable as a graybox and verified headless: the prologue, all eight chapters with their outcome choices, encounters, swimming, vehicles, real gravity, chases and the full species roster, the Convergence finale, the front end with three save slots, and the accessibility options. That means 68/68 automated tests, a 369-step full-campaign autoplay and a packaged Windows build. Nobody has looked at it on a GPU or listened to it yet. Placeholder geometry and generated placeholder sounds stand in for art and audio. See `Docs/PROJECT_STATUS.md` for the evidence and what remains.
+**Status (2026-12-01):** the whole campaign is playable as a graybox and verified headless: the prologue, all eight chapters with their outcome choices, encounters, swimming, vehicles, real gravity, chases and the full species roster, the Convergence finale, the front end with three save slots, and the accessibility options. That means 70/70 automated tests, a 370-step full-campaign autoplay, a packaged Windows build and a Shipping release candidate. Nobody has looked at it on a GPU or listened to it yet. Placeholder geometry and generated placeholder sounds stand in for most art and audio; the first original Blender props and the first CC0 asset are in (see `Docs/Licenses/LICENSE_AUDIT.md`). See `Docs/PROJECT_STATUS.md` for the evidence and what remains.
 
 | Path | Purpose |
 |---|---|
