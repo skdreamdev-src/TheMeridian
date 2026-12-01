@@ -21,5 +21,10 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	/** The gravity the view used last frame, and the view's own (rolling) turn toward the character's gravity. */
 	FVector LastGravity = FVector::DownVector;
+	FVector ViewFrom = FVector::DownVector;
+	FVector ViewTo = FVector::DownVector;
+	FVector ViewRollAxis = FVector::ForwardVector;
+	float ViewAlpha = 1.0f;
 };

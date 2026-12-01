@@ -87,16 +87,18 @@ public:
 	// --- Real gravity (decision 0018 G2-G3: the Turning Room) ---
 
 	/**
-	 * Turns the character's own gravity toward NewDown (UE custom gravity). By default it turns over
-	 * MeridianGravity::TurnSeconds so the camera rolls to the new floor; "Gravity turns cut instantly" turns it at once.
+	 * Turns the character's own gravity to NewDown (UE custom gravity) at once, so the fall goes straight to the new
+	 * floor. The view follows in the player controller: it rolls over MeridianGravity::TurnSeconds, or cuts with the
+	 * "gravity turns cut instantly" option.
 	 */
 	void TurnGravity(const FVector& NewDown);
-	/** Back to normal gravity at once (resets, recoveries, leaving the room, travel). */
+	/** Back to normal gravity at once (resets, recoveries, leaving the room, travel); the view cuts, it does not roll. */
 	void ResetGravity();
-	/** Gravity is (or is turning) away from straight down. */
+	/** Gravity is away from straight down. */
 	bool HasTurnedGravity() const { return !GravityTarget.Equals(FVector::DownVector, 0.01f); }
-	/** Where gravity is turning to (equal to the current gravity once a turn is done). */
 	FVector GetGravityTarget() const { return GravityTarget; }
+	/** True once after a reset: the view should cut to the new floor rather than roll (read by the player controller). */
+	bool ConsumeViewCut() { const bool bCut = bViewCut; bViewCut = false; return bCut; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -127,13 +129,9 @@ private:
 	FVector LastSafeLocation = FVector::ZeroVector;
 	float SafeLocationTimer = 0.0f;
 
-	void TickGravityTurn(float DeltaSeconds);
-
 	TWeakObjectPtr<AMeridianVehicle> Vehicle;
-	FVector GravityFrom = FVector::DownVector;
 	FVector GravityTarget = FVector::DownVector;
-	FVector GravityRollAxis = FVector::ForwardVector;
-	float GravityTurnAlpha = 1.0f;
+	bool bViewCut = false;
 	bool bSwimming = false;
 	bool bToldHowToSwim = false;
 	float VerticalInput = 0.0f;

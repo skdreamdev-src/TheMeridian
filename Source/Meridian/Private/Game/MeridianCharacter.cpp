@@ -94,7 +94,6 @@ void AMeridianCharacter::Tick(float DeltaSeconds)
 	{
 		TickSwimming();
 	}
-	TickGravityTurn(DeltaSeconds);
 	SafeLocationTimer += DeltaSeconds;
 	// Only ordinary ground is a safe place to come back to (never a ceiling walked under turned gravity).
 	if (SafeLocationTimer >= 0.5f && GetCharacterMovement()->IsMovingOnGround() && !HasTurnedGravity())
@@ -256,16 +255,8 @@ void AMeridianCharacter::TurnGravity(const FVector& NewDown)
 	{
 		return;
 	}
-	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
-	const bool bInstant = Profile && Profile->Settings.Accessibility.bInstantGravityTurns;
-	GravityFrom = GetCharacterMovement()->GetGravityDirection();
 	GravityTarget = Target;
-	GravityRollAxis = Controller ? Controller->GetControlRotation().Vector() : GetActorForwardVector();
-	GravityTurnAlpha = bInstant ? 1.0f : 0.0f;
-	if (bInstant)
-	{
-		GetCharacterMovement()->SetGravityDirection(GravityTarget);
-	}
+	GetCharacterMovement()->SetGravityDirection(GravityTarget);
 	if (GetCharacterMovement()->IsMovingOnGround())
 	{
 		GetCharacterMovement()->SetMovementMode(MOVE_Falling); // step off the floor: you fall toward the new "down"
@@ -274,23 +265,12 @@ void AMeridianCharacter::TurnGravity(const FVector& NewDown)
 
 void AMeridianCharacter::ResetGravity()
 {
-	GravityFrom = FVector::DownVector;
 	GravityTarget = FVector::DownVector;
-	GravityTurnAlpha = 1.0f;
 	if (!GetCharacterMovement()->GetGravityDirection().Equals(FVector::DownVector, 0.001f))
 	{
 		GetCharacterMovement()->SetGravityDirection(FVector::DownVector);
+		bViewCut = true;
 	}
-}
-
-void AMeridianCharacter::TickGravityTurn(float DeltaSeconds)
-{
-	if (GravityTurnAlpha >= 1.0f)
-	{
-		return;
-	}
-	GravityTurnAlpha = FMath::Min(1.0f, GravityTurnAlpha + DeltaSeconds / MeridianGravity::TurnSeconds);
-	GetCharacterMovement()->SetGravityDirection(MeridianGravity::Blend(GravityFrom, GravityTarget, GravityTurnAlpha, GravityRollAxis));
 }
 
 bool AMeridianCharacter::TryStartSwimming()

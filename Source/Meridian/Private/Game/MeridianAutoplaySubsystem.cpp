@@ -2195,10 +2195,11 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		TSharedRef<int32> Phase = MakeShared<int32>(0);
 		TSharedRef<int32> Before = MakeShared<int32>(0);
 		TSharedRef<bool> bInstant = MakeShared<bool>(false);
+		TSharedRef<double> TurnedAt = MakeShared<double>(0.0);
 		FStep Step;
-		Step.Name = TEXT("Comfort option on (gravity turns cut instantly); walk off the ceiling's end: you fall up out of the room and are set back at the door, the right way up");
+		Step.Name = TEXT("Comfort option on (gravity turns cut instantly: the view is over at once); walk off the ceiling's end: you fall up out of the room and are set back at the door, the right way up");
 		Step.TimeoutSeconds = 40.0f;
-		Step.Run = [this, Phase, Before, bInstant, RoomBounds, SetTiming, GravityIs, OnCeiling, PlayerNear](double, FString& Note) -> EStatus
+		Step.Run = [this, Phase, Before, bInstant, TurnedAt, RoomBounds, SetTiming, GravityIs, OnCeiling, PlayerNear](double, FString& Note) -> EStatus
 		{
 			AMeridianCharacter* Player = GetPlayer();
 			const AMeridianGravityRoom* Room = RoomBounds();
@@ -2217,12 +2218,12 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				*Phase = 1;
 				return EStatus::Running;
 			}
+			const double Now = GetGameWorld()->GetTimeSeconds();
 			if (*Phase == 1)
 			{
-				// Onto the plate: with the option on, gravity is up in the same moment.
 				if (Player->HasTurnedGravity())
 				{
-					*bInstant = GravityIs(1.0f);
+					*TurnedAt = Now;
 					*Phase = 2;
 					return EStatus::Running;
 				}
@@ -2231,9 +2232,24 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			}
 			if (*Phase == 2)
 			{
+				// With the option on, the view is over within a moment (no 0.6 s roll).
+				const APlayerController* Controller = Cast<APlayerController>(Player->GetController());
+				if (Controller && FMath::Abs(Controller->GetControlRotation().Roll) > 150.0f)
+				{
+					*bInstant = Now - *TurnedAt < 0.2;
+					*Phase = 3;
+				}
+				else if (Now - *TurnedAt > 0.5)
+				{
+					*Phase = 3; // not cut: bInstant stays false and the step fails at the end
+				}
+				return EStatus::Running;
+			}
+			if (*Phase == 3)
+			{
 				if (OnCeiling())
 				{
-					*Phase = 3;
+					*Phase = 4;
 				}
 				return EStatus::Running;
 			}
