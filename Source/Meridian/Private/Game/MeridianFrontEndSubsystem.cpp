@@ -17,6 +17,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "Save/MeridianSaveCodec.h"
 #include "Save/MeridianSaveSubsystem.h"
 #include "World/MeridianTravelSubsystem.h"
 #include "World/MeridianWorldDefinition.h"
@@ -37,7 +38,95 @@ void UMeridianFrontEndSubsystem::Initialize(FSubsystemCollectionBase& Collection
 	Collection.InitializeDependency<UMeridianSaveSubsystem>();
 	Collection.InitializeDependency<UMeridianTravelSubsystem>();
 	Collection.InitializeDependency<UMeridianAudioSubsystem>();
-	FParse::Value(FCommandLine::Get(), TEXT("MeridianProfile="), ProfileId);
+	FString Name;
+	if (FParse::Value(FCommandLine::Get(), TEXT("MeridianSaveSlots="), Name))
+	{
+		if (MeridianSave::IsValidProfileId(Name + FString::FromInt(SlotCount)))
+		{
+			SlotName = Name;
+		}
+		else
+		{
+			UE_LOG(LogMeridian, Error, TEXT("FrontEnd: -MeridianSaveSlots=%s is not a valid slot name; using '%s'."), *Name, *SlotName);
+		}
+	}
+	const int32 Latest = FindLatestSlot();
+	SelectSlot(Latest == INDEX_NONE ? 0 : Latest);
+}
+
+void UMeridianFrontEndSubsystem::SetSlotNameForTesting(const FString& InSlotName)
+{
+	SlotName = InSlotName;
+	SelectSlot(0);
+}
+
+FString UMeridianFrontEndSubsystem::GetSlotProfileId(int32 Index) const
+{
+	return FString::Printf(TEXT("%s%d"), *SlotName, Index + 1);
+}
+
+FMeridianResult UMeridianFrontEndSubsystem::SelectSlot(int32 Index)
+{
+	if (Index < 0 || Index >= SlotCount)
+	{
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("slot %d"), Index + 1));
+	}
+	SelectedSlot = Index;
+	ProfileId = GetSlotProfileId(Index);
+	return FMeridianResult::Ok();
+}
+
+FMeridianSaveSlotInfo UMeridianFrontEndSubsystem::GetSlotInfo(int32 Index) const
+{
+	FMeridianSaveSlotInfo Info;
+	Info.Index = Index;
+	Info.ProfileId = GetSlotProfileId(Index);
+	const FText SlotLabel = FText::Format(NSLOCTEXT("Meridian", "SlotLabel", "Slot {0}"), FText::AsNumber(Index + 1));
+	Info.bHasFiles = UMeridianSaveSubsystem::HasProfileSlots(Info.ProfileId);
+	if (!Info.bHasFiles)
+	{
+		Info.Summary = FText::Format(NSLOCTEXT("Meridian", "SlotEmpty", "{0} - Empty"), SlotLabel);
+		return Info;
+	}
+	FMeridianSaveData Data;
+	bool bBackup = false;
+	if (!UMeridianSaveSubsystem::ReadProfileFromSlots(Info.ProfileId, Data, bBackup).IsOk())
+	{
+		Info.Summary = FText::Format(NSLOCTEXT("Meridian", "SlotUnreadable", "{0} - could not be read"), SlotLabel);
+		return Info;
+	}
+	Info.bReadable = true;
+	Info.LastSavedUtc = Data.LastSavedUtc;
+	const UMeridianWorldDefinition* World = GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->FindWorldDefinition(Data.Player.CurrentWorldId);
+	const FText Where = World && !World->DisplayName.IsEmpty() ? World->DisplayName : FText::FromString(Data.Player.CurrentWorldId.ToString());
+	Info.Summary = FText::Format(NSLOCTEXT("Meridian", "SlotSummary", "{0} - {1} - saved {2}"), SlotLabel, Where,
+		FText::AsDateTime(Data.LastSavedUtc, EDateTimeStyle::Medium, EDateTimeStyle::Short));
+	return Info;
+}
+
+TArray<FMeridianSaveSlotInfo> UMeridianFrontEndSubsystem::GetSlots() const
+{
+	TArray<FMeridianSaveSlotInfo> Slots;
+	for (int32 Index = 0; Index < SlotCount; ++Index)
+	{
+		Slots.Add(GetSlotInfo(Index));
+	}
+	return Slots;
+}
+
+int32 UMeridianFrontEndSubsystem::FindLatestSlot() const
+{
+	int32 Latest = INDEX_NONE;
+	FDateTime LatestTime;
+	for (const FMeridianSaveSlotInfo& Info : GetSlots())
+	{
+		if (Info.bReadable && (Latest == INDEX_NONE || Info.LastSavedUtc > LatestTime))
+		{
+			Latest = Info.Index;
+			LatestTime = Info.LastSavedUtc;
+		}
+	}
+	return Latest;
 }
 
 bool UMeridianFrontEndSubsystem::HasSaveFiles() const
@@ -45,25 +134,76 @@ bool UMeridianFrontEndSubsystem::HasSaveFiles() const
 	return UMeridianSaveSubsystem::HasProfileSlots(ProfileId);
 }
 
+bool UMeridianFrontEndSubsystem::HasAnySaveFiles() const
+{
+	for (int32 Index = 0; Index < SlotCount; ++Index)
+	{
+		if (UMeridianSaveSubsystem::HasProfileSlots(GetSlotProfileId(Index)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool UMeridianFrontEndSubsystem::GetContinueInfo(FText& OutSummary) const
 {
 	OutSummary = FText::GetEmpty();
-	if (!HasSaveFiles())
+	const int32 Latest = FindLatestSlot();
+	if (Latest == INDEX_NONE)
 	{
+		if (HasAnySaveFiles())
+		{
+			OutSummary = NSLOCTEXT("Meridian", "SaveUnreadable", "The saved game could not be read.");
+		}
 		return false;
 	}
+	OutSummary = GetSlotInfo(Latest).Summary;
+	return true;
+}
+
+void UMeridianFrontEndSubsystem::PrepareMainMenu()
+{
+	if (GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()->HasActiveProfile())
+	{
+		return; // back from play: the pending settings are already the player's
+	}
+	const int32 Latest = FindLatestSlot();
 	FMeridianSaveData Data;
 	bool bBackup = false;
-	if (!UMeridianSaveSubsystem::ReadProfileFromSlots(ProfileId, Data, bBackup).IsOk())
+	if (Latest != INDEX_NONE && UMeridianSaveSubsystem::ReadProfileFromSlots(GetSlotProfileId(Latest), Data, bBackup).IsOk())
 	{
-		OutSummary = NSLOCTEXT("Meridian", "SaveUnreadable", "The saved game could not be read.");
-		return false;
+		PendingSettings = Data.Settings;
+		ApplyToRunningGame(PendingSettings);
 	}
-	const UMeridianWorldDefinition* World = GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->FindWorldDefinition(Data.Player.CurrentWorldId);
-	const FText Where = World && !World->DisplayName.IsEmpty() ? World->DisplayName : FText::FromString(Data.Player.CurrentWorldId.ToString());
-	OutSummary = FText::Format(NSLOCTEXT("Meridian", "ContinueSummary", "{0} - saved {1}"), Where,
-		FText::AsDateTime(Data.LastSavedUtc, EDateTimeStyle::Medium, EDateTimeStyle::Short));
-	return true;
+}
+
+FMeridianResult UMeridianFrontEndSubsystem::DeleteSlot(int32 Index, bool bConfirmed)
+{
+	if (Index < 0 || Index >= SlotCount)
+	{
+		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("slot %d"), Index + 1));
+	}
+	const FString Id = GetSlotProfileId(Index);
+	if (!UMeridianSaveSubsystem::HasProfileSlots(Id))
+	{
+		return FMeridianResult::Fail(EMeridianReason::SaveNotFound, Id);
+	}
+	if (!bConfirmed)
+	{
+		return FMeridianResult::Fail(EMeridianReason::ConfirmationRequired, TEXT("deleting a save needs confirmation"));
+	}
+	UMeridianSaveSubsystem* Save = GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>();
+	if (const FMeridianSaveData* Active = Save->GetActiveProfile(); Active && Active->ProfileId == Id)
+	{
+		PendingSettings = Active->Settings; // the menu keeps the player's settings
+		Save->CloseActiveProfile();
+	}
+	UMeridianSaveSubsystem::DeleteProfileSlots(Id);
+	UE_LOG(LogMeridian, Log, TEXT("FrontEnd: deleted save slot %d (%s)."), Index + 1, *Id);
+	return UMeridianSaveSubsystem::HasProfileSlots(Id)
+		? ReportFrontEnd(TEXT("DeleteSlot"), FMeridianResult::Fail(EMeridianReason::SaveWriteFailed, TEXT("the save files could not be removed")))
+		: FMeridianResult::Ok();
 }
 
 FMeridianResult UMeridianFrontEndSubsystem::PrepareContinue(bool& bOutRestoredFromBackup)
@@ -90,10 +230,34 @@ FMeridianResult UMeridianFrontEndSubsystem::PrepareContinue(bool& bOutRestoredFr
 
 FMeridianResult UMeridianFrontEndSubsystem::ContinueGame()
 {
+	const int32 Latest = FindLatestSlot();
+	if (Latest != INDEX_NONE)
+	{
+		SelectSlot(Latest);
+	}
+	// With no readable slot this reports why for the selected slot (no save, or could not be read).
 	bool bFromBackup = false;
 	const FMeridianResult Prepared = PrepareContinue(bFromBackup);
 	if (!Prepared.IsOk())
 	{
+		return Prepared;
+	}
+	return OpenWorldMap(GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()->GetActiveProfile()->Player.CurrentWorldId);
+}
+
+FMeridianResult UMeridianFrontEndSubsystem::LoadGame(int32 Index)
+{
+	const int32 Previous = SelectedSlot;
+	const FMeridianResult Selected = SelectSlot(Index);
+	if (!Selected.IsOk())
+	{
+		return ReportFrontEnd(TEXT("LoadGame"), Selected);
+	}
+	bool bFromBackup = false;
+	const FMeridianResult Prepared = PrepareContinue(bFromBackup);
+	if (!Prepared.IsOk())
+	{
+		SelectSlot(Previous); // a slot that could not be loaded does not become the selected one
 		return Prepared;
 	}
 	return OpenWorldMap(GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()->GetActiveProfile()->Player.CurrentWorldId);

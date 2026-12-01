@@ -377,7 +377,8 @@ bool FMeridianFrontEndFlowTest::RunTest(const FString& Parameters)
 {
 	using namespace MeridianTest;
 	using namespace MeridianIntegrationTest;
-	const FString ProfileId = TEXT("AutoTest_FrontEnd");
+	const FString SlotName = TEXT("AutoTest_FrontEnd");
+	const FString ProfileId = SlotName + TEXT("1"); // slot 1
 	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
 
 	{
@@ -388,7 +389,7 @@ bool FMeridianFrontEndFlowTest::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
-		FrontEnd->SetProfileIdForTesting(ProfileId);
+		FrontEnd->SetSlotNameForTesting(SlotName);
 		FText Summary;
 		TestFalse(TEXT("no save yet: Continue unavailable"), FrontEnd->GetContinueInfo(Summary));
 		TestFalse(TEXT("no save files yet"), FrontEnd->HasSaveFiles());
@@ -432,7 +433,7 @@ bool FMeridianFrontEndFlowTest::RunTest(const FString& Parameters)
 		FTestGameInstance Game;
 		UMeridianFrontEndSubsystem* FrontEnd = Game.Get<UMeridianFrontEndSubsystem>();
 		UMeridianMenuSubsystem* Menu = Game.Get<UMeridianMenuSubsystem>();
-		FrontEnd->SetProfileIdForTesting(ProfileId);
+		FrontEnd->SetSlotNameForTesting(SlotName);
 		bool bFromBackup = true;
 		ExpectResult(*this, TEXT("continue in a fresh session"), FrontEnd->PrepareContinue(bFromBackup), EMeridianReason::None);
 		TestFalse(TEXT("primary save used"), bFromBackup);
@@ -454,6 +455,128 @@ bool FMeridianFrontEndFlowTest::RunTest(const FString& Parameters)
 	}
 
 	UMeridianSaveSubsystem::DeleteProfileSlots(ProfileId);
+	return true;
+}
+
+/**
+ * Save slots (decision 0015): three slots, each its own profile. Continue picks the most recent readable save
+ * and skips a damaged one, which is listed as unreadable and left untouched. A new game in an empty slot needs
+ * no confirmation and never touches the other slots; a filled slot asks first. Deleting asks first, and
+ * deleting the profile in memory closes it so nothing writes it back. The main menu at launch takes the
+ * latest save's settings.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeridianSaveSlotsTest, "Meridian.Integration.SaveSlots", MERIDIAN_TEST_FLAGS)
+bool FMeridianSaveSlotsTest::RunTest(const FString& Parameters)
+{
+	using namespace MeridianTest;
+	using namespace MeridianIntegrationTest;
+	const FString Name = TEXT("AutoTest_Slots");
+	auto Clean = [&Name]()
+	{
+		for (int32 Number = 1; Number <= UMeridianFrontEndSubsystem::SlotCount; ++Number)
+		{
+			UMeridianSaveSubsystem::DeleteProfileSlots(Name + FString::FromInt(Number));
+		}
+	};
+	Clean();
+	{
+		FTestGameInstance Game;
+		UMeridianFrontEndSubsystem* FrontEnd = Game.Get<UMeridianFrontEndSubsystem>();
+		UMeridianMenuSubsystem* Menu = Game.Get<UMeridianMenuSubsystem>();
+		UMeridianSaveSubsystem* Save = Game.Get<UMeridianSaveSubsystem>();
+		FrontEnd->SetSlotNameForTesting(Name);
+		TestEqual(TEXT("three slots"), FrontEnd->GetSlots().Num(), 3);
+		TestEqual(TEXT("slot 2's profile"), FrontEnd->GetSlotProfileId(1), Name + TEXT("2"));
+		TestEqual(TEXT("no save: no latest slot"), FrontEnd->FindLatestSlot(), static_cast<int32>(INDEX_NONE));
+		TestFalse(TEXT("no save: Load Game not offered"), FrontEnd->HasAnySaveFiles());
+		ExpectResult(*this, TEXT("there is no slot 4"), FrontEnd->SelectSlot(3), EMeridianReason::InvalidArgument);
+
+		// Two saves written straight to disk with known times: slot 3 older, slot 2 newer.
+		FMeridianSaveData Older = MeridianSave::MakeNewProfile(Name + TEXT("3"));
+		Older.LastSavedUtc = FDateTime(2026, 11, 1);
+		Older.Settings.Accessibility.TextScale = 1.75f;
+		FMeridianSaveData Newer = MeridianSave::MakeNewProfile(Name + TEXT("2"));
+		Newer.LastSavedUtc = FDateTime(2026, 11, 20);
+		Newer.Settings.Accessibility.TextScale = 1.5f;
+		ExpectResult(*this, TEXT("write slot 3"), UMeridianSaveSubsystem::WriteProfileToSlots(Older), EMeridianReason::None);
+		ExpectResult(*this, TEXT("write slot 2"), UMeridianSaveSubsystem::WriteProfileToSlots(Newer), EMeridianReason::None);
+		TestEqual(TEXT("Continue picks the most recent save"), FrontEnd->FindLatestSlot(), 1);
+		FText Summary;
+		TestTrue(TEXT("Continue offered"), FrontEnd->GetContinueInfo(Summary));
+		TestTrue(TEXT("the summary names the slot"), Summary.ToString().StartsWith(TEXT("Slot 2")));
+		TestTrue(TEXT("an empty slot says so"), FrontEnd->GetSlotInfo(0).Summary.ToString().Contains(TEXT("Empty")));
+		TestTrue(TEXT("Load Game offered"), FrontEnd->HasAnySaveFiles());
+
+		// The main menu at launch uses the latest save's settings.
+		FrontEnd->PrepareMainMenu();
+		TestEqual(TEXT("launch settings come from the latest save"), FrontEnd->GetSettings().Accessibility.TextScale, 1.5f);
+
+		// Damage slot 2 (primary and backup): listed as unreadable, skipped by Continue, never changed.
+		TArray<uint8> Junk;
+		Junk.Init(0x5A, 64);
+		UGameplayStatics::SaveDataToSlot(Junk, MeridianSave::GetPrimarySlotName(Name + TEXT("2")), 0);
+		UGameplayStatics::SaveDataToSlot(Junk, MeridianSave::GetBackupSlotName(Name + TEXT("2")), 0);
+		const FMeridianSaveSlotInfo Damaged = FrontEnd->GetSlotInfo(1);
+		TestTrue(TEXT("the damaged slot still has files"), Damaged.bHasFiles);
+		TestFalse(TEXT("the damaged slot cannot be read"), Damaged.bReadable);
+		TestTrue(TEXT("and says so"), Damaged.Summary.ToString().Contains(TEXT("could not be read")));
+		TestEqual(TEXT("Continue skips the damaged slot"), FrontEnd->FindLatestSlot(), 2);
+		ExpectResult(*this, TEXT("select slot 3"), FrontEnd->SelectSlot(2), EMeridianReason::None);
+		TestFalse(TEXT("loading the damaged slot fails"), FrontEnd->LoadGame(1).IsOk());
+		TestEqual(TEXT("a failed load keeps the selection"), FrontEnd->GetSelectedSlot(), 2);
+		TestFalse(TEXT("and loads nothing"), Save->HasActiveProfile());
+		TArray<uint8> After;
+		UGameplayStatics::LoadDataFromSlot(After, MeridianSave::GetPrimarySlotName(Name + TEXT("2")), 0);
+		TestTrue(TEXT("the damaged save was not changed"), After == Junk);
+
+		// A new game in empty slot 1 needs no confirmation and leaves slot 3 alone.
+		ExpectResult(*this, TEXT("select slot 1"), FrontEnd->SelectSlot(0), EMeridianReason::None);
+		ExpectResult(*this, TEXT("new game in an empty slot"), FrontEnd->PrepareNewGame(false), EMeridianReason::None);
+		TestTrue(TEXT("the new game is slot 1's profile"), Save->HasActiveProfile() && Save->GetActiveProfile()->ProfileId == Name + TEXT("1"));
+		TestEqual(TEXT("it took the menu's settings"), Save->HasActiveProfile() ? Save->GetActiveProfile()->Settings.Accessibility.TextScale : 0.0f, 1.5f);
+		TestEqual(TEXT("slot 3 untouched"), FrontEnd->GetSlotInfo(2).LastSavedUtc, Older.LastSavedUtc);
+		TestEqual(TEXT("slot 1 is now the latest"), FrontEnd->FindLatestSlot(), 0);
+
+		// The picker: a filled slot asks before a new game replaces it; Cancel returns to the picker.
+		Menu->ShowMainMenu();
+		Menu->ShowSaveSlots(true);
+		TestEqual(TEXT("slot picker"), Menu->GetScreen(), EMeridianMenuScreen::SaveSlots);
+		TestTrue(TEXT("for a new game"), Menu->IsSlotPickerForNewGame());
+		Menu->ChooseSlot(2);
+		TestEqual(TEXT("a filled slot asks first"), Menu->GetScreen(), EMeridianMenuScreen::ConfirmNewGame);
+		Menu->GoBack();
+		TestEqual(TEXT("cancel returns to the picker"), Menu->GetScreen(), EMeridianMenuScreen::SaveSlots);
+		TestEqual(TEXT("slot 3 still untouched"), FrontEnd->GetSlotInfo(2).LastSavedUtc, Older.LastSavedUtc);
+		Menu->ShowPauseMenu();
+		Menu->TogglePauseMenu();
+		Menu->CloseMenus();
+		TestEqual(TEXT("pause neither opens over nor closes the picker"), Menu->GetScreen(), EMeridianMenuScreen::SaveSlots);
+		Menu->GoBack();
+		TestEqual(TEXT("the picker returns to the main menu"), Menu->GetScreen(), EMeridianMenuScreen::Main);
+
+		// Delete asks first; Cancel keeps the save; confirmed, the files are gone and the profile in memory is closed.
+		Menu->ShowSaveSlots(false);
+		TestFalse(TEXT("for loading"), Menu->IsSlotPickerForNewGame());
+		Menu->ChooseDeleteSlot(0, false);
+		TestEqual(TEXT("delete asks first"), Menu->GetScreen(), EMeridianMenuScreen::ConfirmDeleteSave);
+		TestEqual(TEXT("for slot 1"), Menu->GetPendingDeleteSlot(), 0);
+		Menu->GoBack();
+		TestEqual(TEXT("cancel returns to the picker"), Menu->GetScreen(), EMeridianMenuScreen::SaveSlots);
+		TestTrue(TEXT("cancel kept the save"), UMeridianSaveSubsystem::HasProfileSlots(Name + TEXT("1")));
+		Menu->ChooseDeleteSlot(0, true);
+		TestFalse(TEXT("confirmed: the save is gone"), UMeridianSaveSubsystem::HasProfileSlots(Name + TEXT("1")));
+		TestFalse(TEXT("the deleted profile is no longer in memory"), Save->HasActiveProfile());
+		TestEqual(TEXT("the menu keeps the player's settings"), FrontEnd->GetSettings().Accessibility.TextScale, 1.5f);
+		TestEqual(TEXT("back on the picker"), Menu->GetScreen(), EMeridianMenuScreen::SaveSlots);
+		ExpectResult(*this, TEXT("an empty slot has nothing to delete"), FrontEnd->DeleteSlot(0, true), EMeridianReason::SaveNotFound);
+		ExpectResult(*this, TEXT("unconfirmed delete refused"), FrontEnd->DeleteSlot(2, false), EMeridianReason::ConfirmationRequired);
+		TestTrue(TEXT("refusal kept slot 3"), UMeridianSaveSubsystem::HasProfileSlots(Name + TEXT("3")));
+		ExpectResult(*this, TEXT("a damaged save can be deleted"), FrontEnd->DeleteSlot(1, true), EMeridianReason::None);
+		ExpectResult(*this, TEXT("delete slot 3"), FrontEnd->DeleteSlot(2, true), EMeridianReason::None);
+		TestFalse(TEXT("every slot empty"), FrontEnd->HasAnySaveFiles());
+		TestFalse(TEXT("Continue no longer offered"), FrontEnd->GetContinueInfo(Summary));
+	}
+	Clean();
 	return true;
 }
 

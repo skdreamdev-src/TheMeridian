@@ -5,6 +5,7 @@
 #include "Game/MeridianArrivalPoint.h"
 #include "Game/MeridianCharacter.h"
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Game/MeridianFrontEndSubsystem.h"
 #include "Game/MeridianHUD.h"
 #include "Game/MeridianPlayerController.h"
 #include "Meridian.h"
@@ -40,8 +41,8 @@ void AMeridianGameMode::EnsureActiveProfile()
 	{
 		return;
 	}
-	FString ProfileId = TEXT("Slot1");
-	FParse::Value(FCommandLine::Get(), TEXT("MeridianProfile="), ProfileId);
+	// The front end selected the most recently saved slot at startup (or slot 1).
+	FString ProfileId = GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>()->GetProfileId();
 	if (!FParse::Param(FCommandLine::Get(), TEXT("MeridianNewGame")))
 	{
 		bool bFromBackup = false;

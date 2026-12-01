@@ -46,7 +46,14 @@ namespace
 		return SNew(STextBlock).Text(Text).Font(MenuFont(FrontEnd, Size, bBold)).ColorAndOpacity(Color).AutoWrapText(true);
 	}
 
-	TSharedRef<SButton> MenuButton(const FFrontEndWeak& FrontEnd, const TAttribute<FText>& Text, TFunction<void()> OnClick, bool bEnabled = true)
+	/** Screens of the main menu (no game running behind them): pause can neither open over them nor close them. */
+	bool IsFrontEndScreen(EMeridianMenuScreen Screen)
+	{
+		return Screen == EMeridianMenuScreen::Main || Screen == EMeridianMenuScreen::ConfirmNewGame
+			|| Screen == EMeridianMenuScreen::SaveSlots || Screen == EMeridianMenuScreen::ConfirmDeleteSave;
+	}
+
+	TSharedRef<SButton> MenuButton(const FFrontEndWeak& FrontEnd, const TAttribute<FText>& Text, TFunction<void()> OnClick, bool bEnabled = true, float Size = 22.0f)
 	{
 		return SNew(SButton)
 			.IsEnabled(bEnabled)
@@ -55,7 +62,7 @@ namespace
 			.ContentPadding(FMargin(24.0f, 10.0f))
 			.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
 			[
-				SNew(STextBlock).Text(Text).Font(MenuFont(FrontEnd, 22.0f)).Justification(ETextJustify::Center)
+				SNew(STextBlock).Text(Text).Font(MenuFont(FrontEnd, Size)).Justification(ETextJustify::Center)
 			];
 	}
 
@@ -129,13 +136,15 @@ namespace
 		AddRow(Rows, SNew(SSpacer).Size(FVector2D(1.0f, 28.0f)), 0.0f);
 
 		TSharedRef<SButton> Continue = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Continue", "Continue"), [Menu]() { if (Menu.IsValid()) { Menu->ChooseContinue(); } }, bCanContinue);
-		TSharedRef<SButton> NewGame = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "NewGame", "New Game"), [Menu]() { if (Menu.IsValid()) { Menu->ChooseNewGame(false); } });
+		TSharedRef<SButton> NewGame = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "NewGame", "New Game"), [Menu]() { if (Menu.IsValid()) { Menu->ShowSaveSlots(true); } });
 		AddRow(Rows, Continue);
 		if (!Summary.IsEmpty())
 		{
 			AddRow(Rows, Label(FrontEnd, Summary, 15.0f, MenuDim), 0.0f);
 		}
 		AddRow(Rows, NewGame);
+		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "LoadGame", "Load Game"), [Menu]() { if (Menu.IsValid()) { Menu->ShowSaveSlots(false); } },
+			FrontEnd->HasAnySaveFiles()));
 		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Settings", "Settings"), [Menu]() { if (Menu.IsValid()) { Menu->ShowSettings(); } }));
 		AddRow(Rows, MenuButton(FrontEnd, NSLOCTEXT("Meridian", "QuitDesktop", "Quit"), [Menu]() { if (Menu.IsValid()) { Menu->ChooseQuit(); } }));
 		AddRow(Rows, Label(FrontEnd, TAttribute<FText>::CreateLambda([Menu, FrontEnd]()
@@ -145,6 +154,47 @@ namespace
 		}), 16.0f, MenuAccent), 16.0f);
 		OutFocus = bCanContinue ? StaticCastSharedRef<SWidget>(Continue) : StaticCastSharedRef<SWidget>(NewGame);
 		return Panel(Rows, 0.9f);
+	}
+
+	TSharedRef<SWidget> MakeSaveSlots(const FMenuWeak& Menu, const FFrontEndWeak& FrontEnd, bool bForNewGame, TSharedPtr<SWidget>& OutFocus)
+	{
+		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddRow(Rows, Label(FrontEnd, bForNewGame ? NSLOCTEXT("Meridian", "NewGameTitle", "New Game") : NSLOCTEXT("Meridian", "LoadGameTitle", "Load Game"),
+			40.0f, MenuText, true), 0.0f);
+		AddRow(Rows, Label(FrontEnd, bForNewGame
+			? NSLOCTEXT("Meridian", "NewGameHint", "Choose a slot. A slot that holds a save asks before it is replaced.")
+			: NSLOCTEXT("Meridian", "LoadGameHint", "Choose a save to continue."), 16.0f, MenuDim), 4.0f);
+		AddRow(Rows, SNew(SSpacer).Size(FVector2D(1.0f, 12.0f)), 0.0f);
+
+		const int32 Latest = FrontEnd->FindLatestSlot();
+		for (const FMeridianSaveSlotInfo& Info : FrontEnd->GetSlots())
+		{
+			const int32 Index = Info.Index;
+			TSharedRef<SButton> Choose = MenuButton(FrontEnd, Info.Summary, [Menu, Index]() { if (Menu.IsValid()) { Menu->ChooseSlot(Index); } },
+				bForNewGame || Info.bReadable, 18.0f);
+			TSharedRef<SHorizontalBox> Line = SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f)[Choose];
+			if (!bForNewGame && Info.bHasFiles)
+			{
+				Line->AddSlot().AutoWidth().Padding(8.0f, 0.0f, 0.0f, 0.0f)
+				[
+					MenuButton(FrontEnd, NSLOCTEXT("Meridian", "DeleteSave", "Delete"), [Menu, Index]() { if (Menu.IsValid()) { Menu->ChooseDeleteSlot(Index, false); } }, true, 18.0f)
+				];
+			}
+			AddRow(Rows, Line);
+			// New game: the first empty slot. Load: the most recent save.
+			if (!OutFocus.IsValid() && (bForNewGame ? !Info.bHasFiles : Index == Latest))
+			{
+				OutFocus = Choose;
+			}
+		}
+		AddRow(Rows, Label(FrontEnd, TAttribute<FText>::CreateLambda([Menu]() { return Menu.IsValid() ? Menu->GetStatusText() : FText::GetEmpty(); }), 16.0f, MenuAccent), 8.0f);
+		TSharedRef<SButton> Back = MenuButton(FrontEnd, NSLOCTEXT("Meridian", "Back", "Back"), [Menu]() { if (Menu.IsValid()) { Menu->GoBack(); } });
+		AddRow(Rows, Back, 12.0f);
+		if (!OutFocus.IsValid())
+		{
+			OutFocus = Back; // every slot is taken (new game) or none can be loaded: the safe choice
+		}
+		return Panel(Rows, 0.9f, 760.0f);
 	}
 
 	TSharedRef<SWidget> MakeConfirm(const FFrontEndWeak& FrontEnd, const FText& Question, const FText& ConfirmText,
@@ -347,7 +397,7 @@ void UMeridianMenuSubsystem::ShowMainMenu()
 
 void UMeridianMenuSubsystem::ShowPauseMenu()
 {
-	if (Screen == EMeridianMenuScreen::Main)
+	if (IsFrontEndScreen(Screen))
 	{
 		return;
 	}
@@ -373,8 +423,7 @@ void UMeridianMenuSubsystem::TogglePauseMenu()
 	{
 		ShowPauseMenu();
 	}
-	else if (Screen != EMeridianMenuScreen::Main && Screen != EMeridianMenuScreen::ConfirmNewGame
-		&& !(Screen == EMeridianMenuScreen::Settings && SettingsReturnScreen == EMeridianMenuScreen::Main))
+	else if (!IsFrontEndScreen(Screen) && !(Screen == EMeridianMenuScreen::Settings && SettingsReturnScreen == EMeridianMenuScreen::Main))
 	{
 		CloseMenus();
 	}
@@ -382,7 +431,7 @@ void UMeridianMenuSubsystem::TogglePauseMenu()
 
 void UMeridianMenuSubsystem::CloseMenus()
 {
-	if (Screen == EMeridianMenuScreen::Main || Screen == EMeridianMenuScreen::ConfirmNewGame)
+	if (IsFrontEndScreen(Screen))
 	{
 		return;
 	}
@@ -433,6 +482,49 @@ void UMeridianMenuSubsystem::ShowEpilogue(const TArray<FText>& Lines)
 	SetScreen(EMeridianMenuScreen::Epilogue);
 }
 
+void UMeridianMenuSubsystem::ShowSaveSlots(bool bForNewGame)
+{
+	bSlotsForNewGame = bForNewGame;
+	StatusText = FText::GetEmpty();
+	SetScreen(EMeridianMenuScreen::SaveSlots);
+}
+
+void UMeridianMenuSubsystem::ChooseSlot(int32 Index)
+{
+	UMeridianFrontEndSubsystem* FrontEnd = GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>();
+	if (bSlotsForNewGame)
+	{
+		if (FrontEnd->SelectSlot(Index).IsOk())
+		{
+			ChooseNewGame(false); // a slot that holds a save asks first
+		}
+		return;
+	}
+	const FMeridianResult Result = FrontEnd->LoadGame(Index);
+	if (!Result.IsOk())
+	{
+		StatusText = FrontEnd->GetNotice().IsEmpty() ? NSLOCTEXT("Meridian", "LoadFailed", "That save could not be loaded.") : FrontEnd->GetNotice();
+		FrontEnd->ClearNotice(); // shown here, on the picker; the main menu should not repeat it
+		SetScreen(EMeridianMenuScreen::SaveSlots); // rebuild with the current state of the slots
+	}
+}
+
+void UMeridianMenuSubsystem::ChooseDeleteSlot(int32 Index, bool bConfirmed)
+{
+	if (!bConfirmed)
+	{
+		PendingDeleteSlot = Index;
+		SetScreen(EMeridianMenuScreen::ConfirmDeleteSave);
+		return;
+	}
+	const FMeridianResult Result = GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>()->DeleteSlot(Index, true);
+	StatusText = Result.IsOk()
+		? FText::Format(NSLOCTEXT("Meridian", "SaveDeleted", "The save in slot {0} was deleted."), FText::AsNumber(Index + 1))
+		: NSLOCTEXT("Meridian", "DeleteFailed", "The save could not be deleted.");
+	PendingDeleteSlot = INDEX_NONE;
+	SetScreen(EMeridianMenuScreen::SaveSlots);
+}
+
 void UMeridianMenuSubsystem::GoBack()
 {
 	switch (Screen)
@@ -445,7 +537,15 @@ void UMeridianMenuSubsystem::GoBack()
 		break;
 	}
 	case EMeridianMenuScreen::ConfirmNewGame:
+		SetScreen(ConfirmNewGameReturnScreen);
+		break;
+	case EMeridianMenuScreen::SaveSlots:
+		StatusText = FText::GetEmpty();
 		SetScreen(EMeridianMenuScreen::Main);
+		break;
+	case EMeridianMenuScreen::ConfirmDeleteSave:
+		PendingDeleteSlot = INDEX_NONE;
+		SetScreen(EMeridianMenuScreen::SaveSlots);
 		break;
 	case EMeridianMenuScreen::ConfirmReturnToMenu:
 		SetScreen(EMeridianMenuScreen::Pause);
@@ -477,6 +577,10 @@ void UMeridianMenuSubsystem::ChooseNewGame(bool bConfirmed)
 	const FMeridianResult Result = FrontEnd->StartNewGame(bConfirmed);
 	if (Result.Reason == EMeridianReason::ConfirmationRequired)
 	{
+		if (Screen != EMeridianMenuScreen::ConfirmNewGame)
+		{
+			ConfirmNewGameReturnScreen = Screen == EMeridianMenuScreen::SaveSlots ? EMeridianMenuScreen::SaveSlots : EMeridianMenuScreen::Main;
+		}
 		SetScreen(EMeridianMenuScreen::ConfirmNewGame);
 	}
 	else if (!Result.IsOk())
@@ -549,7 +653,8 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 		Content = MakeMainMenu(WeakMenu, WeakFrontEnd, Focus);
 		break;
 	case EMeridianMenuScreen::ConfirmNewGame:
-		Content = MakeConfirm(WeakFrontEnd, NSLOCTEXT("Meridian", "ConfirmNewGameText", "Start a new game? This replaces the saved game in this slot."),
+		Content = MakeConfirm(WeakFrontEnd, FText::Format(NSLOCTEXT("Meridian", "ConfirmNewGameSlotText", "Start a new game in slot {0}? This replaces the saved game in that slot."),
+				FText::AsNumber(WeakFrontEnd->GetSelectedSlot() + 1)),
 			NSLOCTEXT("Meridian", "ConfirmNewGameButton", "Replace and start"),
 			[WeakMenu]() { if (WeakMenu.IsValid()) { WeakMenu->ChooseNewGame(true); } },
 			[WeakMenu]() { if (WeakMenu.IsValid()) { WeakMenu->GoBack(); } }, Focus);
@@ -569,6 +674,19 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 	case EMeridianMenuScreen::Epilogue:
 		Content = MakeEpilogue(WeakMenu, WeakFrontEnd, EpilogueLines, Focus);
 		break;
+	case EMeridianMenuScreen::SaveSlots:
+		Content = MakeSaveSlots(WeakMenu, WeakFrontEnd, bSlotsForNewGame, Focus);
+		break;
+	case EMeridianMenuScreen::ConfirmDeleteSave:
+	{
+		const int32 Index = PendingDeleteSlot;
+		Content = MakeConfirm(WeakFrontEnd, FText::Format(NSLOCTEXT("Meridian", "ConfirmDeleteText", "Delete this save? It cannot be undone.\n{0}"),
+				WeakFrontEnd->GetSlotInfo(Index).Summary),
+			NSLOCTEXT("Meridian", "ConfirmDeleteButton", "Delete"),
+			[WeakMenu, Index]() { if (WeakMenu.IsValid()) { WeakMenu->ChooseDeleteSlot(Index, true); } },
+			[WeakMenu]() { if (WeakMenu.IsValid()) { WeakMenu->GoBack(); } }, Focus);
+		break;
+	}
 	case EMeridianMenuScreen::None:
 		break;
 	}

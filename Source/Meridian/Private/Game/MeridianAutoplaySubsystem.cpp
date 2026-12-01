@@ -329,7 +329,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	// --- Main menu ---
 	{
 		FStep Step;
-		Step.Name = TEXT("Main menu at launch; Continue offered for the existing save");
+		Step.Name = TEXT("Main menu at launch, in the latest save's settings; Continue offered for the save in slot 1");
 		Step.TimeoutSeconds = 60.0f;
 		Step.Run = [this, FrontEnd, Menu](double, FString& Note) -> EStatus
 		{
@@ -337,14 +337,29 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			{
 				return EStatus::Running;
 			}
+			// The menu took the most recent save's settings (a previous run's text size and music level).
+			const int32 Latest = FrontEnd()->FindLatestSlot();
+			FMeridianSaveData LatestSave;
+			bool bBackup = false;
+			const bool bAdopted = Latest == INDEX_NONE
+				|| (UMeridianSaveSubsystem::ReadProfileFromSlots(FrontEnd()->GetSlotProfileId(Latest), LatestSave, bBackup).IsOk()
+					&& FMath::IsNearlyEqual(LatestSave.Settings.Accessibility.TextScale, FrontEnd()->GetSettings().Accessibility.TextScale)
+					&& FMath::IsNearlyEqual(LatestSave.Settings.Audio.MusicVolume, FrontEnd()->GetSettings().Audio.MusicVolume));
+			// The run plays in slot 1; slots 2 and 3 start empty (a run that stopped early may have left them).
+			for (int32 Index = 1; Index < UMeridianFrontEndSubsystem::SlotCount; ++Index)
+			{
+				FrontEnd()->DeleteSlot(Index, /*bConfirmed*/ true);
+			}
+			FrontEnd()->SelectSlot(0);
 			if (!FrontEnd()->HasSaveFiles())
 			{
 				FrontEnd()->PrepareNewGame(true); // first run on this machine: make the save the menu should offer
 			}
 			FText Summary;
 			const bool bContinue = FrontEnd()->GetContinueInfo(Summary);
-			Note = FString::Printf(TEXT("continue=%d '%s' widget=%d"), bContinue ? 1 : 0, *Summary.ToString(), Menu()->IsWidgetOnScreen() ? 1 : 0);
-			return bContinue ? EStatus::Passed : EStatus::Failed;
+			Note = FString::Printf(TEXT("continue=%d '%s' widget=%d launch text=%.2f music=%.2f (latest slot %d)"), bContinue ? 1 : 0, *Summary.ToString(),
+				Menu()->IsWidgetOnScreen() ? 1 : 0, FrontEnd()->GetSettings().Accessibility.TextScale, FrontEnd()->GetSettings().Audio.MusicVolume, Latest + 1);
+			return bContinue && bAdopted && Summary.ToString().StartsWith(TEXT("Slot 1")) ? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}
@@ -2131,6 +2146,104 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			const bool bContinue = FrontEnd()->GetContinueInfo(Summary);
 			Note = FString::Printf(TEXT("continue='%s'"), *Summary.ToString());
 			return IsMapLoaded(TEXT("L_MainMenu")) && Menu()->GetScreen() == EMeridianMenuScreen::Main && bContinue ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	// --- Save slots (decision 0015) ---
+	{
+		FStep Step;
+		Step.Name = TEXT("Load Game lists three slots: slot 1 holds the campaign; empty slots cannot be loaded");
+		Step.Run = [Menu, FrontEnd](double, FString& Note) -> EStatus
+		{
+			Menu()->ShowSaveSlots(/*bForNewGame*/ false);
+			const TArray<FMeridianSaveSlotInfo> Slots = FrontEnd()->GetSlots();
+			Menu()->ChooseSlot(1); // empty: refused with a message, nothing loaded
+			for (const FMeridianSaveSlotInfo& Info : Slots)
+			{
+				Note += Info.Summary.ToString() + TEXT(" | ");
+			}
+			Note += Menu()->GetStatusText().ToString();
+			return Menu()->GetScreen() == EMeridianMenuScreen::SaveSlots && Slots.Num() == 3 && Slots[0].bReadable && !Slots[1].bHasFiles && !Slots[2].bHasFiles
+				&& !Menu()->GetStatusText().IsEmpty() && FrontEnd()->GetSelectedSlot() == 0 ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<FDateTime> SlotOneSaved = MakeShared<FDateTime>();
+		FStep Step;
+		Step.Name = TEXT("New Game in empty slot 2 starts at once (no confirmation); slot 1 is untouched");
+		Step.Run = [Menu, FrontEnd, SlotOneSaved](double, FString& Note) -> EStatus
+		{
+			*SlotOneSaved = FrontEnd()->GetSlotInfo(0).LastSavedUtc;
+			Menu()->GoBack();
+			Menu()->ShowSaveSlots(/*bForNewGame*/ true);
+			Menu()->ChooseSlot(1);
+			const bool bAsked = Menu()->GetScreen() == EMeridianMenuScreen::ConfirmNewGame;
+			Note = FString::Printf(TEXT("selected=%d asked=%d slot2=%d"), FrontEnd()->GetSelectedSlot() + 1, bAsked ? 1 : 0, FrontEnd()->GetSlotInfo(1).bReadable ? 1 : 0);
+			return !bAsked && FrontEnd()->GetSelectedSlot() == 1 && FrontEnd()->GetSlotInfo(1).bReadable && FrontEnd()->GetSlotInfo(0).LastSavedUtc == *SlotOneSaved
+				? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	Steps.Add(ArriveIn(TEXT("Slot 2: the new game arrives in The Meridian"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
+	{
+		FStep Step;
+		Step.Name = TEXT("Slot 2 is a fresh game (prologue active, nothing of slot 1's progress) with the player's settings");
+		Step.Run = [this, Profile, FrontEnd](double, FString& Note) -> EStatus
+		{
+			const FMeridianSaveData* Active = Profile();
+			if (!Active || GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W00.StationBetween")) != EMeridianQuestState::Active)
+			{
+				return EStatus::Running;
+			}
+			Note = FString::Printf(TEXT("profile=%s text=%.2f"), *Active->ProfileId, Active->Settings.Accessibility.TextScale);
+			return Active->ProfileId == FrontEnd()->GetSlotProfileId(1) && !QuestDone(TEXT("Quest.W00.Convergence")) && !QuestDone(TEXT("Quest.W01.ReturnToMeridian"))
+				&& FMath::IsNearlyEqual(Active->Settings.Accessibility.TextScale, 1.25f)
+				&& MeridianControls::KeyFor(Active->Settings.Controls, TEXT("Interact")) == EKeys::F
+				? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
+	{
+		TSharedRef<bool> bAsked = MakeShared<bool>(false);
+		FStep Step;
+		Step.Name = TEXT("Return to the main menu from slot 2; Continue now offers slot 2, the latest save");
+		Step.TimeoutSeconds = 60.0f;
+		Step.Run = [this, Menu, FrontEnd, bAsked](double, FString& Note) -> EStatus
+		{
+			if (!*bAsked)
+			{
+				Menu()->TogglePauseMenu();
+				Menu()->ChooseReturnToMenu(true);
+				*bAsked = true;
+				return EStatus::Running;
+			}
+			FText Summary;
+			const bool bContinue = FrontEnd()->GetContinueInfo(Summary);
+			Note = FString::Printf(TEXT("continue='%s'"), *Summary.ToString());
+			return IsMapLoaded(TEXT("L_MainMenu")) && Menu()->GetScreen() == EMeridianMenuScreen::Main && bContinue && Summary.ToString().StartsWith(TEXT("Slot 2"))
+				? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
+	{
+		FStep Step;
+		Step.Name = TEXT("Delete slot 2: it asks first and Cancel keeps it; confirmed, it is gone and Continue offers slot 1 again");
+		Step.Run = [this, Menu, FrontEnd](double, FString& Note) -> EStatus
+		{
+			Menu()->ShowSaveSlots(/*bForNewGame*/ false);
+			Menu()->ChooseDeleteSlot(1, false);
+			const bool bAsked = Menu()->GetScreen() == EMeridianMenuScreen::ConfirmDeleteSave;
+			Menu()->GoBack();
+			const bool bKept = Menu()->GetScreen() == EMeridianMenuScreen::SaveSlots && FrontEnd()->GetSlotInfo(1).bReadable;
+			Menu()->ChooseDeleteSlot(1, true);
+			const bool bGone = !FrontEnd()->GetSlotInfo(1).bHasFiles && !GetGameInstance()->GetSubsystem<UMeridianSaveSubsystem>()->HasActiveProfile();
+			Menu()->GoBack();
+			FText Summary;
+			const bool bContinue = FrontEnd()->GetContinueInfo(Summary);
+			Note = FString::Printf(TEXT("asked=%d kept=%d gone=%d continue='%s'"), bAsked ? 1 : 0, bKept ? 1 : 0, bGone ? 1 : 0, *Summary.ToString());
+			return bAsked && bKept && bGone && Menu()->GetScreen() == EMeridianMenuScreen::Main && bContinue && Summary.ToString().StartsWith(TEXT("Slot 1"))
+				? EStatus::Passed : EStatus::Failed;
 		};
 		Steps.Add(Step);
 	}

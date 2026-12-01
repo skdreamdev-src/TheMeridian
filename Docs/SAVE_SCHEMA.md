@@ -15,6 +15,8 @@ One profile = two slots in the engine's save directory (`Saved/SaveGames/` in ed
 
 `ProfileId` is 1–32 characters of `[A-Za-z0-9_]`, because it becomes part of the file name.
 
+**Save slots (decision 0015):** the game offers three slots, `Slot1`, `Slot2` and `Slot3`. Each is one profile with the two files above. `-MeridianSaveSlots=<Name>` uses `<Name>1`–`<Name>3` instead; the autoplay uses `Autoplay`. Slots did not change the file format: a save from before M11 is `Slot1`.
+
 ## File layout
 
 | Offset | Type | Field |

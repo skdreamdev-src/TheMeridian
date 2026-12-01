@@ -16,7 +16,10 @@ enum class EMeridianMenuScreen : uint8
 	ConfirmReturnToMenu,
 	Settings,
 	/** The finale's epilogue: the ending and what the player changed; Continue returns to the Meridian. */
-	Epilogue
+	Epilogue,
+	/** The save-slot picker, for New Game or Load Game (decision 0015). */
+	SaveSlots,
+	ConfirmDeleteSave
 };
 
 /**
@@ -64,6 +67,17 @@ public:
 	void ShowEpilogue(const TArray<FText>& Lines);
 	const TArray<FText>& GetEpilogueLines() const { return EpilogueLines; }
 
+	/** The save-slot picker: for a new game (any slot; a filled one asks first) or to load a save (with Delete). */
+	void ShowSaveSlots(bool bForNewGame);
+	bool IsSlotPickerForNewGame() const { return bSlotsForNewGame; }
+
+	/** A slot was chosen in the picker: start a new game there, or load it. */
+	void ChooseSlot(int32 Index);
+
+	/** Delete in the picker: unconfirmed opens the confirmation (Cancel focused); confirmed deletes the slot's save. */
+	void ChooseDeleteSlot(int32 Index, bool bConfirmed);
+	int32 GetPendingDeleteSlot() const { return PendingDeleteSlot; }
+
 	/** Escape / B: one step back (settings -> previous screen, confirmation -> its menu, pause -> resume). */
 	void GoBack();
 
@@ -89,6 +103,9 @@ private:
 
 	EMeridianMenuScreen Screen = EMeridianMenuScreen::None;
 	EMeridianMenuScreen SettingsReturnScreen = EMeridianMenuScreen::Main;
+	EMeridianMenuScreen ConfirmNewGameReturnScreen = EMeridianMenuScreen::Main;
+	bool bSlotsForNewGame = false;
+	int32 PendingDeleteSlot = INDEX_NONE;
 	TSharedPtr<SWidget> Widget;
 	TWeakObjectPtr<class UGameViewportClient> WidgetViewport;
 	FText StatusText;

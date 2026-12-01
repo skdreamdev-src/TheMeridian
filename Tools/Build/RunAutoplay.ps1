@@ -30,7 +30,7 @@ Remove-Item $Report -ErrorAction SilentlyContinue
 
 $AudioMode = $(if ($NoSound) { '-nosound' } else { '-DeterministicAudio' })
 $Common = @('-nullrhi', $AudioMode, '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
-    '-MeridianProfile=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
+    '-MeridianSaveSlots=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
 if ($GameExe) {
     # A packaged game is a GUI-subsystem program: PowerShell does not wait for it with the call operator.
     $Quoted = $Common | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }

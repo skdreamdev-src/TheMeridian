@@ -11,7 +11,7 @@ class AMeridianCharacter;
 /**
  * Vertical-slice smoke test that plays the real game (editor -game or a packaged build) with no GPU:
  *
- *   UnrealEditor-Cmd.exe Meridian.uproject -game -nullrhi -nosound -MeridianAutoplay -MeridianNewGame -MeridianProfile=Autoplay
+ *   UnrealEditor-Cmd.exe Meridian.uproject -game -nullrhi -nosound -MeridianAutoplay -MeridianNewGame -MeridianSaveSlots=Autoplay
  *
  * It drives the real character through the graybox hub and Echoes maps (teleporting next to each target and
  * using the same interact/ability calls as the input bindings), checks every quest step, refusal, portal

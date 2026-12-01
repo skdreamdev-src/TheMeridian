@@ -34,6 +34,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Meridian|Save")
 	bool HasActiveProfile() const { return bHasActiveProfile; }
 
+	/** Forgets the in-memory profile without saving it (its save slot was deleted from the main menu). */
+	void CloseActiveProfile() { ActiveProfile = FMeridianSaveData(); bHasActiveProfile = false; }
+
 	/** Null when no profile is active. */
 	FMeridianSaveData* GetActiveProfile() { return bHasActiveProfile ? &ActiveProfile : nullptr; }
 	const FMeridianSaveData* GetActiveProfile() const { return bHasActiveProfile ? &ActiveProfile : nullptr; }

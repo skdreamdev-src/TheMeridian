@@ -9,7 +9,7 @@ class UMeridianWorldDefinition;
 
 /**
  * Game mode for the hub and every world map:
- *  - makes sure a profile is active (loads -MeridianProfile=<Id>, default "Slot1"; -MeridianNewGame starts fresh);
+ *  - makes sure a profile is active (loads the front end's selected slot, the most recent save; -MeridianNewGame starts fresh);
  *  - spawns the player at the arrival point the pending travel or the profile asks for;
  *  - completes a pending portal travel once the player exists (NotifyArrivalComplete) and autosaves;
  *  - turns quest events into player feedback.
