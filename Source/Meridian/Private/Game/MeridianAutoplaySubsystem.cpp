@@ -47,7 +47,7 @@
 
 namespace
 {
-	constexpr double AutoplayRunTimeout = 600.0;
+	constexpr double AutoplayRunTimeout = 3600.0; // real seconds: only a safety net (step timeouts count game time)
 	constexpr double AutoplaySettleSeconds = 0.35; // let the camera follow a teleport before interacting
 }
 
@@ -2853,7 +2853,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	{
 		FStep Step;
 		Step.Name = TEXT("Wait at the edge until the guardian has calmed and is walking north, away from the crossing");
-		Step.TimeoutSeconds = 60.0f;
+		Step.TimeoutSeconds = 90.0f; // two full patrol cycles
 		Step.Run = [GuardianActor](double, FString& Note) -> EStatus
 		{
 			const AMeridianSecurityDetector* Rex = GuardianActor();
@@ -3257,14 +3257,19 @@ bool UMeridianAutoplaySubsystem::Tick(float DeltaTime)
 
 	FStep& Step = Steps[StepIndex];
 	FString Note;
-	const double Elapsed = Now - StepStart;
+	// Steps are timed in game seconds, so a busy machine (a slower game) does not fail them; a world that stops
+	// advancing still fails on the real-time backstop.
+	const UWorld* World = GetGameWorld();
+	StepGameElapsed += World ? World->GetDeltaSeconds() : DeltaTime;
+	const double Elapsed = StepGameElapsed;
+	const double RealElapsed = Now - StepStart;
 	EStepStatus Status = Step.Run(Elapsed, Note);
 	if (!Note.IsEmpty())
 	{
 		LastNote = Note;
 	}
 	Note = LastNote;
-	if (Status == EStepStatus::Running && Elapsed > Step.TimeoutSeconds)
+	if (Status == EStepStatus::Running && (Elapsed > Step.TimeoutSeconds || RealElapsed > Step.TimeoutSeconds * 6.0 + 60.0))
 	{
 		Status = EStepStatus::Failed;
 		Note = TEXT("timed out; ") + Note;
@@ -3283,6 +3288,7 @@ bool UMeridianAutoplaySubsystem::Tick(float DeltaTime)
 	}
 	++StepIndex;
 	StepStart = Now;
+	StepGameElapsed = 0.0;
 	LastNote.Reset();
 	return true;
 }

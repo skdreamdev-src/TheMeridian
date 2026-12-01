@@ -66,6 +66,8 @@ private:
 	TArray<FStepResult> Results;
 	int32 StepIndex = 0;
 	double StepStart = 0.0;
+	/** Game seconds since the current step started (world delta time). */
+	double StepGameElapsed = 0.0;
 	double RunStart = 0.0;
 	FString LastNote;
 	bool bFinished = false;
