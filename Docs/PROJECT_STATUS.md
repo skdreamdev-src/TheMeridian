@@ -391,4 +391,8 @@ C2, C3, C4 and C9 were resolved by decision 0001.
 | ID | Risk | Status |
 |---|---|---|
 | R1 | No suitable GPU; RDP session | **Open, blocking visual milestones** |
-| R2 | 
+| R2 | Blender/audio tools missing | **Closed:** Blender 5.3.0 and Audacity 4.0.2 installed (§4) |
+| R3 | MSVC banned-range | **Closed:** UBT accepted 14.44.35229 |
+| R4 | Long paths | Mitigated by `D:\Dev\TheMeridian` and `core.longpaths=true` |
+| R5 | Module rename cost | Mitigated by neutral code name `Meridian` |
+| R6 | Scope | Milestone gates unchanged; vertical slice first |
