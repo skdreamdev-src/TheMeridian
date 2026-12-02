@@ -13,6 +13,10 @@ Rendered by the full-campaign autoplay on the packaged Windows build: graybox le
 |---|---|---|
 | ![Real gravity](Docs/Evidence/previews/04_real_gravity.gif) | ![Train](Docs/Evidence/previews/03_train.gif) | ![Chase](Docs/Evidence/previews/06_guardian_chase.gif) |
 
+| The Field Book: journal | The Field Book: map | A side mission: the tablet's past (Memory Vision) |
+|---|---|---|
+| ![Journal](Docs/Evidence/stills/011_field_book_the_tab_view_key_opens_the_journal.jpg) | ![Map](Docs/Evidence/stills/012_field_book_map_north_up_sketch_nearby_landmark.jpg) | ![Artifact Provenance](Docs/Evidence/stills/049_memory_vision_on_the_tablet_carried_up_out_of_t.jpg) |
+
 | Path | Purpose |
 |---|---|
 | `CLAUDE.md` | Mandatory project rules for Claude Code (handoff copy plus one path note). |
