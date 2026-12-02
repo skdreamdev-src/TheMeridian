@@ -2,7 +2,10 @@
 #include "Engine/GameInstance.h"
 #include "Game/MeridianControls.h"
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
 #include "UI/MeridianFieldBook.h"
 #include "UI/MeridianMenuSubsystem.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -56,7 +59,7 @@ namespace
 			const FVector Max = View.Bounds.Max;
 			const double Across = FMath::Max(Max.Y - Min.Y, 1000.0); // west to east
 			const double Up = FMath::Max(Max.X - Min.X, 1000.0);     // south to north
-			const double Scale = FMath::Min((Size.X - 60.0) / Across, (Size.Y - 50.0) / Up);
+			const double Scale = FMath::Min((Size.X - 60.0) / Across, (Size.Y - 36.0) / Up);
 			const FVector2D Centre((Min.Y + Max.Y) * 0.5, (Min.X + Max.X) * 0.5);
 			auto ToLocal = [&](const FVector& Point)
 			{
@@ -74,12 +77,30 @@ namespace
 			FSlateDrawElement::MakeText(Out, Layer + 1, Geometry.ToPaintGeometry(FVector2D(80.0f, 18.0f), FSlateLayoutTransform(FVector2D(20.0f + Bar, Size.Y - 24.0f))),
 				FString(TEXT("10 m")), Font, ESlateDrawEffect::None, MenuDim);
 
+			// The player: an arrow along the view's heading (yaw 0 looks north, 90 east). Its place is taken first.
+			const FVector2D Player = ToLocal(View.PlayerLocation);
+			TArray<FSlateRect> Taken = { FSlateRect(Player.X - 16.0f, Player.Y - 16.0f, Player.X + 16.0f, Player.Y + 16.0f) };
+			const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+			auto Overlaps = [&Taken](const FSlateRect& Rect)
+			{
+				return Taken.ContainsByPredicate([&Rect](const FSlateRect& Other) { return FSlateRect::DoRectanglesIntersect(Rect, Other); });
+			};
+			auto Rank = [](EMeridianMapMarkerKind Kind)
+			{
+				return Kind == EMeridianMapMarkerKind::Objective ? 0 : Kind == EMeridianMapMarkerKind::Gate ? 1 : Kind == EMeridianMapMarkerKind::Arrival ? 2 : 3;
+			};
+			TArray<const FMeridianMapMarker*> Order;
 			for (const FMeridianMapMarker& Marker : View.Markers)
 			{
-				const FVector2D At = ToLocal(Marker.Location);
+				Order.Add(&Marker);
+			}
+			Order.StableSort([&Rank](const FMeridianMapMarker& A, const FMeridianMapMarker& B) { return Rank(A.Kind) < Rank(B.Kind); });
+			for (const FMeridianMapMarker* Marker : Order)
+			{
+				const FVector2D At = ToLocal(Marker->Location);
 				float Half = 4.0f;
 				FLinearColor Colour = LandmarkColour;
-				switch (Marker.Kind)
+				switch (Marker->Kind)
 				{
 				case EMeridianMapMarkerKind::Objective: Half = 7.0f; Colour = ObjectiveColour; break;
 				case EMeridianMapMarkerKind::Gate: Half = 6.0f; Colour = GateColour; break;
@@ -88,20 +109,41 @@ namespace
 				}
 				FSlateDrawElement::MakeBox(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2D(Half * 2.0f, Half * 2.0f), FSlateLayoutTransform(At - FVector2D(Half, Half))),
 					White, ESlateDrawEffect::None, Colour);
-				FSlateDrawElement::MakeText(Out, Layer + 3, Geometry.ToPaintGeometry(FVector2D(320.0f, 20.0f), FSlateLayoutTransform(At + FVector2D(Half + 4.0f, -9.0f))),
-					Marker.Label, Marker.Kind == EMeridianMapMarkerKind::Objective ? Bold : Font, ESlateDrawEffect::None, Colour);
+				Taken.Add(FSlateRect(At.X - Half, At.Y - Half, At.X + Half, At.Y + Half));
+
+				const bool bObjective = Marker->Kind == EMeridianMapMarkerKind::Objective;
+				const FSlateFontInfo& LabelFont = bObjective ? Bold : Font;
+				const FVector2D Text = Measure->Measure(Marker->Label, LabelFont);
+				const FVector2D Places[] = { At + FVector2D(Half + 4.0f, -Text.Y * 0.5f), At - FVector2D(Half + 4.0f + Text.X, Text.Y * 0.5f),
+					At + FVector2D(-Text.X * 0.5f, -Half - 2.0f - Text.Y), At + FVector2D(-Text.X * 0.5f, Half + 2.0f) };
+				const FVector2D* Chosen = nullptr;
+				for (const FVector2D& Place : Places)
+				{
+					const FSlateRect Rect(Place.X, Place.Y, Place.X + Text.X, Place.Y + Text.Y);
+					if (Rect.Left >= 0.0f && Rect.Right <= Size.X && Rect.Top >= 0.0f && Rect.Bottom <= Size.Y && !Overlaps(Rect))
+					{
+						Chosen = &Place;
+						break;
+					}
+				}
+				if (!Chosen && bObjective)
+				{
+					Chosen = &Places[0]; // the tracked objective is always named (also listed under the map)
+				}
+				if (Chosen)
+				{
+					Taken.Add(FSlateRect(Chosen->X, Chosen->Y, Chosen->X + Text.X, Chosen->Y + Text.Y));
+					FSlateDrawElement::MakeText(Out, Layer + 3, Geometry.ToPaintGeometry(Text, FSlateLayoutTransform(*Chosen)), Marker->Label, LabelFont,
+						ESlateDrawEffect::None, Colour);
+				}
 			}
 
-			// The player: an arrow along the view's heading (yaw 0 looks north, 90 east).
-			const FVector2D Player = ToLocal(View.PlayerLocation);
 			const float Yaw = FMath::DegreesToRadians(View.PlayerYaw);
 			const FVector2D Forward(FMath::Sin(Yaw), -FMath::Cos(Yaw));
 			const FVector2D Side(-Forward.Y, Forward.X);
 			const TArray<FVector2D> Arrow = { Player + Forward * 15.0, Player - Forward * 8.0 + Side * 9.0, Player - Forward * 3.0,
 				Player - Forward * 8.0 - Side * 9.0, Player + Forward * 15.0 };
 			FSlateDrawElement::MakeLines(Out, Layer + 4, Geometry.ToPaintGeometry(), Arrow, ESlateDrawEffect::None, FLinearColor::White, true, 3.0f);
-			FSlateDrawElement::MakeText(Out, Layer + 4, Geometry.ToPaintGeometry(FVector2D(60.0f, 20.0f), FSlateLayoutTransform(Player + FVector2D(14.0f, 6.0f))),
-				NSLOCTEXT("Meridian", "MapYou", "You"), Bold, ESlateDrawEffect::None, FLinearColor::White);
 			return Layer + 4;
 		}
 
@@ -115,12 +157,12 @@ namespace
 		return SNew(SButton)
 			.HAlign(HAlign_Center)
 			.VAlign(VAlign_Center)
-			.ContentPadding(FMargin(12.0f, 8.0f))
+			.ContentPadding(FMargin(2.0f, 8.0f))
 			.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
 			[
 				SNew(STextBlock)
 					.Text(bCurrent ? FText::Format(NSLOCTEXT("Meridian", "CurrentTab", "[ {0} ]"), MeridianFieldBook::TabName(Tab)) : MeridianFieldBook::TabName(Tab))
-					.Font(MenuFont(FrontEnd, 18.0f, bCurrent))
+					.Font(MenuFont(FrontEnd, 17.0f, bCurrent))
 					.ColorAndOpacity(bCurrent ? MenuAccent : MenuText)
 					.Justification(ETextJustify::Center)
 			];

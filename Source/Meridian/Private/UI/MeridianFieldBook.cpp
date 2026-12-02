@@ -647,7 +647,12 @@ namespace MeridianFieldBook
 				}
 			}
 			const FText Progress = FText::Format(NSLOCTEXT("Meridian", "RouteProgress", "{0} of {1} main missions"), Route.MainDone, Route.MainTotal);
-			if (Route.bHere)
+			if (World->WorldId == MeridianTags::World_W00_Meridian)
+			{
+				Route.Status = Route.bHere ? NSLOCTEXT("Meridian", "HubHere", "You are here. The station between the worlds.")
+					: NSLOCTEXT("Meridian", "HubAway", "The station between the worlds. Every open gate leads back here.");
+			}
+			else if (Route.bHere)
 			{
 				Route.Status = FText::Format(NSLOCTEXT("Meridian", "RouteHere", "You are here. {0}."), Progress);
 			}
