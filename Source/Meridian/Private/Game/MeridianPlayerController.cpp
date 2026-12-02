@@ -36,6 +36,7 @@ void AMeridianPlayerController::UpdateRotation(float DeltaTime)
 		ViewTo = Physical;
 		ViewRollAxis = GetControlRotation().Vector();
 		ViewAlpha = bCut ? 1.0f : 0.0f;
+		++(bCut ? ViewCuts : ViewRolls);
 	}
 	if (ViewAlpha < 1.0f)
 	{

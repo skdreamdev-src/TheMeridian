@@ -24,6 +24,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Game/MeridianCharacter.h"
+#include "Game/MeridianPlayerController.h"
 #include "Game/MeridianDialogueSubsystem.h"
 #include "Game/MeridianFeedbackSubsystem.h"
 #include "Game/MeridianFrontEndSubsystem.h"
@@ -2290,10 +2291,12 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		TSharedRef<int32> Before = MakeShared<int32>(0);
 		TSharedRef<bool> bInstant = MakeShared<bool>(false);
 		TSharedRef<double> TurnedAt = MakeShared<double>(0.0);
+		TSharedRef<int32> CutsBefore = MakeShared<int32>(0);
+		TSharedRef<int32> RollsBefore = MakeShared<int32>(0);
 		FStep Step;
 		Step.Name = TEXT("Comfort option on (gravity turns cut instantly: the view is over at once); walk off the ceiling's end: you fall up out of the room and are set back at the door, the right way up");
 		Step.TimeoutSeconds = 40.0f;
-		Step.Run = [this, Phase, Before, bInstant, TurnedAt, RoomBounds, SetTiming, GravityIs, OnCeiling, PlayerNear](double, FString& Note) -> EStatus
+		Step.Run = [this, Phase, Before, bInstant, TurnedAt, CutsBefore, RollsBefore, RoomBounds, SetTiming, GravityIs, OnCeiling, PlayerNear](double, FString& Note) -> EStatus
 		{
 			AMeridianCharacter* Player = GetPlayer();
 			const AMeridianGravityRoom* Room = RoomBounds();
@@ -2307,6 +2310,11 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			{
 				SetTiming(EMeridianTimingAssist::Standard, true);
 				*Before = Room->GetResets();
+				if (const AMeridianPlayerController* View = Cast<AMeridianPlayerController>(Player->GetController()))
+				{
+					*CutsBefore = View->GetViewCuts();
+					*RollsBefore = View->GetViewRolls();
+				}
 				Player->GetCharacterMovement()->StopMovementImmediately();
 				Player->SetActorLocation(FVector(300, -4000, 110), false, nullptr, ETeleportType::TeleportPhysics);
 				*Phase = 1;
@@ -2326,16 +2334,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			}
 			if (*Phase == 2)
 			{
-				// With the option on, the view is over within a moment (no 0.6 s roll).
-				const APlayerController* Controller = Cast<APlayerController>(Player->GetController());
-				if (Controller && FMath::Abs(Controller->GetControlRotation().Roll) > 150.0f)
+				// With the option on, the view cut to the new floor instead of rolling (counted by the controller, so the check
+				// does not depend on the frame rate: at 3 frames per second even the 0.6 s roll is over in two frames).
+				const AMeridianPlayerController* View = Cast<AMeridianPlayerController>(Player->GetController());
+				if (View && (View->GetViewCuts() != *CutsBefore || View->GetViewRolls() != *RollsBefore))
 				{
-					*bInstant = Now - *TurnedAt < 0.2;
+					*bInstant = View->GetViewCuts() == *CutsBefore + 1 && View->GetViewRolls() == *RollsBefore;
 					*Phase = 3;
 				}
-				else if (Now - *TurnedAt > 0.5)
+				else if (Now - *TurnedAt > 2.0)
 				{
-					*Phase = 3; // not cut: bInstant stays false and the step fails at the end
+					*Phase = 3; // the view never turned: bInstant stays false and the step fails at the end
 				}
 				return EStatus::Running;
 			}

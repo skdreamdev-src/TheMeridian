@@ -17,6 +17,10 @@ class MERIDIAN_API AMeridianPlayerController : public APlayerController
 public:
 	virtual void UpdateRotation(float DeltaTime) override;
 
+	/** How many gravity turns the view cut to (comfort option, resets) and how many it rolled through (tests). */
+	int32 GetViewCuts() const { return ViewCuts; }
+	int32 GetViewRolls() const { return ViewRolls; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -27,4 +31,6 @@ private:
 	FVector ViewTo = FVector::DownVector;
 	FVector ViewRollAxis = FVector::ForwardVector;
 	float ViewAlpha = 1.0f;
+	int32 ViewCuts = 0;
+	int32 ViewRolls = 0;
 };
