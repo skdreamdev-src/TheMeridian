@@ -11,6 +11,10 @@ anything is written into the (public) repository, these are replaced:
     plus every literal listed in ~/.meridian-sync/redact-terms.txt (one per line; kept outside the
     repository so the secrets themselves are never published) -> [redacted]
 
+A transcript larger than PART_BYTES is written as numbered parts (<name>.part001.jsonl, ...), split at line
+boundaries: GitHub rejects files over 100 MB, and a session transcript only grows at its end, so finished parts
+never change again.
+
 Usage: python -I Tools/Sync/export_claude_sessions.py [--source DIR] [--dest DIR] [--self-test]
 """
 
@@ -33,6 +37,7 @@ AFS_TOKEN_RE = re.compile(r"(SecurityToken=)[0-9A-Fa-f]{16,}")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL)
 HEX32_RE = re.compile(r"(?<![0-9A-Za-z])[0-9A-F]{32}(?![0-9A-Za-z])")
 TERMS_FILE = Path.home() / ".meridian-sync" / "redact-terms.txt"
+PART_BYTES = 40 * 1024 * 1024
 CLAUDE_CONFIG = Path.home() / ".claude.json"
 
 
@@ -76,6 +81,34 @@ def redact(text: str, private_terms: list[str] | None = None) -> str:
     return EMAIL_RE.sub(replace_email, text)
 
 
+def split_parts(text: str, limit: int = PART_BYTES) -> list[str]:
+    """The whole text if it fits in limit bytes; otherwise parts of at most limit bytes, cut after a newline.
+
+    The cut points depend only on the text before them, so appending to a transcript never changes a finished part.
+    A single line longer than limit becomes a part of its own.
+    """
+    if len(text.encode("utf-8")) <= limit:
+        return [text]
+    parts: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.splitlines(keepends=True):
+        line_bytes = len(line.encode("utf-8"))
+        if current and size + line_bytes > limit:
+            parts.append("".join(current))
+            current, size = [], 0
+        current.append(line)
+        size += line_bytes
+    if current:
+        parts.append("".join(current))
+    return parts
+
+
+def write_if_changed(target: Path, text: str) -> None:
+    if not target.exists() or target.read_text(encoding="utf-8", errors="replace") != text:
+        target.write_text(text, encoding="utf-8", newline="")
+
+
 def export(source: Path, dest: Path) -> int:
     if not source.is_dir():
         print(f"No session folder at {source}; nothing exported.")
@@ -89,9 +122,17 @@ def export(source: Path, dest: Path) -> int:
         target = dest / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         text = transcript.read_text(encoding="utf-8", errors="replace")
-        redacted = redact(text)
-        if not target.exists() or target.read_text(encoding="utf-8", errors="replace") != redacted:
-            target.write_text(redacted, encoding="utf-8", newline="")
+        parts = split_parts(redact(text))
+        if len(parts) == 1:
+            outputs = {target: parts[0]}
+        else:
+            outputs = {target.with_name(f"{target.stem}.part{index:03d}.jsonl"): part for index, part in enumerate(parts, start=1)}
+        for path, part in outputs.items():
+            write_if_changed(path, part)
+        # Remove this transcript's outputs from an earlier layout (the single file once it is split, or extra parts).
+        for stale in [target, *target.parent.glob(f"{target.stem}.part*.jsonl")]:
+            if stale.exists() and stale not in outputs:
+                stale.unlink()
         count += 1
     print(f"Exported {count} session transcript(s) to {dest}")
     return 0
@@ -117,6 +158,13 @@ def self_test() -> int:
     checks["private user name redacted (case-insensitive)"] = "Jane.Doe42" not in private_out and "jane.doe42" not in private_out
     checks["bare 32-hex redacted"] = "FEDCBA9876543210FEDCBA9876543210" not in private_out
     checks["live private terms loaded"] = len(PRIVATE_TERMS) > 0
+    # Splitting: whole when small; parts within the limit, cut at line ends, rejoined exactly; stable when appended to.
+    lines = "".join(f'{{"n": {i}, "pad": "{"x" * 30}"}}\n' for i in range(100))
+    parts = split_parts(lines, limit=500)
+    checks["small text stays whole"] = split_parts("a\nb\n", limit=500) == ["a\nb\n"]
+    checks["parts within the limit"] = len(parts) > 1 and all(len(p.encode("utf-8")) <= 500 for p in parts)
+    checks["parts cut at line ends and rejoin exactly"] = all(p.endswith("\n") for p in parts) and "".join(parts) == lines
+    checks["appending keeps finished parts"] = split_parts(lines + '{"n": 100}\n', limit=500)[:-1] == parts[:-1]
     for name, passed in checks.items():
         print(f"{'PASS' if passed else 'FAIL'}: {name}")
     return 0 if all(checks.values()) else 1

@@ -84,7 +84,9 @@ try {
     if ((git -C $Repo remote) -notcontains 'origin') { git -C $Repo remote add origin $Remote }
     else { git -C $Repo remote set-url origin $Remote }
     # Repo-local credential helper: answers git (and Git LFS) with this account's token only.
-    git -C $Repo config --local --replace-all credential.https://github.com.helper ''
+    # (Unset, then add: Windows PowerShell drops an empty '' argument, so --replace-all with '' failed and every
+    # sync added one more copy of the helper.)
+    git -C $Repo config --local --unset-all credential.https://github.com.helper 2>$null
     git -C $Repo config --local --add credential.https://github.com.helper "!f() { test `"`$1`" = get && echo username=$Owner && echo password=`$GH_TOKEN; }; f"
 
     if ((Invoke-Logged 'git' @('-C', $Repo, 'push', '-u', 'origin', 'main')) -ne 0) { Write-SyncLog 'push failed'; exit 1 }
