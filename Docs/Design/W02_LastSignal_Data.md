@@ -29,6 +29,7 @@
 | `Quest.W02.RelayTower` (2.3) | Main | 2.2 | **Infiltrate:** EnterRelayTower · **Recover:** RecoverNetworkRecording | Evidence `Evidence.W02.NetworkRecording` |
 | `Quest.W02.RouteThatShouldNotExist` (2.4) | Main | 2.3 | **Relay:** ActivateTransitRelay · **Return:** ReturnThroughGate, RestoreTransitWing (hub) | `Anchor_LastSignal_Restored = true`; hub room `Hub.TransitWing`; evidence `Evidence.W02.TrainRoute` (the Last Train route, inbound to 6.3); unlock `World.W03.House` |
 | `Quest.W02.SurvivorSignal` | Side | 2.1 | **Answer:** FindSurvivorBeacon, AnswerFromAntenna | Evidence `Evidence.W02.SurvivorLog` |
+| `Quest.W02.HiddenBroadcast` | Side | 2.1 | **Broadcast:** FindTheJunction (service yard), FindTheCodeCache (market roof; refused before the junction is found), PlayTheBroadcast (refused without the code) | Evidence `Evidence.W02.HiddenBroadcast` (decision 0022) |
 
 ## Graybox layout (west to east)
 1. **Transit Underpass** (arrival):

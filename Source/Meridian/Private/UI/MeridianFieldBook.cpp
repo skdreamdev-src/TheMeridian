@@ -72,6 +72,15 @@ namespace MeridianFieldBook
 				{ TEXT("Evidence.W08.BasinDossier"), { TEXT("Basin Dossier"), TEXT("Everything learned about the basin and its guardian, archived in the Meridian.") } },
 				{ TEXT("Evidence.W08.DroneLog"), { TEXT("Drone Log"), TEXT("The research drone's last frames: the guardian, crossing the ash field, looking straight at it.") } },
 				{ TEXT("Evidence.W08.BasinRoster"), { TEXT("Basin Roster"), TEXT("The sauropods, the armoured herbivore and the river-edge hunter, each observed from a respectful distance.") } },
+				// Side missions added in decision 0022.
+				{ TEXT("Evidence.W01.TabletProvenance"), { TEXT("Tablet Provenance"), TEXT("A researcher carried the archive's index tablet up to the terrace as the water rose, then went back down for the others.") } },
+				{ TEXT("Evidence.W02.HiddenBroadcast"), { TEXT("Hidden Broadcast"), TEXT("A loop kept alive in an old junction: a calm announcer reading out the streets the network was told to forget.") } },
+				{ TEXT("Evidence.W03.ObjectHistories"), { TEXT("Object Histories"), TEXT("A coat stand, a reading lamp and a sideboard remember the same evening: someone packed for a long journey and never left.") } },
+				{ TEXT("Evidence.W04.NestSurvey"), { TEXT("Nest Survey"), TEXT("Two plover nests counted from the survey stakes: seven eggs, and no bird flushed by the count.") } },
+				{ TEXT("Evidence.W05.SpecimenLog"), { TEXT("Specimen Log"), TEXT("A coral fan and a tube-worm colony on the reef, both leaning toward the drowned city, against the current.") } },
+				{ TEXT("Evidence.W06.DriversLog"), { TEXT("The Driver's Logbook"), TEXT("Ilya's father's logbook from the yard office: the line's last run, and a junction marked 'do not trust the points'.") } },
+				{ TEXT("Evidence.W07.CartographerSketches"), { TEXT("The Cartographer's Sketches"), TEXT("Three sketches of the same gate, drawn from below, from above and from inside itself. 'All three are true.'") } },
+				{ TEXT("Evidence.W08.FossilMap"), { TEXT("Fossil Map"), TEXT("One thin layer of ash under the whole floodplain, laid down in a single day.") } },
 			};
 			return Table;
 		}

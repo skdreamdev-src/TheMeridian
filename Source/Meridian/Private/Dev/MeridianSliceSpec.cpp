@@ -43,7 +43,8 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		DescentWindow, SilentCity, HullOfTheAncients, SignalBelow, LostProbe, RuinChamber,
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
 		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, TurningRoom,
-		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, BasinRoster, Convergence };
+		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, BasinRoster, Convergence,
+		ArtifactProvenance, HiddenBroadcast, ObjectHistories, NestSurvey, SpecimenLog, DriversLog, CartographerSketches, FossilMap };
 	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
 	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread };
 	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio, PrimevalAudio })
@@ -65,7 +66,8 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, BasinRoster, FieldStudy, StationChoice, PrimevalAudio,
 		Convergence, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
-		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio };
+		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio,
+		ArtifactProvenance, HiddenBroadcast, ObjectHistories, NestSurvey, SpecimenLog, DriversLog, CartographerSketches, FossilMap };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -127,6 +129,14 @@ namespace MeridianSlice
 			{ TEXT("Quest.W08.ResearchDrone"), TEXT("A research drone came down in the basin. Recover its log.") },
 			{ TEXT("Quest.W08.BasinRoster"), TEXT("Three more species live in the basin. Observe each from a respectful distance.") },
 			{ TEXT("Quest.W00.Convergence"), TEXT("Every gate is open at once. Decide what the network becomes.") },
+			{ TEXT("Quest.W01.ArtifactProvenance"), TEXT("A carved tablet sits where it does not belong. Find out where it came from and put it back.") },
+			{ TEXT("Quest.W02.HiddenBroadcast"), TEXT("An old junction box still carries a broadcast loop. Find its code and play it.") },
+			{ TEXT("Quest.W03.ObjectHistories"), TEXT("Three ordinary things in the house remember the same evening.") },
+			{ TEXT("Quest.W04.NestSurvey"), TEXT("Count the plover nests from the survey stakes, without going close enough to flush the birds.") },
+			{ TEXT("Quest.W05.SpecimenLog"), TEXT("Log two reef specimens for the station's records.") },
+			{ TEXT("Quest.W06.DriversLog"), TEXT("Ilya's father drove this line. His logbook may still be in the yard office.") },
+			{ TEXT("Quest.W07.CartographerSketches"), TEXT("Sketches of one gate are hidden across the dream, each drawn from an impossible angle.") },
+			{ TEXT("Quest.W08.FossilMap"), TEXT("Map three fossil outcrops across the floodplain and compare what they hold.") },
 		};
 		const TCHAR* const* Summary = Summaries.Find(FName(QuestId));
 		return Summary ? FString(*Summary) : FString();
@@ -1056,6 +1066,31 @@ namespace MeridianSlice
 			Stage(TEXT("Observe"), { Objective(TEXT("ObserveBrachiosaurus")), Objective(TEXT("ObserveStegosaurus")), Objective(TEXT("ObserveSpinosaurus")) }) }, Factory);
 		S.BasinRoster->RewardEvidenceIds = { TEXT("Evidence.W08.BasinRoster") };
 
+		// One more side mission per world, from each world's optional-content list (decision 0022; Docs/Design/W0N data docs).
+		S.ArtifactProvenance = MakeQuestDef(TEXT("Quest.W01.ArtifactProvenance"), W01, EMeridianQuestCategory::Side, { S.RootsThroughStone->QuestId }, {
+			Stage(TEXT("Provenance"), { Objective(TEXT("FindTheTablet")), Objective(TEXT("ReadItsPast")), Objective(TEXT("ReturnItToItsPlinth")) }) }, Factory);
+		S.ArtifactProvenance->RewardEvidenceIds = { TEXT("Evidence.W01.TabletProvenance") };
+		S.HiddenBroadcast = MakeQuestDef(TEXT("Quest.W02.HiddenBroadcast"), W02, EMeridianQuestCategory::Side, { S.DistrictWithoutName->QuestId }, {
+			Stage(TEXT("Broadcast"), { Objective(TEXT("FindTheJunction")), Objective(TEXT("FindTheCodeCache")), Objective(TEXT("PlayTheBroadcast")) }) }, Factory);
+		S.HiddenBroadcast->RewardEvidenceIds = { TEXT("Evidence.W02.HiddenBroadcast") };
+		S.ObjectHistories = MakeQuestDef(TEXT("Quest.W03.ObjectHistories"), W03, EMeridianQuestCategory::Side, { S.TheInheritance->QuestId }, {
+			Stage(TEXT("Histories"), { Objective(TEXT("TouchTheCoatStand")), Objective(TEXT("TouchTheReadingLamp")), Objective(TEXT("TouchTheSideboard")) }) }, Factory);
+		S.ObjectHistories->RewardEvidenceIds = { TEXT("Evidence.W03.ObjectHistories") };
+		S.NestSurvey = MakeQuestDef(TEXT("Quest.W04.NestSurvey"), W04, EMeridianQuestCategory::Side, { S.BrokenCorridor->QuestId }, {
+			Stage(TEXT("Survey"), { Objective(TEXT("CountFromFirstStake")), Objective(TEXT("CountFromSecondStake")), Objective(TEXT("FileTheSurvey")) }) }, Factory);
+		S.NestSurvey->RewardEvidenceIds = { TEXT("Evidence.W04.NestSurvey") };
+		S.SpecimenLog = MakeQuestDef(TEXT("Quest.W05.SpecimenLog"), W05, EMeridianQuestCategory::Side, { S.DescentWindow->QuestId }, {
+			Stage(TEXT("Specimens"), { Objective(TEXT("LogTheCoralFan")), Objective(TEXT("LogTheTubeWorms")), Objective(TEXT("FileTheSpecimenLog")) }) }, Factory);
+		S.SpecimenLog->RewardEvidenceIds = { TEXT("Evidence.W05.SpecimenLog") };
+		S.DriversLog = MakeQuestDef(TEXT("Quest.W06.DriversLog"), W06, EMeridianQuestCategory::Side, { S.Passengers->QuestId }, {
+			Stage(TEXT("Logbook"), { Objective(TEXT("TalkToIlya")), Objective(TEXT("FindTheLogbook")), Objective(TEXT("GiveIlyaTheLogbook")) }) }, Factory);
+		S.DriversLog->RewardEvidenceIds = { TEXT("Evidence.W06.DriversLog") };
+		S.CartographerSketches = MakeQuestDef(TEXT("Quest.W07.CartographerSketches"), W07, EMeridianQuestCategory::Side, { S.MovingSanctuary->QuestId }, {
+			Stage(TEXT("Sketches"), { Objective(TEXT("FindFirstSketch")), Objective(TEXT("FindSecondSketch")), Objective(TEXT("FindThirdSketch")) }) }, Factory);
+		S.CartographerSketches->RewardEvidenceIds = { TEXT("Evidence.W07.CartographerSketches") };
+		S.FossilMap = MakeQuestDef(TEXT("Quest.W08.FossilMap"), W08, EMeridianQuestCategory::Side, { S.BeforeTheMap->QuestId }, {
+			Stage(TEXT("Outcrops"), { Objective(TEXT("MapFirstOutcrop")), Objective(TEXT("MapSecondOutcrop")), Objective(TEXT("MapThirdOutcrop")), Objective(TEXT("CompareTheLayers")) }) }, Factory);
+		S.FossilMap->RewardEvidenceIds = { TEXT("Evidence.W08.FossilMap") };
 		// Finale — The Convergence (Docs/Design/Finale_Convergence_Data.md): in The Meridian, after chapters 7 and 8.
 		S.Convergence = MakeQuestDef(TEXT("Quest.W00.Convergence"), W00, EMeridianQuestCategory::Main,
 			{ S.ConvergenceInterface->QuestId, S.GuardianOfTheBasin->QuestId }, {

@@ -110,6 +110,15 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* GuardianOfTheBasin = nullptr;      // 8.5
 	UMeridianQuestDefinition* ResearchDrone = nullptr;           // side
 	UMeridianQuestDefinition* BasinRoster = nullptr;             // side: the three named species not in the first slice (decision 0019)
+	// One more side mission per world, from each world's optional-content list (decision 0022)
+	UMeridianQuestDefinition* ArtifactProvenance = nullptr;
+	UMeridianQuestDefinition* HiddenBroadcast = nullptr;
+	UMeridianQuestDefinition* ObjectHistories = nullptr;
+	UMeridianQuestDefinition* NestSurvey = nullptr;
+	UMeridianQuestDefinition* SpecimenLog = nullptr;
+	UMeridianQuestDefinition* DriversLog = nullptr;
+	UMeridianQuestDefinition* CartographerSketches = nullptr;
+	UMeridianQuestDefinition* FossilMap = nullptr;
 	// Finale — The Convergence (in The Meridian)
 	UMeridianQuestDefinition* Convergence = nullptr;
 

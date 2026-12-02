@@ -30,6 +30,7 @@
 | `Quest.W06.BrokenInterchange` (6.3) | Main | 6.2 | **Repair:** ReachJunction (tunnel: light ≥ 2), RepairJunction (needs `Evidence.W03.CoordinatePattern` + `Evidence.W02.TrainRoute`), ThrowTheSwitch | Evidence `Evidence.W06.JunctionLog` |
 | `Quest.W06.MovingSanctuary` (6.4) | Main | 6.3 | **Lab:** InstallFieldLab (workshop ≥ 2), CommitRoute (`Choice.W06.NextRoute`) · **Return:** ReturnThroughGate, DockTheTrain (hub) | Hub room `Hub.RailPlatform`; evidence `Evidence.W06.RouteLedger`; unlock `World.W07.Dreamwalker` |
 | `Quest.W06.StationCache` | Side | 6.1 | **Search:** FindStationCache, RecoverSupplies | Evidence `Evidence.W06.CacheManifest` |
+| `Quest.W06.DriversLog` | Side | 6.2 | **Logbook:** TalkToIlya (passenger carriage, once the survivors are aboard), FindTheLogbook (yard office; refused before Ilya asks), GiveIlyaTheLogbook (back beside Ilya's bunk) | Evidence `Evidence.W06.DriversLog` (decision 0022) |
 
 ## Graybox layout
 1. **Rail yard (arrival):**

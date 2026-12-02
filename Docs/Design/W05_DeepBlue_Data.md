@@ -34,6 +34,7 @@
 | `Quest.W05.HullOfTheAncients` (5.3) | Main | 5.2 | **Descend:** RideTheSubmersible, RecoverPowerComponent | Item `Item.PowerCell.W05` |
 | `Quest.W05.SignalBelow` (5.4) | Main | 5.3 | **Trace:** TraceTheSignal · **Return:** ReturnThroughGate, InstallResonator (hub) | `DeepBlue_Station_Status = Restored`; hub room `Hub.ObservationRing`; evidence `Evidence.W05.SignalPattern` (a later Dreamwalker motif); unlock `World.W06.LastTrain` |
 | `Quest.W05.LostProbe` | Side | 5.1 | **Recover:** FindProbe (an Echo Pulse clutter return), RecoverProbe | Evidence `Evidence.W05.ProbeLog` |
+| `Quest.W05.SpecimenLog` | Side | 5.1 | **Specimens:** LogTheCoralFan, LogTheTubeWorms (reef), FileTheSpecimenLog (reef slate by the air bell; needs both) | Evidence `Evidence.W05.SpecimenLog` (decision 0022) |
 
 ## Graybox layout
 1. **Research dock** (dry, at the surface):

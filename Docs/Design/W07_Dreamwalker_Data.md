@@ -33,6 +33,7 @@
 | `Quest.W07.MirrorCity` (7.3) | Main | 7.2 | **Compare:** EnterMirrorCity, StudyLowerCity, StudyUpperCity · **Claim:** ClaimTheOriginal (needs both studies + `Evidence.W02.TrainRoute`) | Evidence `Evidence.W07.CartographerMemory`; the reflection's dialogue records `Choice.W07.Reflection` = Kept / Released |
 | `Quest.W07.ConvergenceInterface` (7.4) | Main | 7.3 | **Cathedral:** EnterCathedral, ReachTheVault, CrossTheBell · **Observatory:** ReadTheInterface · **Return:** ReturnThroughGate, InstallInterface (hub) | `Dreamwalker_RuleMastery` = Mastered; hub room `Hub.NavigationGallery`; evidence `Evidence.W07.ConvergencePlan`; unlock `World.W08.Primeval` |
 | `Quest.W07.SymbolicMemories` | Side | 7.1 | **Collect:** FindCompassMemory (garden orchard), FindMapMemory (cathedral nave), in either order | Evidence `Evidence.W07.SymbolicMemories` |
+| `Quest.W07.CartographerSketches` | Side | 6.4 | **Sketches:** FindFirstSketch (arrival island), FindSecondSketch (garden terrace), FindThirdSketch (Mirror City), in any order | Evidence `Evidence.W07.CartographerSketches` (decision 0022) |
 
 ## Graybox layout (lower islands at z = 0, upper islands at z = 1200)
 1. **Arrival island**, outside every field:

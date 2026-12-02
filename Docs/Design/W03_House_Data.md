@@ -29,6 +29,7 @@
 | `Quest.W03.MissingOccupant` (3.3) | Main | 3.2 | **Reconstruct:** StopTheClock, StudyPhotograph, FindPersonalObject | Evidence `Evidence.W03.OccupantRecord` (the attic stair appears) |
 | `Quest.W03.PlanBeneathThePlan` (3.4) | Main | 3.3 | **Align:** AlignHiddenPlan · **Return:** ReturnThroughGate, FileCoordinates (hub) | `House_MemoryThread_Resolved = Resolved`; hub room `Hub.CrewQuarters`; evidence `Evidence.W03.CoordinatePattern` (shared with the Last Train and Dreamwalker); unlock `World.W04.WildEarth` |
 | `Quest.W03.RecordedMessages` | Side | 3.1 | **Listen:** PlayDrawingRoomCylinder, PlayNurseryCylinder | Evidence `Evidence.W03.RecordedVoices` |
+| `Quest.W03.ObjectHistories` | Side | 3.1 | **Histories:** TouchTheCoatStand (front hall), TouchTheReadingLamp (drawing room), TouchTheSideboard (dining room), in any order | Evidence `Evidence.W03.ObjectHistories` (decision 0022) |
 
 Clue evidence granted on the spot: `Evidence.W03.FloorPlan`, `.PortraitGap`, `.FifthPlace`, `.LedgerPage`.
 

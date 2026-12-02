@@ -226,6 +226,8 @@ namespace
 		TEXT("The pursuit: seen in the family wing"), TEXT("The epilogue reflects this playthrough"),
 		TEXT("Field Book: the Tab / View key opens the journal"), TEXT("Field Book map:"), TEXT("Field Book hub console:"),
 		TEXT("Field Book inventory in Echoes"), TEXT("The navigation table opens the Field Book"), TEXT("Field Book train page aboard"),
+		TEXT("Memory Vision on the tablet"), TEXT("Play the hidden broadcast"), TEXT("Touch the sideboard"), TEXT("Walk up to a plover nest"),
+		TEXT("File the specimen log"), TEXT("Bring it back to Ilya"), TEXT("The third sketch, in the Mirror City"), TEXT("Compare the layers"),
 	};
 
 	/** Sequences recorded as video: a step-name fragment and the clip it belongs to. */
@@ -906,6 +908,16 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& GetPlayer()->Abilities->GetCharges(MeridianTags::Ability_MemoryVision) == 2; }));
 	Steps.Add(TalkThrough(TEXT("The archive floods again: protect the star plate (the chapter's outcome choice)"), TEXT("ExtractArtifact"),
 		[ChoiceFlag]() { return ChoiceFlag(TEXT("Choice.W01.ArchivePriority")) == FName(TEXT("Extracted")); }));
+	// Side mission (decision 0022): Artifact Provenance. The plinth refuses until the tablet's past is read.
+	Steps.Add(Act(TEXT("A carved tablet out of place on the terrace (Artifact Provenance starts)"), TEXT("ProvenanceTablet"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W01.ArtifactProvenance"), TEXT("FindTheTablet")); }));
+	Steps.Add(Act(TEXT("The empty plinth: not yet, nothing known about the tablet"), TEXT("ProvenancePlinth"), Interact,
+		[this]() { return SawMessage(TEXT("tablet-shaped mark")) && !ObjectiveDone(TEXT("Quest.W01.ArtifactProvenance"), TEXT("ReturnItToItsPlinth")); }));
+	Steps.Add(WaitForCooldown(TEXT("Wait out the Memory Vision cooldown (provenance)"), MeridianTags::Ability_MemoryVision));
+	Steps.Add(Act(TEXT("Memory Vision on the tablet: carried up out of the archive as the water rose"), TEXT("ProvenanceTablet"), UseAbility,
+		[this]() { return ObjectiveDone(TEXT("Quest.W01.ArtifactProvenance"), TEXT("ReadItsPast")) && SawMessage(TEXT("goes back down for the others")); }));
+	Steps.Add(Act(TEXT("Return the tablet to its plinth (Artifact Provenance complete)"), TEXT("ProvenancePlinth"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W01.ArtifactProvenance")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W01.TabletProvenance"))); }));
 	Steps.Add(Act(TEXT("Step through the return gate"), TEXT("ReturnGate"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.ReturnToMeridian"), TEXT("ReturnThroughGate")); }));
 
@@ -1200,6 +1212,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(TalkThrough(TEXT("The Signal Engineer asks where the power goes: light the market (lamps appear, no conduit)"), TEXT("PowerDistrict"),
 		[ChoiceFlag, Shown]() { return ChoiceFlag(TEXT("Choice.W02.DistrictPower")) == FName(TEXT("Survivors")) && Shown(TEXT("MarketLampsNorth"))
 			&& Shown(TEXT("MarketLampsSouth")) && Shown(TEXT("PlatformLamps")) && !Shown(TEXT("GateConduit")); }));
+	// Side mission (decision 0022): Hidden Broadcast.
+	Steps.Add(Act(TEXT("A code cache on the market roof, before there is a reason to open it"), TEXT("CodeCache"), Interact,
+		[this]() { return SawMessage(TEXT("junctions you have not found")) && !ObjectiveDone(TEXT("Quest.W02.HiddenBroadcast"), TEXT("FindTheCodeCache")); }));
+	Steps.Add(Act(TEXT("An old broadcast junction in the yard (Hidden Broadcast starts)"), TEXT("BroadcastJunction"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.HiddenBroadcast"), TEXT("FindTheJunction")); }));
+	Steps.Add(Act(TEXT("The playback wants a code"), TEXT("BroadcastPlayback"), Interact,
+		[this]() { return SawMessage(TEXT("The playback wants a code")) && !ObjectiveDone(TEXT("Quest.W02.HiddenBroadcast"), TEXT("PlayTheBroadcast")); }));
+	Steps.Add(Act(TEXT("Take the junction's code from the roof cache"), TEXT("CodeCache"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.HiddenBroadcast"), TEXT("FindTheCodeCache")); }));
+	Steps.Add(Act(TEXT("Play the hidden broadcast (Hidden Broadcast complete)"), TEXT("BroadcastPlayback"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W02.HiddenBroadcast")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.HiddenBroadcast"))); }));
 	Steps.Add(Act(TEXT("Step through the Last Signal return gate"), TEXT("W02ReturnGate"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Last Signal"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
@@ -1383,6 +1406,13 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Align the hidden plan in the attic"), TEXT("AtticPlanTable"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("AlignHiddenPlan")); }));
 	Steps.Add(TalkThrough(TEXT("The occupant asks to be let go: release them (the House's outcome)"), TEXT("ReleaseOccupant"),
 		[ChoiceFlag]() { return ChoiceFlag(TEXT("Choice.W03.MemoryThread")) == FName(TEXT("Released")); }));
+	// Side mission (decision 0022): Object Histories.
+	Steps.Add(Act(TEXT("Touch the coat stand: tickets for a train that left without it (Object Histories starts)"), TEXT("CoatStand"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W03.ObjectHistories"), TEXT("TouchTheCoatStand")); }));
+	Steps.Add(Act(TEXT("Touch the reading lamp: a letter never finished"), TEXT("ReadingLamp"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W03.ObjectHistories"), TEXT("TouchTheReadingLamp")); }));
+	Steps.Add(Act(TEXT("Touch the sideboard: the same evening (Object Histories complete)"), TEXT("Sideboard"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W03.ObjectHistories")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.ObjectHistories"))); }));
 	Steps.Add(Act(TEXT("Leave through the front-hall gate"), TEXT("W03ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from the House"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
 	Steps.Add(Act(TEXT("Crew quarters still locked"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("locked from the inside")); }));
@@ -1562,6 +1592,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	}
 	Steps.Add(Act(TEXT("Compare the track casts: a three-toed print"), TEXT("TrackCastTable"), Interact,
 		[this, Profile]() { return ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("CompareTrackCasts")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.ThreeToedPrint"))); }));
+	// Side mission (decision 0022): Nest Survey. Too close flushes the bird; the stakes are the respectful distance.
+	Steps.Add(Enter(TEXT("Walk up to a plover nest: too close, the bird flushes (and the survey says why)"), TEXT("PloverNestTooClose"),
+		[this]() { return SawMessage(TEXT("Too close: the plover flushes")); }));
+	Steps.Add(Act(TEXT("File the survey with no counts: refused"), TEXT("NestSurveyBoard"), Interact,
+		[this]() { return SawMessage(TEXT("needs both counts")) && !ObjectiveDone(TEXT("Quest.W04.NestSurvey"), TEXT("FileTheSurvey")); }));
+	Steps.Add(Act(TEXT("Count from the first survey stake (Nest Survey starts)"), TEXT("SurveyStakeA"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W04.NestSurvey"), TEXT("CountFromFirstStake")); }));
+	Steps.Add(Act(TEXT("Count from the second survey stake"), TEXT("SurveyStakeB"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W04.NestSurvey"), TEXT("CountFromSecondStake")); }));
+	Steps.Add(Act(TEXT("File the nest survey (Nest Survey complete)"), TEXT("NestSurveyBoard"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W04.NestSurvey")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.NestSurvey"))); }));
 	Steps.Add(Act(TEXT("Step through the Wild Earth return gate"), TEXT("W04ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Wild Earth"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
 	Steps.Add(Act(TEXT("Research lab still sealed"), TEXT("ResearchLabDoor"), Interact, [this]() { return SawMessage(TEXT("research lab is sealed")); }));
@@ -1656,6 +1697,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Refill at the air bell (5.1 complete, Echo Pulse unlocked)"), TEXT("AirBell"), Interact,
 		[this, Dive, Profile]() { return QuestDone(TEXT("Quest.W05.DescentWindow")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_EchoPulse)
 			&& Dive()->GetState().OxygenSeconds >= Dive()->GetParams().MaxOxygenSeconds - 0.01f; }));
+	// Side mission (decision 0022): Specimen Log, on the reef by the air bell.
+	Steps.Add(Act(TEXT("Log the coral fan (Specimen Log starts)"), TEXT("CoralFan"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.SpecimenLog"), TEXT("LogTheCoralFan")); }));
+	Steps.Add(Act(TEXT("The reef slate wants both specimens"), TEXT("ReefSlate"), Interact,
+		[this]() { return SawMessage(TEXT("room for two specimens")) && !ObjectiveDone(TEXT("Quest.W05.SpecimenLog"), TEXT("FileTheSpecimenLog")); }));
+	Steps.Add(Act(TEXT("Log the tube-worm colony"), TEXT("TubeWorms"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.SpecimenLog"), TEXT("LogTheTubeWorms")); }));
+	Steps.Add(Act(TEXT("File the specimen log at the reef slate (Specimen Log complete)"), TEXT("ReefSlate"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W05.SpecimenLog")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.SpecimenLog"))); }));
+	Steps.Add(Act(TEXT("Top up at the air bell again"), TEXT("AirBell"), Interact,
+		[Dive]() { return Dive()->GetState().OxygenSeconds >= Dive()->GetParams().MaxOxygenSeconds - 0.01f; }));
 	{
 		TSharedRef<int32> Before = MakeShared<int32>(-1);
 		FStep Step;
@@ -2242,6 +2294,15 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("Bring the survivors aboard"), TEXT("Survivors"), Interact,
 		[this, Profile]() { const FName* Mara = Profile()->Train.PassengerStates.Find(TEXT("Passenger.Mara"));
 			return ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("BringSurvivorsAboard")) && Mara && *Mara == FName(TEXT("Aboard")) && QuestDone(TEXT("Quest.W06.Passengers")); }));
+	// Side mission (decision 0022): the Driver's Logbook, Ilya's story.
+	Steps.Add(Act(TEXT("The logbook in the yard office is not yours to take yet"), TEXT("YardLogbook"), Interact,
+		[this]() { return SawMessage(TEXT("It is not yours to take")) && !ObjectiveDone(TEXT("Quest.W06.DriversLog"), TEXT("FindTheLogbook")); }));
+	Steps.Add(Act(TEXT("Talk to Ilya by the heater (the Driver's Logbook starts)"), TEXT("IlyaBunk"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W06.DriversLog"), TEXT("TalkToIlya")); }));
+	Steps.Add(Act(TEXT("Take the driver's logbook from the yard office"), TEXT("YardLogbook"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W06.DriversLog"), TEXT("FindTheLogbook")); }));
+	Steps.Add(Enter(TEXT("Bring it back to Ilya (the Driver's Logbook complete)"), TEXT("IlyaHandOver"),
+		[this, Profile]() { return QuestDone(TEXT("Quest.W06.DriversLog")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.DriversLog"))) && SawMessage(TEXT("Do not trust the points")); }));
 	Steps.Add(Act(TEXT("Read the station notice (side quest starts)"), TEXT("StationNotice"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W06.StationCache"), TEXT("FindStationCache")); }));
 	Steps.Add(Act(TEXT("Open the supply crate (side quest complete)"), TEXT("SupplyCrate"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W06.StationCache")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.CacheManifest"))); }));
@@ -2363,6 +2424,13 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		Step.Run = [this](double, FString&) { return SawMessage(TEXT("We'll keep the engine warm")) && !SawMessage(TEXT("No one on board calls after you")) ? EStatus::Passed : EStatus::Running; };
 		Steps.Add(Step);
 	}
+	// Side mission (decision 0022): the Cartographer's Sketches, three visual secrets.
+	Steps.Add(Act(TEXT("A faint sketch on the arrival island (the Cartographer's Sketches start)"), TEXT("SketchArrival"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W07.CartographerSketches"), TEXT("FindFirstSketch")); }));
+	Steps.Add(Act(TEXT("The second sketch, on the garden terrace"), TEXT("SketchGarden"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W07.CartographerSketches"), TEXT("FindSecondSketch")); }));
+	Steps.Add(Act(TEXT("The third sketch, in the Mirror City (the Cartographer's Sketches complete)"), TEXT("SketchMirror"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W07.CartographerSketches")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W07.CartographerSketches"))); }));
 	Steps.Add(Act(TEXT("Garden waystone is dark before 7.1"), TEXT("WaystoneGarden"), Interact, [this]() { return SawMessage(TEXT("The waystone is dark")); }));
 	Steps.Add(Enter(TEXT("Step into the dream sea"), TEXT("EnterDreamSea"), [this, FloatingSea]() { return ObjectiveDone(FloatingSea, TEXT("EnterDreamSea")); }));
 	Steps.Add(Act(TEXT("The anchor pillar is silent until the rule is read"), TEXT("AnchorPillar"), Interact,
@@ -2903,6 +2971,18 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			&& PlayedCue(TEXT("SW_FieldStudy")); }));
 	Steps.Add(Act(TEXT("File the first dossier: track + feeding sign + call = probable (8.1 complete)"), TEXT("DossierTable"), Interact,
 		[this, BeforeTheMap]() { return QuestDone(BeforeTheMap) && SawMessage(TEXT("Triceratops, probable")); }));
+
+	// Side mission (decision 0022): Fossil Map. Three outcrops, then the comparison.
+	Steps.Add(Act(TEXT("Map the west outcrop (Fossil Map starts)"), TEXT("OutcropWest"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W08.FossilMap"), TEXT("MapFirstOutcrop")); }));
+	Steps.Add(Act(TEXT("Compare with one outcrop mapped: refused"), TEXT("FossilMapBoard"), Interact,
+		[this]() { return SawMessage(TEXT("needs all three outcrops")) && !ObjectiveDone(TEXT("Quest.W08.FossilMap"), TEXT("CompareTheLayers")); }));
+	Steps.Add(Act(TEXT("Map the north outcrop"), TEXT("OutcropNorth"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W08.FossilMap"), TEXT("MapSecondOutcrop")); }));
+	Steps.Add(Act(TEXT("Map the east outcrop"), TEXT("OutcropEast"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W08.FossilMap"), TEXT("MapThirdOutcrop")); }));
+	Steps.Add(Act(TEXT("Compare the layers: one ash fall under the whole floodplain (Fossil Map complete)"), TEXT("FossilMapBoard"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W08.FossilMap")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.FossilMap"))); }));
 
 	// --- The basin roster (decision 0019): read each species' sign, then a Field Study sighting from a respectful distance.
 	auto Undisturbed = [this](const TCHAR* Tag) { const AMeridianWildlife* Animal = Cast<AMeridianWildlife>(FindTagged(Tag)); return Animal && Animal->GetAwareness().Disturbances == 0; };

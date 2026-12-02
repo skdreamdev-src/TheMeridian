@@ -31,6 +31,7 @@
 | `Quest.W04.FieldStation` (4.3) | Main | 4.2 | **Restore:** RestoreStationPower, PlaceCameraTrap · **Chain:** ConfirmLynx (notebook: track + call + camera trap) | Evidence `Evidence.W04.StationLog` |
 | `Quest.W04.PatternInTracks` (4.4) | Main | 4.3 | **Restore:** ClearCorridor, HerdCrossesCorridor · **Compare:** CompareTrackCasts · **Return:** ReturnThroughGate, ReportFindings (hub) | `WildEarth_Corridor_Status = Restored`; hub room `Hub.ResearchLab`; evidence `Evidence.W04.MigrationAnomaly`; unlock `World.W05.DeepBlue`. Granted in the stage: `Evidence.W04.ThreeToedPrint` (prepares Primeval) |
 | `Quest.W04.InjuredCurlew` | Side | 4.1 | **Rescue:** FindInjuredBird, SplintWing | Evidence `Evidence.W04.RescueLog` |
+| `Quest.W04.NestSurvey` | Side | 4.1 | **Survey:** CountFromFirstStake, CountFromSecondStake (from the stakes; walking up to the nest flushes the bird and says why), FileTheSurvey (station board; needs both counts) | Evidence `Evidence.W04.NestSurvey` (decision 0022) |
 
 ## Graybox layout
 1. **Forest edge (arrival):**

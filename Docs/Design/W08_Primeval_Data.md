@@ -29,6 +29,7 @@
 | `Quest.W08.OldestAnchor` (8.4) | Main | 8.3 | **Corridor:** EnterFossilCorridor, MapTheStrata, ReachTheOldestAnchor, RecoverAnchorCore | Evidence `Evidence.W08.FirstFracture` |
 | `Quest.W08.GuardianOfTheBasin` (8.5) | Main | 8.4 | **Territory:** ReadTheTerritory, CrossTheTerritory · **Return:** ReturnThroughGate, ArchiveTheBasin (hub) | Hub room `Hub.Workshop`; evidence `Evidence.W08.BasinDossier` |
 | `Quest.W08.ResearchDrone` | Side | 8.1 | **Drone:** FindDrone, RecoverDroneLog | Evidence `Evidence.W08.DroneLog` |
+| `Quest.W08.FossilMap` | Side | 8.1 | **Outcrops:** MapFirstOutcrop, MapSecondOutcrop, MapThirdOutcrop (floodplain, outside the herds' comfort distance), CompareTheLayers (fossil map board; needs all three) | Evidence `Evidence.W08.FossilMap` (decision 0022) |
 
 Next-quest starts are repeated at more than one point (the last objective's interactable and the next region's entry volume, with `bOnce = false`). So the order the player finishes the 8.2 objectives in can't leave 8.3 unstarted.
 

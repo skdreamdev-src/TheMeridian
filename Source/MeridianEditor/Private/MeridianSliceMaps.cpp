@@ -286,6 +286,19 @@ namespace
 		B.Interactable(TEXT("ReturnGate"), FVector(8200, 500, 450), FVector(60, 300, 300), TEXT("Return"), TEXT("Gate to The Meridian"),
 			{ Objective(S.ReturnToMeridian, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
 
+		// Side mission: Artifact Provenance (decision 0022). A tablet out of place on the terrace; Memory Vision shows where it came from.
+		AMeridianInteractableActor* Tablet = B.Interactable(TEXT("ProvenanceTablet"), FVector(2600, 450, 345), FVector(60, 20, 90), TEXT("Examine"), TEXT("Carved tablet"),
+			{ StartQuest(S.ArtifactProvenance, /*bRequired*/ true), Objective(S.ArtifactProvenance, TEXT("FindTheTablet"), false),
+			  Message(TEXT("A carved tablet, set down here in a hurry, its writing turned toward the archive. Memory Vision [Ability] may show where it came from.")) });
+		Tablet->OwnedTags.AddTag(MeridianTags::AbilityTarget_MemoryAnchor);
+		Tablet->RespondsToAbility = MeridianTags::Ability_MemoryVision;
+		Tablet->AbilityActions = { Objective(S.ArtifactProvenance, TEXT("ReadItsPast")),
+			Message(TEXT("Memory: a researcher carries the tablet up out of the archive as the water rises, sets it down here, and goes back down for the others.")) };
+		AMeridianInteractableActor* Plinth = B.Interactable(TEXT("ProvenancePlinth"), FVector(4700, -450, 340), FVector(80, 80, 80), TEXT("Place"), TEXT("Empty plinth"),
+			{ Objective(S.ArtifactProvenance, TEXT("ReturnItToItsPlinth")), Message(TEXT("The tablet settles into its plinth. The archive's index has no gap now.")) });
+		Plinth->Conditions = { ObjectiveDone(S.ArtifactProvenance, TEXT("ReadItsPast")) };
+		Plinth->ConditionFailedMessage = FText::FromString(TEXT("An empty plinth, with a tablet-shaped mark in the dust."));
+
 		return B.Save();
 	}
 }
@@ -450,6 +463,20 @@ namespace
 			TEXT("Return gate"), { Objective(S.RouteThatShouldNotExist, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
 		(void)ReturnGate;
 
+		// Side mission: Hidden Broadcast (decision 0022). A junction still carrying a loop; its code is in a cache on the market roof.
+		B.Interactable(TEXT("BroadcastJunction"), FVector(4400, -1050, 100), FVector(80, 60, 200), TEXT("Listen"), TEXT("Old broadcast junction"),
+			{ StartQuest(S.HiddenBroadcast, /*bRequired*/ true), Objective(S.HiddenBroadcast, TEXT("FindTheJunction"), false),
+			  Message(TEXT("A junction box still carrying a broadcast loop, locked behind a code. Someone kept codes in a cache on the market roof.")) });
+		AMeridianInteractableActor* CodeCache = B.Interactable(TEXT("CodeCache"), FVector(2480, 880, 340), FVector(40, 40, 40), TEXT("Open"), TEXT("Code cache"),
+			{ Objective(S.HiddenBroadcast, TEXT("FindTheCodeCache")), Message(TEXT("A tin of code strips. One is labelled with the junction's number.")) });
+		CodeCache->Conditions = { QuestActive(S.HiddenBroadcast) };
+		CodeCache->ConditionFailedMessage = FText::FromString(TEXT("A tin of code strips, all for junctions you have not found."));
+		AMeridianInteractableActor* Playback = B.Interactable(TEXT("BroadcastPlayback"), FVector(4700, -1050, 100), FVector(60, 60, 120), TEXT("Play"), TEXT("Junction playback"),
+			{ Objective(S.HiddenBroadcast, TEXT("PlayTheBroadcast")),
+			  Message(TEXT("The loop plays: a calm announcer reading out the names of streets the network was told to forget.")) });
+		Playback->Conditions = { ObjectiveDone(S.HiddenBroadcast, TEXT("FindTheCodeCache")) };
+		Playback->ConditionFailedMessage = FText::FromString(TEXT("The playback wants a code."));
+
 		return B.Save();
 	}
 
@@ -597,6 +624,18 @@ namespace
 			  Message(TEXT("Laid over the old railway survey, the hidden plan becomes a route: coordinates for a line the Last Train once ran.")),
 			  Dialogue(S.MemoryThread) });
 
+		// Side mission: Object Histories (decision 0022). Three ordinary things remember the same evening.
+		auto History = [&B, &S](const TCHAR* Label, const FVector& Center, const FVector& Size, const TCHAR* Name, const TCHAR* ObjectiveId, const TCHAR* Text)
+		{
+			B.Interactable(Label, Center, Size, TEXT("Touch"), Name, { StartQuest(S.ObjectHistories), Objective(S.ObjectHistories, ObjectiveId, false), Message(Text) });
+		};
+		History(TEXT("CoatStand"), FVector(400, 480, 100), FVector(50, 50, 200), TEXT("Coat stand"), TEXT("TouchTheCoatStand"),
+			TEXT("A travelling coat still on its hook, the pockets full of tickets for a train that left without it."));
+		History(TEXT("ReadingLamp"), FVector(2100, 1200, 100), FVector(40, 40, 200), TEXT("Reading lamp"), TEXT("TouchTheReadingLamp"),
+			TEXT("The lamp remembers burning all night beside a letter that was never finished."));
+		History(TEXT("Sideboard"), FVector(1400, -1300, 60), FVector(150, 50, 120), TEXT("Sideboard"), TEXT("TouchTheSideboard"),
+			TEXT("The sideboard remembers a hamper packed for a long journey, then unpacked, slowly, the next morning."));
+
 		return B.Save();
 	}
 
@@ -720,6 +759,21 @@ namespace
 		B.Interactable(TEXT("TrackCastTable"), FVector(4100, -2500, 90), FVector(160, 100, 30), TEXT("Compare"), TEXT("Track casts"),
 			{ Objective(S.PatternInTracks, TEXT("CompareTrackCasts")), GrantEvidence(TEXT("Evidence.W04.ThreeToedPrint")),
 			  Message(TEXT("Among the deer casts, one print has three toes and no business being here.")) });
+
+		// Side mission: Nest Survey (decision 0022). Count the plover nests from the stakes; closer than that flushes the birds.
+		B.Interactable(TEXT("SurveyStakeA"), FVector(2200, 1800, 80), FVector(30, 30, 160), TEXT("Count"), TEXT("Survey stake"),
+			{ StartQuest(S.NestSurvey), Objective(S.NestSurvey, TEXT("CountFromFirstStake"), false),
+			  Message(TEXT("From the stake, through the scope: three eggs in the first scrape, the bird sitting tight.")) });
+		B.Interactable(TEXT("SurveyStakeB"), FVector(3300, 1800, 80), FVector(30, 30, 160), TEXT("Count"), TEXT("Survey stake"),
+			{ StartQuest(S.NestSurvey), Objective(S.NestSurvey, TEXT("CountFromSecondStake"), false),
+			  Message(TEXT("Second scrape: four eggs, and the pair taking turns on them.")) });
+		B.Box(TEXT("PloverNest"), FVector(2750, 2500, 5), FVector(60, 60, 10));
+		B.Volume(TEXT("PloverNestTooClose"), FVector(2750, 2500, 100), FVector(350, 350, 200),
+			{ Message(TEXT("Too close: the plover flushes off the nest and circles, calling. Back away to a survey stake.")) });
+		AMeridianInteractableActor* SurveyBoard = B.Interactable(TEXT("NestSurveyBoard"), FVector(4400, -2000, 90), FVector(100, 40, 120), TEXT("File"), TEXT("Survey board"),
+			{ Objective(S.NestSurvey, TEXT("FileTheSurvey")), Message(TEXT("Survey filed: two nests, seven eggs, and no bird flushed by the count.")) });
+		SurveyBoard->Conditions = { ObjectiveDone(S.NestSurvey, TEXT("CountFromFirstStake")), ObjectiveDone(S.NestSurvey, TEXT("CountFromSecondStake")) };
+		SurveyBoard->ConditionFailedMessage = FText::FromString(TEXT("The survey board needs both counts."));
 
 		return B.Save();
 	}
@@ -878,6 +932,18 @@ namespace
 		B.Interactable(TEXT("SubmersibleReturn"), FVector(7350, 450, -4900), FVector(200, 150, 200), TEXT("Board"), TEXT("Submersible"),
 			{ MovePlayer(Dock, 0.0f), Message(TEXT("The ascent takes an hour you hardly notice. The dock lights are on.")) });
 
+		// Side mission: Specimen Log (decision 0022). Two reef specimens, filed at a slate beside the air bell.
+		B.Interactable(TEXT("CoralFan"), FVector(2200, -900, -750), FVector(80, 20, 100), TEXT("Log"), TEXT("Coral fan"),
+			{ StartQuest(S.SpecimenLog), Objective(S.SpecimenLog, TEXT("LogTheCoralFan"), false),
+			  Message(TEXT("A coral fan as tall as you, every branch bent toward the drowned city, against the current.")) });
+		B.Interactable(TEXT("TubeWorms"), FVector(2900, -1200, -770), FVector(100, 100, 60), TEXT("Log"), TEXT("Tube-worm colony"),
+			{ StartQuest(S.SpecimenLog), Objective(S.SpecimenLog, TEXT("LogTheTubeWorms"), false),
+			  Message(TEXT("Tube worms, leaning the same way as the coral. Something down there pulls.")) });
+		AMeridianInteractableActor* ReefSlate = B.Interactable(TEXT("ReefSlate"), FVector(2600, 950, -760), FVector(60, 20, 80), TEXT("File"), TEXT("Reef survey slate"),
+			{ Objective(S.SpecimenLog, TEXT("FileTheSpecimenLog")), Message(TEXT("Specimen log filed on the slate, for whoever keeps the station's records.")) });
+		ReefSlate->Conditions = { ObjectiveDone(S.SpecimenLog, TEXT("LogTheCoralFan")), ObjectiveDone(S.SpecimenLog, TEXT("LogTheTubeWorms")) };
+		ReefSlate->ConditionFailedMessage = FText::FromString(TEXT("The slate has room for two specimens."));
+
 		return B.Save();
 	}
 
@@ -1024,6 +1090,23 @@ namespace
 		B.Interactable(TEXT("SignalLever"), FVector(12400, -300, 100), FVector(60, 60, 160), TEXT("Throw"), TEXT("Signal lever"),
 			{ Objective(S.BrokenInterchange, TEXT("ThrowTheSwitch")), StartQuest(S.MovingSanctuary), Message(TEXT("The signal clanks to green.")) });
 		B.Interactable(TEXT("BoardFromJunction"), FVector(11100, 0, 100), FVector(100, 80, 180), TEXT("Board"), TEXT("Train"), { MovePlayer(Carriage, 0.0f) });
+
+		// Side mission: the Driver's Logbook (decision 0022), a passenger's story. Ilya rides by the heater once the survivors are aboard.
+		B.RoomState(TEXT("IlyaFigure"), FVector(6650, -230, 145), FVector(60, 60, 190), { QuestDone(S.Passengers) }, false);
+		AMeridianInteractableActor* Ilya = B.Interactable(TEXT("IlyaBunk"), FVector(6650, -150, 30), FVector(180, 80, 60), TEXT("Talk"), TEXT("Ilya, by the heater"),
+			{ StartQuest(S.DriversLog, /*bRequired*/ true), Objective(S.DriversLog, TEXT("TalkToIlya"), false),
+			  Message(TEXT("Ilya: 'My father drove this line. He kept a logbook in the yard office. If it is still there, I would like it back.'")) });
+		Ilya->Conditions = { QuestDone(S.Passengers) };
+		Ilya->ConditionFailedMessage = FText::FromString(TEXT("The bunk by the heater is still empty."));
+		B.Box(TEXT("YardOfficeDesk"), FVector(2700, 1200, 40), FVector(150, 80, 80));
+		AMeridianInteractableActor* Logbook = B.Interactable(TEXT("YardLogbook"), FVector(2700, 1200, 95), FVector(40, 30, 20), TEXT("Take"), TEXT("Driver's logbook"),
+			{ Objective(S.DriversLog, TEXT("FindTheLogbook")), Message(TEXT("A driver's logbook, the last entry underlined twice.")) });
+		Logbook->Conditions = { QuestActive(S.DriversLog) };
+		Logbook->ConditionFailedMessage = FText::FromString(TEXT("Someone's logbook. It is not yours to take."));
+		AMeridianObjectiveVolume* HandOver = B.Volume(TEXT("IlyaHandOver"), FVector(6400, -150, 100), FVector(150, 130, 150),
+			{ Objective(S.DriversLog, TEXT("GiveIlyaTheLogbook")),
+			  Message(TEXT("Ilya turns the pages slowly, then reads the underlined line aloud: 'Do not trust the points at the interchange.'")) });
+		HandOver->Conditions = { ObjectiveDone(S.DriversLog, TEXT("FindTheLogbook")) };
 
 		return B.Save();
 	}
@@ -1321,6 +1404,19 @@ namespace
 			{ StartQuest(S.SymbolicMemories), Objective(S.SymbolicMemories, TEXT("FindMapMemory"), false),
 			  Message(TEXT("A folded map of a coastline that does not exist, in a child's hand.")) });
 
+		// Side mission: the Cartographer's Sketches (decision 0022): visual secrets on three islands.
+		auto Sketch = [&B, &S](const TCHAR* Label, const FVector& Center, const TCHAR* ObjectiveId, const TCHAR* Text)
+		{
+			B.Interactable(Label, Center, FVector(60, 10, 80), TEXT("Look"), TEXT("Faint sketch"),
+				{ StartQuest(S.CartographerSketches), Objective(S.CartographerSketches, ObjectiveId, false), Message(Text) });
+		};
+		Sketch(TEXT("SketchArrival"), FVector(-200, 800, 40), TEXT("FindFirstSketch"),
+			TEXT("A gate scratched into the stone, drawn from below, as if by someone lying under it."));
+		Sketch(TEXT("SketchGarden"), FVector(6500, -650, 40), TEXT("FindSecondSketch"),
+			TEXT("The same gate, drawn from above. The lines go through the ground and keep going."));
+		Sketch(TEXT("SketchMirror"), FVector(11900, 850, 40), TEXT("FindThirdSketch"),
+			TEXT("The gate a third time, drawn from inside itself. Under it, in a child's hand: 'all three are true'."));
+
 		return B.Save();
 	}
 
@@ -1586,6 +1682,22 @@ namespace
 		B.Volume(TEXT("CrossTheTerritory"), FVector(18500, 0, 100), FVector(200, 700, 200), { Objective(S.GuardianOfTheBasin, TEXT("CrossTheTerritory"), false) });
 		B.Interactable(TEXT("GuardianGate"), FVector(18750, 0, 200), FVector(60, 400, 400), TEXT("Step through"), TEXT("Return gate"),
 			{ Objective(S.GuardianOfTheBasin, TEXT("ReturnThroughGate"), false), Travel(MeridianTags::World_W00_Meridian) });
+
+		// Side mission: Fossil Map (decision 0022). Three outcrops across the floodplain, one ash layer.
+		auto Outcrop = [&B, &S](const TCHAR* Label, const FVector& Center, const TCHAR* ObjectiveId, const TCHAR* Text)
+		{
+			B.Interactable(Label, Center, FVector(160, 120, 120), TEXT("Map"), TEXT("Fossil outcrop"),
+				{ StartQuest(S.FossilMap), Objective(S.FossilMap, ObjectiveId, false), Message(Text) });
+		};
+		Outcrop(TEXT("OutcropWest"), FVector(300, -1500, 60), TEXT("MapFirstOutcrop"), TEXT("Outcrop mapped: ferns pressed flat under a thin grey layer of ash."));
+		Outcrop(TEXT("OutcropNorth"), FVector(-350, 1250, 60), TEXT("MapSecondOutcrop"), TEXT("Outcrop mapped: shells and a scatter of small bones, under the same grey layer."));
+		Outcrop(TEXT("OutcropEast"), FVector(3400, 1550, 60), TEXT("MapThirdOutcrop"), TEXT("Outcrop mapped: tracks set in mud, sealed by the grey layer before the mud could dry."));
+		AMeridianInteractableActor* FossilBoard = B.Interactable(TEXT("FossilMapBoard"), FVector(600, -500, 90), FVector(120, 40, 120), TEXT("Compare"), TEXT("Fossil map"),
+			{ Objective(S.FossilMap, TEXT("CompareTheLayers")),
+			  Message(TEXT("One ash layer under the whole floodplain, laid down in a single day. Something happened here all at once.")) });
+		FossilBoard->Conditions = { ObjectiveDone(S.FossilMap, TEXT("MapFirstOutcrop")), ObjectiveDone(S.FossilMap, TEXT("MapSecondOutcrop")),
+			ObjectiveDone(S.FossilMap, TEXT("MapThirdOutcrop")) };
+		FossilBoard->ConditionFailedMessage = FText::FromString(TEXT("The map needs all three outcrops."));
 
 		return B.Save();
 	}
