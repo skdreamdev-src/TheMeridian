@@ -71,11 +71,50 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 
 namespace MeridianSlice
 {
+	FString ReadableTitle(const FString& Id)
+	{
+		// "Quest.W03.PlanBeneathThePlan" -> "Plan Beneath the Plan"; "TalkToMara" -> "Talk to Mara".
+		FString Last = Id;
+		int32 Dot = INDEX_NONE;
+		if (Last.FindLastChar(TEXT('.'), Dot))
+		{
+			Last = Last.Mid(Dot + 1);
+		}
+		static const TSet<FString> Small = { TEXT("a"), TEXT("an"), TEXT("and"), TEXT("at"), TEXT("by"), TEXT("for"), TEXT("from"), TEXT("in"),
+			TEXT("into"), TEXT("of"), TEXT("on"), TEXT("or"), TEXT("the"), TEXT("to"), TEXT("with") };
+		TArray<FString> Words;
+		FString Word;
+		for (int32 Index = 0; Index < Last.Len(); ++Index)
+		{
+			const TCHAR Ch = Last[Index];
+			const bool bBreak = !Word.IsEmpty() && FChar::IsUpper(Ch) && (FChar::IsLower(Word[Word.Len() - 1])
+				|| (Index + 1 < Last.Len() && FChar::IsLower(Last[Index + 1])));
+			if (bBreak)
+			{
+				Words.Add(Word);
+				Word.Reset();
+			}
+			Word.AppendChar(Ch);
+		}
+		if (!Word.IsEmpty())
+		{
+			Words.Add(Word);
+		}
+		for (int32 Index = 1; Index < Words.Num(); ++Index)
+		{
+			if (Small.Contains(Words[Index].ToLower()))
+			{
+				Words[Index] = Words[Index].ToLower();
+			}
+		}
+		return FString::Join(Words, TEXT(" "));
+	}
+
 	FMeridianObjectiveDef Objective(const TCHAR* Id, bool bOptional)
 	{
 		FMeridianObjectiveDef Def;
 		Def.ObjectiveId = FName(Id);
-		Def.ObjectiveText = FText::FromString(Id);
+		Def.ObjectiveText = FText::FromString(ReadableTitle(Id));
 		Def.bOptional = bOptional;
 		return Def;
 	}
@@ -96,7 +135,7 @@ namespace MeridianSlice
 		Quest->QuestId = QuestId;
 		Quest->WorldId = WorldId;
 		Quest->Category = Category;
-		Quest->Title = FText::FromString(QuestId);
+		Quest->Title = FText::FromString(ReadableTitle(QuestId));
 		Quest->PrerequisiteQuestIds = MoveTemp(Prerequisites);
 		Quest->Stages = MoveTemp(Stages);
 		Quest->SaveMigrationKey = QuestId;

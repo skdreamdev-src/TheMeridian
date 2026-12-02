@@ -3291,9 +3291,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			if (*Phase == 0)
 			{
 				Menu()->ShowCredits();
-				CaptureNow(TEXT("Credits screen (main menu)"));
 				*Phase = 1;
-				return EStatus::Running; // drawn once before the check (and photographed when capturing)
+				return EStatus::Running;
+			}
+			if (*Phase < 3)
+			{
+				// Two frames for the wrapped text to lay out before the photograph (the first frame showed it cut short).
+				if (++*Phase == 3)
+				{
+					CaptureNow(TEXT("Credits screen (main menu)"));
+				}
+				return EStatus::Running;
 			}
 			const bool bShown = Menu()->GetScreen() == EMeridianMenuScreen::Credits;
 			FString All;

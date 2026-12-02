@@ -21,6 +21,8 @@ public:
 	static FString SpeakerDisplayName(FName SpeakerId);
 
 private:
+	/** Draws Text word-wrapped to MaxWidth from (X, Y); returns the Y below the last line. */
+	float DrawWrapped(const FString& Text, float X, float Y, float MaxWidth, const FLinearColor& Color, float Scale);
 	void DrawLine(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale);
 
 	/** Set each frame from the profile: dark plates behind HUD text. */

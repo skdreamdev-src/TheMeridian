@@ -156,6 +156,9 @@ namespace MeridianSlice
 	/** Builds the whole slice. With bIncludeAudio false the audio states are left null. */
 	MERIDIAN_API FMeridianSliceContent BuildSlice(const FMeridianDefFactory* Factory, bool bIncludeAudio = true);
 
+	/** A readable title from a stable ID: "Quest.W03.PlanBeneathThePlan" -> "Plan Beneath the Plan", "TalkToMara" -> "Talk to Mara". */
+	MERIDIAN_API FString ReadableTitle(const FString& Id);
+
 	// Individual builders (Factory = nullptr creates transient objects).
 	MERIDIAN_API FMeridianObjectiveDef Objective(const TCHAR* Id, bool bOptional = false);
 	MERIDIAN_API FMeridianQuestStageDef Stage(const TCHAR* StageId, TArray<FMeridianObjectiveDef> Objectives);

@@ -25,6 +25,7 @@
 #include "Stealth/MeridianNetworkActors.h"
 #include "Stealth/MeridianSecurityDetector.h"
 #include "Stealth/MeridianStealthSubsystem.h"
+#include "UI/MeridianMenuSubsystem.h"
 
 FString AMeridianHUD::SpeakerDisplayName(FName SpeakerId)
 {
@@ -40,6 +41,41 @@ FString AMeridianHUD::SpeakerDisplayName(FName SpeakerId)
 		Spaced.AppendChar(Name[Index]);
 	}
 	return Spaced;
+}
+
+float AMeridianHUD::DrawWrapped(const FString& Text, float X, float Y, float MaxWidth, const FLinearColor& Color, float Scale)
+{
+	const float Line = 22.0f * Scale;
+	if (!Canvas || !GEngine)
+	{
+		return Y + Line;
+	}
+	TArray<FString> Words;
+	Text.ParseIntoArray(Words, TEXT(" "), true);
+	FString Current;
+	for (const FString& Word : Words)
+	{
+		const FString Candidate = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+		float TextWidth = 0.0f;
+		float TextHeight = 0.0f;
+		Canvas->TextSize(GEngine->GetMediumFont(), Candidate, TextWidth, TextHeight, Scale, Scale);
+		if (TextWidth > MaxWidth && !Current.IsEmpty())
+		{
+			DrawLine(Current, X, Y, Color, Scale);
+			Y += Line;
+			Current = Word;
+		}
+		else
+		{
+			Current = Candidate;
+		}
+	}
+	if (!Current.IsEmpty())
+	{
+		DrawLine(Current, X, Y, Color, Scale);
+		Y += Line;
+	}
+	return Y;
 }
 
 void AMeridianHUD::DrawLine(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
@@ -67,6 +103,11 @@ void AMeridianHUD::DrawHUD()
 	const UGameInstance* GameInstance = GetGameInstance();
 	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
 	if (!GameInstance || !Profile)
+	{
+		return;
+	}
+	// A menu (pause, settings, the epilogue) covers the game: the world HUD steps aside rather than bleeding through.
+	if (const UMeridianMenuSubsystem* Menu = GameInstance->GetSubsystem<UMeridianMenuSubsystem>(); Menu && Menu->GetScreen() != EMeridianMenuScreen::None)
 	{
 		return;
 	}
@@ -100,6 +141,9 @@ void AMeridianHUD::DrawHUD()
 	}
 
 	const AMeridianCharacter* Character = Cast<AMeridianCharacter>(GetOwningPawn());
+	// The top-right column: each readout goes under the one before (found overlapping on the first rendered run).
+	const float RightX = Width - 380.0f * Scale;
+	float RightY = 40.0f + Line * 1.5f;
 
 	// Ability charges (top right).
 	if (Character)
@@ -118,8 +162,8 @@ void AMeridianHUD::DrawHUD()
 	{
 		float Suspicion = 0.0f;
 		const EMeridianAlertState Alert = Stealth->GetHighestAlert(Suspicion);
-		const float X = Width - 380.0f * Scale;
-		float Y = 40.0f + Line * 1.5f;
+		const float X = RightX;
+		float Y = RightY;
 		const TCHAR* Label = Alert == EMeridianAlertState::Alerted ? TEXT("DETECTED") : Alert == EMeridianAlertState::Suspicious ? TEXT("Suspicious") : TEXT("Hidden");
 		const FLinearColor Color = Alert == EMeridianAlertState::Alerted ? Signal(EMeridianHudSignal::Danger)
 			: Alert == EMeridianAlertState::Suspicious ? Signal(EMeridianHudSignal::Caution) : Signal(EMeridianHudSignal::Calm);
@@ -146,6 +190,7 @@ void AMeridianHUD::DrawHUD()
 				Y += Line;
 			}
 		}
+		RightY = Y + Line * 0.4f;
 	}
 
 	// Diving readout (top right): air with an honest time-left estimate, depth against the suit rating.
@@ -155,8 +200,8 @@ void AMeridianHUD::DrawHUD()
 		const FMeridianDiveParams& DiveParams = Dive->GetParams();
 		const float Fraction = DiveState.OxygenSeconds / DiveParams.MaxOxygenSeconds;
 		const FLinearColor AirColor = Fraction > 0.5f ? Signal(EMeridianHudSignal::Calm) : Fraction > 0.25f ? Signal(EMeridianHudSignal::Caution) : Signal(EMeridianHudSignal::Danger);
-		const float X = Width - 380.0f * Scale;
-		float Y = 40.0f + Line * 1.5f;
+		const float X = RightX;
+		float Y = RightY;
 		DrawLine(FString::Printf(TEXT("Air: about %.0f s at this depth"), MeridianDive::SecondsLeftAtDepth(DiveState, DiveParams)), X, Y, AirColor, Scale);
 		Y += Line;
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X, Y, 200.0f * Scale, 8.0f * Scale);
@@ -165,6 +210,7 @@ void AMeridianHUD::DrawHUD()
 		const bool bTooDeep = DiveState.DepthMetres > DiveParams.SafeDepthMetres;
 		DrawLine(FString::Printf(TEXT("Depth: %.0f m (suit %.0f m)"), DiveState.DepthMetres, DiveParams.SafeDepthMetres), X, Y,
 			bTooDeep ? Signal(EMeridianHudSignal::Danger) : FLinearColor::White, Scale);
+		RightY = Y + Line * 1.4f;
 	}
 
 	// A running time trial (top centre): the clock against the limit and the next gate.
@@ -185,8 +231,8 @@ void AMeridianHUD::DrawHUD()
 	// Train power plan (top right) while in the Last Train's world with the train running.
 	if (Profile->Train.bUnlocked && Profile->Player.CurrentWorldId == MeridianTags::World_W06_LastTrain)
 	{
-		DrawLine(MeridianTrain::Describe(MeridianTrain::GetPreset(Profile->Train)).ToString(), Width - 520.0f * Scale, 40.0f + Line * 1.5f,
-			FLinearColor(1.0f, 0.75f, 0.45f), Scale);
+		RightY = DrawWrapped(MeridianTrain::Describe(MeridianTrain::GetPreset(Profile->Train)).ToString(), RightX, RightY, Width - RightX - 20.0f,
+			FLinearColor(1.0f, 0.75f, 0.45f), Scale) + Line * 0.4f;
 	}
 
 	// Dream field state (top right) while inside a rule field, so the current rule is never a guess.
@@ -195,17 +241,19 @@ void AMeridianHUD::DrawHUD()
 		const FName FieldId = Dream->FieldAt(Character->GetActorLocation());
 		if (const FMeridianDreamFieldState* Field = FieldId.IsNone() ? nullptr : Dream->GetField(FieldId))
 		{
-			DrawLine(FString::Printf(TEXT("Dream field: %s%s"), *MeridianDream::Describe(*Field).ToString(), Field->bStabilized ? TEXT(" (at rest)") : TEXT("")),
-				Width - 520.0f * Scale, 40.0f + Line * 1.5f, FLinearColor(0.8f, 0.7f, 1.0f), Scale);
+			RightY = DrawWrapped(FString::Printf(TEXT("Dream field: %s%s"), *MeridianDream::Describe(*Field).ToString(), Field->bStabilized ? TEXT(" (at rest)") : TEXT("")),
+				RightX, RightY, Width - RightX - 20.0f, FLinearColor(0.8f, 0.7f, 1.0f), Scale) + Line * 0.4f;
 		}
 	}
 
 	// Feedback messages (upper centre).
+	// Messages wrap so they never run into the top-right column or off the screen.
 	float MessageY = Height * 0.18f;
+	const float MessageX = Width * 0.30f;
+	const float MessageWidth = FMath::Max(200.0f, RightX - MessageX - 24.0f);
 	for (const FText& Message : GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>()->GetActiveMessages())
 	{
-		DrawLine(Message.ToString(), Width * 0.30f, MessageY, FLinearColor::White, Scale);
-		MessageY += Line;
+		MessageY = DrawWrapped(Message.ToString(), MessageX, MessageY, MessageWidth, FLinearColor::White, Scale) + Line * 0.25f;
 	}
 
 	// Dialogue: subtitle (if enabled) and choices (always shown, never timed).

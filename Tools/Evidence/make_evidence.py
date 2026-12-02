@@ -26,6 +26,24 @@ CLIPS = {
 }
 
 
+# The autoplay steps each clip was recorded during (to play it back at its real capture rate).
+CLIP_STEPS = {
+    "01_swimming": ["Kick off the settlement floor", "Swim up and in through the chamber doorway"],
+    "02_submersible": ["Vehicle assist on: the submersible"],
+    "03_train": ["full power into the curve"],
+    "04_real_gravity": ["Step onto the floor plate", "Walk the ceiling upside down"],
+    "05_house_pursuit": ["The pursuit: seen in the family wing"],
+    "06_guardian_chase": ["The chase: seen far off"],
+}
+
+# Presentation bugs the first rendered run showed (before) and the same moment after the fix (after): still-name prefixes.
+FOUND = [
+    ("The HUD showed raw IDs as quest and objective titles", "015_", "015_"),
+    ("The top-right readouts overlapped (Predator over Air, Depth over the message)", "162_", "162_"),
+    ("The credits were photographed on their first frame, before the wrapped text laid out", "365_", "365_"),
+]
+
+
 def run(args):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -33,8 +51,12 @@ def run(args):
 def main():
     capture = Path(sys.argv[1])
     report = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-    out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).resolve().parents[2] / "Docs" / "Evidence"
-    for sub in ("stills", "video", "previews"):
+    out = Path(sys.argv[3]) if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else Path(__file__).resolve().parents[2] / "Docs" / "Evidence"
+    before = Path(sys.argv[sys.argv.index("--before") + 1]) if "--before" in sys.argv else None
+    durations = {}
+    for clip, fragments in CLIP_STEPS.items():
+        durations[clip] = sum(step["seconds"] for step in report.get("steps", []) if any(f in step["name"] for f in fragments))
+    for sub in ("stills", "video", "previews", "found"):
         folder = out / sub
         if folder.exists():
             shutil.rmtree(folder)
@@ -57,19 +79,22 @@ def main():
         if len(frames) < 8:
             print("too few frames:", folder.name, len(frames))
             continue
+        seconds = durations.get(folder.name) or len(frames) / 8.0
+        fps = max(1.0, min(8.0, len(frames) / seconds))  # the rate the frames were really captured at
+        rate = f"{fps:.3f}"
         mp4 = out / "video" / (folder.name + ".mp4")
-        run(["ffmpeg", "-y", "-framerate", "8", "-i", str(folder / "frame_%05d.png"), "-vf", "scale=1280:-2,format=yuv420p",
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-movflags", "+faststart", str(mp4)])
-        start = max(0, len(frames) - 96)  # the last 12 s: where each sequence pays off
+        run(["ffmpeg", "-y", "-framerate", rate, "-i", str(folder / "frame_%05d.png"), "-vf", "scale=1280:-2,format=yuv420p",
+             "-r", "24", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-movflags", "+faststart", str(mp4)])
+        keep = int(min(len(frames), round(fps * 12)))  # the last 12 s: where each sequence pays off
         gif = out / "previews" / (folder.name + ".gif")
-        run(["ffmpeg", "-y", "-framerate", "8", "-start_number", str(start), "-i", str(folder / "frame_%05d.png"),
+        run(["ffmpeg", "-y", "-framerate", rate, "-start_number", str(len(frames) - keep), "-i", str(folder / "frame_%05d.png"),
              "-vf", "scale=480:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
-             "-frames:v", "96", str(gif)])
-        clips.append((folder.name, len(frames)))
+             "-frames:v", str(keep), str(gif)])
+        clips.append((folder.name, len(frames), seconds, fps))
 
     if clips:
         listing = out / "video" / "concat.txt"
-        listing.write_text("".join(f"file '{name}.mp4'\n" for name, _ in clips), encoding="utf-8")
+        listing.write_text("".join(f"file '{clip[0]}.mp4'\n" for clip in clips), encoding="utf-8")
         run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(out / "video" / "highlights.mp4")])
         listing.unlink()
 
@@ -88,7 +113,7 @@ def main():
         "- **How it was rendered:** an Intel UHD 630 (integrated graphics) over Remote Desktop, at the engine's default settings. "
         "The engine fell back to DirectX 11 (SM5), so there is no Lumen or virtual shadow maps. "
         "This shows **function and layout, not final visuals or performance.**",
-        "- **Video timing:** clips are made from frames taken every 1/8 of a game second, so motion is choppy and timing is game time.",
+        "- **Video timing:** the integrated graphics drew only a few frames per second, so motion is choppy. Each clip plays at the rate its frames were captured, so its length is the real game time.",
         "- **Teleports:** where the autoplay jumps the camera between two places, it is moving to the next test point.",
         "",
         "## Video",
@@ -96,10 +121,23 @@ def main():
         "All clips joined: [video/highlights.mp4](video/highlights.mp4)",
         "",
     ]
-    for name, count in clips:
+    for name, count, seconds, fps in clips:
         title, text = CLIPS.get(name, (name, ""))
         lines += [f"### {title}", "", text, "", f"![{title}](previews/{name}.gif)", "",
-                  f"Full clip ({count / 8:.0f} s): [video/{name}.mp4](video/{name}.mp4)", ""]
+                  f"Full clip: [video/{name}.mp4](video/{name}.mp4) ({seconds:.0f} s of game time, {count} frames at about {fps:.1f} per second)", ""]
+    if before is not None:
+        lines += ["## Found by the rendered run", "",
+                  "The headless test runs never draw the screen, so the first rendered run found presentation bugs that no test could. "
+                  "These are fixed, and the same moments are shown before and after.", ""]
+        for caption, before_prefix, after_prefix in FOUND:
+            old = sorted(before.glob(before_prefix + "*.png"))
+            new = [s for s in stills if s[0].startswith(after_prefix)]
+            if not old or not new:
+                continue
+            target = out / "found" / ("before_" + old[0].stem + ".jpg")
+            run(["ffmpeg", "-y", "-i", str(old[0]), "-vf", "scale=640:-2", "-q:v", "4", str(target)])
+            lines += [f"**{caption}**", "", "| Before | After |", "|---|---|",
+                      f"| ![before](found/{target.name}) | ![after](stills/{new[0][0]}) |", ""]
     lines += ["## Screenshots", "", "Each one is the moment an autoplay step passed. The caption is that step's name in the run report.", ""]
     for file, step in stills:
         lines += [f"**{step}**", "", f"![{step}](stills/{file})", ""]
