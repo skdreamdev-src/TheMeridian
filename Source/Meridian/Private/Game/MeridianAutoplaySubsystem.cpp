@@ -303,14 +303,19 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 {
 	using EStatus = EStepStatus;
 
-	// Stand at Tag, then (after the camera settles) run Do, then wait for Check.
+	// Stand at Tag, then (after the camera settles) run Do, then wait for Check. If Do found nothing in focus (an animal
+	// walking between the player and the target, found on a rendered run at the river crossing), stand again and retry,
+	// as a player would: a press with nothing in focus does nothing, so a retry never doubles an action.
 	auto Act = [this](const FString& Name, const TCHAR* Tag, TFunction<void(FString&)> Do, TFunction<bool()> Check, float Timeout = 15.0f)
 	{
 		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		TSharedRef<double> PhaseStart = MakeShared<double>(0.0);
+		TSharedRef<int32> Retries = MakeShared<int32>(0);
+		TSharedRef<bool> bNothingInFocus = MakeShared<bool>(false);
 		FStep Step;
 		Step.Name = Name;
 		Step.TimeoutSeconds = Timeout;
-		Step.Run = [this, Phase, Tag, Do, Check](double Elapsed, FString& Note) -> EStatus
+		Step.Run = [this, Phase, PhaseStart, Retries, bNothingInFocus, Tag, Do, Check](double Elapsed, FString& Note) -> EStatus
 		{
 			if (*Phase == 0)
 			{
@@ -319,18 +324,31 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 					return EStatus::Running; // the map may still be streaming in; retry until timeout
 				}
 				*Phase = 1;
+				*PhaseStart = Elapsed;
 				return EStatus::Running;
 			}
 			if (*Phase == 1)
 			{
-				if (Elapsed < AutoplaySettleSeconds)
+				if (Elapsed - *PhaseStart < AutoplaySettleSeconds)
 				{
 					return EStatus::Running;
 				}
 				Do(Note);
+				*bNothingInFocus = Note.Contains(TEXT("NoInteractionTarget"));
 				*Phase = 2;
+				*PhaseStart = Elapsed;
 			}
-			return Check() ? EStatus::Passed : EStatus::Running;
+			if (Check())
+			{
+				return EStatus::Passed;
+			}
+			if (*bNothingInFocus && *Retries < 5 && Elapsed - *PhaseStart > 1.0)
+			{
+				++*Retries;
+				*Phase = 0;
+				Note += FString::Printf(TEXT(" (nothing in focus: standing again, retry %d)"), *Retries);
+			}
+			return EStatus::Running;
 		};
 		return Step;
 	};
