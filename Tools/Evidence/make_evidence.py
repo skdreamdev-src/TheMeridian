@@ -139,7 +139,7 @@ def main():
                   f"Full clip: [video/{name}.mp4](video/{name}.mp4) ({seconds:.0f} s of game time, {count} frames at about {fps:.1f} per second)", ""]
     if before:
         lines += ["## Found by the rendered run", "",
-                  "The headless test runs never draw the screen, so the first rendered run found presentation bugs that no test could. "
+                  "The headless test runs never draw the screen, so looking at the rendered runs found presentation bugs that no test could. "
                   "These are fixed, and the same moments are shown before and after.", ""]
         for caption, run_name, fragment in FOUND:
             old = sorted(before[run_name].glob("*" + fragment + "*.png")) if run_name in before else []
