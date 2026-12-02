@@ -914,6 +914,17 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("The empty plinth: not yet, nothing known about the tablet"), TEXT("ProvenancePlinth"), Interact,
 		[this]() { return SawMessage(TEXT("tablet-shaped mark")) && !ObjectiveDone(TEXT("Quest.W01.ArtifactProvenance"), TEXT("ReturnItToItsPlinth")); }));
 	Steps.Add(WaitForCooldown(TEXT("Wait out the Memory Vision cooldown (provenance)"), MeridianTags::Ability_MemoryVision));
+	{
+		// Pressing the ability while a vision is still running ends that vision instead of starting a new one.
+		FStep Step;
+		Step.Name = TEXT("The earlier memory has ended (a press now starts a new vision rather than ending the old one)");
+		Step.TimeoutSeconds = 30.0f;
+		Step.Run = [this](double, FString&) -> EStatus
+		{
+			return GetPlayer() && !GetPlayer()->Abilities->IsAbilityActive(MeridianTags::Ability_MemoryVision) ? EStatus::Passed : EStatus::Running;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Memory Vision on the tablet: carried up out of the archive as the water rose"), TEXT("ProvenanceTablet"), UseAbility,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.ArtifactProvenance"), TEXT("ReadItsPast")) && SawMessage(TEXT("goes back down for the others")); }));
 	Steps.Add(Act(TEXT("Return the tablet to its plinth (Artifact Provenance complete)"), TEXT("ProvenancePlinth"), Interact,

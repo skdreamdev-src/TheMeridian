@@ -1,6 +1,7 @@
 """Turns an evidence capture (RunAutoplay.ps1 -Capture <dir>) into Docs/Evidence/ for the repository:
 
     python -I Tools/Evidence/make_evidence.py <capture dir> <autoplay report json> [<output dir, default Docs/Evidence>]
+        [--before run1=<earlier capture>/stills --before m21=<earlier capture>/stills ...]
 
 - stills/*.jpg      the screenshots the autoplay took at its key steps (UI included), 1280 wide
 - video/*.mp4       one clip per recorded sequence (8 frames per game second), plus highlights.mp4 (all of them)
@@ -36,11 +37,15 @@ CLIP_STEPS = {
     "06_guardian_chase": ["The chase: seen far off"],
 }
 
-# Presentation bugs the first rendered run showed (before) and the same moment after the fix (after): still-name prefixes.
+# Presentation bugs a rendered run showed (before) and the same moment after the fix (after). Each names the earlier
+# run it was found in (a --before NAME=DIR argument) and a fragment of the still's name. Names, not step numbers:
+# the numbers shift whenever steps are added.
 FOUND = [
-    ("The HUD showed raw IDs as quest and objective titles", "015_", "015_"),
-    ("The top-right readouts overlapped (Predator over Air, Depth over the message)", "162_", "162_"),
-    ("The credits were photographed on their first frame, before the wrapped text laid out", "365_", "365_"),
+    ("The HUD showed raw IDs as quest and objective titles", "run1", "portal_travel_echoes_loaded"),
+    ("The top-right readouts overlapped (Predator over Air, Depth over the message)", "run1", "light_pull_the_lure_lever"),
+    ("The credits were photographed on their first frame, before the wrapped text laid out", "run1", "credits_screen_main_menu"),
+    ("The Field Book's map labels piled up in the hub (now placed so none overlap)", "m21", "field_book_map_north_up"),
+    ("The hub console said '0 of 1 main missions' for the Meridian, and the widest tab lost its [ ] marker", "m21", "field_book_hub_console"),
 ]
 
 
@@ -52,7 +57,12 @@ def main():
     capture = Path(sys.argv[1])
     report = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     out = Path(sys.argv[3]) if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else Path(__file__).resolve().parents[2] / "Docs" / "Evidence"
-    before = Path(sys.argv[sys.argv.index("--before") + 1]) if "--before" in sys.argv else None
+    # --before NAME=DIR, repeatable: the earlier runs the FOUND entries refer to.
+    before = {}
+    for index, arg in enumerate(sys.argv):
+        if arg == "--before" and index + 1 < len(sys.argv):
+            name, _, folder = sys.argv[index + 1].partition("=")
+            before[name] = Path(folder)
     durations = {}
     for clip, fragments in CLIP_STEPS.items():
         durations[clip] = sum(step["seconds"] for step in report.get("steps", []) if any(f in step["name"] for f in fragments))
@@ -125,13 +135,13 @@ def main():
         title, text = CLIPS.get(name, (name, ""))
         lines += [f"### {title}", "", text, "", f"![{title}](previews/{name}.gif)", "",
                   f"Full clip: [video/{name}.mp4](video/{name}.mp4) ({seconds:.0f} s of game time, {count} frames at about {fps:.1f} per second)", ""]
-    if before is not None:
+    if before:
         lines += ["## Found by the rendered run", "",
                   "The headless test runs never draw the screen, so the first rendered run found presentation bugs that no test could. "
                   "These are fixed, and the same moments are shown before and after.", ""]
-        for caption, before_prefix, after_prefix in FOUND:
-            old = sorted(before.glob(before_prefix + "*.png"))
-            new = [s for s in stills if s[0].startswith(after_prefix)]
+        for caption, run_name, fragment in FOUND:
+            old = sorted(before[run_name].glob("*" + fragment + "*.png")) if run_name in before else []
+            new = [s for s in stills if fragment in s[0]]
             if not old or not new:
                 continue
             target = out / "found" / ("before_" + old[0].stem + ".jpg")
