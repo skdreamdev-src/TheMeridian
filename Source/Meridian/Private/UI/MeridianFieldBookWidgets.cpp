@@ -95,22 +95,35 @@ namespace
 				Order.Add(&Marker);
 			}
 			Order.StableSort([&Rank](const FMeridianMapMarker& A, const FMeridianMapMarker& B) { return Rank(A.Kind) < Rank(B.Kind); });
-			for (const FMeridianMapMarker* Marker : Order)
+			auto MarkerStyle = [](EMeridianMapMarkerKind Kind, float& Half, FLinearColor& Colour)
 			{
-				const FVector2D At = ToLocal(Marker->Location);
-				float Half = 4.0f;
-				FLinearColor Colour = LandmarkColour;
-				switch (Marker->Kind)
+				Half = 4.0f;
+				Colour = LandmarkColour;
+				switch (Kind)
 				{
 				case EMeridianMapMarkerKind::Objective: Half = 7.0f; Colour = ObjectiveColour; break;
 				case EMeridianMapMarkerKind::Gate: Half = 6.0f; Colour = GateColour; break;
 				case EMeridianMapMarkerKind::Arrival: Half = 5.0f; Colour = ArrivalColour; break;
 				case EMeridianMapMarkerKind::Landmark: break;
 				}
+			};
+			// Every marker first (found on the second rendered run: a dot drawn after a label could sit on its text).
+			for (const FMeridianMapMarker* Marker : Order)
+			{
+				const FVector2D At = ToLocal(Marker->Location);
+				float Half;
+				FLinearColor Colour;
+				MarkerStyle(Marker->Kind, Half, Colour);
 				FSlateDrawElement::MakeBox(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2D(Half * 2.0f, Half * 2.0f), FSlateLayoutTransform(At - FVector2D(Half, Half))),
 					White, ESlateDrawEffect::None, Colour);
 				Taken.Add(FSlateRect(At.X - Half, At.Y - Half, At.X + Half, At.Y + Half));
-
+			}
+			for (const FMeridianMapMarker* Marker : Order)
+			{
+				const FVector2D At = ToLocal(Marker->Location);
+				float Half;
+				FLinearColor Colour;
+				MarkerStyle(Marker->Kind, Half, Colour);
 				const bool bObjective = Marker->Kind == EMeridianMapMarkerKind::Objective;
 				const FSlateFontInfo& LabelFont = bObjective ? Bold : Font;
 				const FVector2D Text = Measure->Measure(Marker->Label, LabelFont);

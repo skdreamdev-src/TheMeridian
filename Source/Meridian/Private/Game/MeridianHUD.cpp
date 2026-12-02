@@ -82,13 +82,12 @@ void AMeridianHUD::DrawLine(const FString& Text, float X, float Y, const FLinear
 {
 	if (Canvas && GEngine)
 	{
-		if (bHighContrast)
-		{
-			float TextWidth = 0.0f;
-			float TextHeight = 0.0f;
-			Canvas->TextSize(GEngine->GetMediumFont(), Text, TextWidth, TextHeight, Scale, Scale);
-			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f), X - 6.0f, Y - 3.0f, TextWidth + 12.0f, TextHeight + 6.0f);
-		}
+		// Every line sits on a dark plate so it reads over any floor (white text vanished on bright ground in the rendered
+		// run); the high-contrast option makes the plate nearly opaque.
+		float TextWidth = 0.0f;
+		float TextHeight = 0.0f;
+		Canvas->TextSize(GEngine->GetMediumFont(), Text, TextWidth, TextHeight, Scale, Scale);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, bHighContrast ? 0.85f : 0.4f), X - 6.0f, Y - 3.0f, TextWidth + 12.0f, TextHeight + 6.0f);
 		DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale);
 	}
 }

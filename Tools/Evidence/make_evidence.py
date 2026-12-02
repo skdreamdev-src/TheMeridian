@@ -46,6 +46,8 @@ FOUND = [
     ("The credits were photographed on their first frame, before the wrapped text laid out", "run1", "credits_screen_main_menu"),
     ("The Field Book's map labels piled up in the hub (now placed so none overlap)", "m21", "field_book_map_north_up"),
     ("The hub console said '0 of 1 main missions' for the Meridian, and the widest tab lost its [ ] marker", "m21", "field_book_hub_console"),
+    ("White HUD text vanished over a bright floor (every line now has a soft dark plate)", "m22", "play_the_hidden_broadcast"),
+    ("A quest title made from its ID lost its apostrophe ('Drivers Log')", "m22", "bring_it_back_to_ilya"),
 ]
 
 

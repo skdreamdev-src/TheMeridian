@@ -167,7 +167,12 @@ namespace MeridianSlice
 		Quest->QuestId = QuestId;
 		Quest->WorldId = WorldId;
 		Quest->Category = Category;
-		Quest->Title = FText::FromString(ReadableTitle(QuestId));
+		static const TMap<FName, const TCHAR*> Titles = {
+			{ TEXT("Quest.W06.DriversLog"), TEXT("The Driver's Logbook") },
+			{ TEXT("Quest.W07.CartographerSketches"), TEXT("The Cartographer's Sketches") },
+		};
+		const TCHAR* const* Title = Titles.Find(FName(QuestId));
+		Quest->Title = FText::FromString(Title ? FString(*Title) : ReadableTitle(QuestId));
 		Quest->Summary = FText::FromString(QuestSummary(QuestId));
 		Quest->PrerequisiteQuestIds = MoveTemp(Prerequisites);
 		Quest->Stages = MoveTemp(Stages);
