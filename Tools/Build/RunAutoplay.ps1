@@ -17,7 +17,9 @@ param(
     [string]$EngineRoot = 'C:\Program Files\Epic Games\UE_5.8',
     [string]$GameExe = '',
     [string]$Label = ('autoplay_' + (Get-Date -Format 'yyyyMMdd_HHmmss')),
-    [switch]$NoSound
+    [switch]$NoSound,
+    # Render and save evidence (stills, video frames, captions in the report) to this directory.
+    [string]$Capture = ''
 )
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -29,7 +31,9 @@ New-Item -ItemType Directory -Force $ReportDir, (Split-Path $Log) | Out-Null
 Remove-Item $Report -ErrorAction SilentlyContinue
 
 $AudioMode = $(if ($NoSound) { '-nosound' } else { '-DeterministicAudio' })
-$Common = @('-nullrhi', $AudioMode, '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
+# -Capture <dir>: render (1280x720, windowed) and save evidence stills and video frames there.
+$Render = $(if ($Capture) { @('-windowed', '-ResX=1280', '-ResY=720', "-MeridianCapture=$Capture") } else { @('-nullrhi') })
+$Common = $Render + @($AudioMode, '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
     '-MeridianSaveSlots=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
 if ($GameExe) {
     # A packaged game is a GUI-subsystem program: PowerShell does not wait for it with the call operator.

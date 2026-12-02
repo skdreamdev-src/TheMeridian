@@ -62,6 +62,14 @@ private:
 	bool QuestDone(const TCHAR* QuestId) const;
 	bool SawMessage(const TCHAR* Fragment) const;
 
+	/**
+	 * Evidence capture (-MeridianCapture=<dir>, with rendering on): stills at chosen steps (UI included), video frames
+	 * during chosen sequences, and captions.json pairing each file with its step. Inert without the switch.
+	 */
+	bool IsCapturing() const { return !CaptureDir.IsEmpty(); }
+	void CaptureNow(const FString& Name);
+	void TickCapture(const FStep& Step, float GameDelta, bool bPassed);
+
 	TArray<FStep> Steps;
 	TArray<FStepResult> Results;
 	int32 StepIndex = 0;
@@ -71,5 +79,10 @@ private:
 	double RunStart = 0.0;
 	FString LastNote;
 	bool bFinished = false;
+	FString CaptureDir;
+	double CaptureClock = 0.0;
+	double LastCaptureFrame = -1.0;
+	TMap<FString, int32> CaptureFrames;
+	TArray<TPair<FString, FString>> Captions;
 	FTSTicker::FDelegateHandle TickHandle;
 };

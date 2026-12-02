@@ -30,6 +30,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "UI/MeridianMenuSubsystem.h"
 #include "UI/MeridianCredits.h"
+#include "UnrealClient.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -64,6 +65,12 @@ bool UMeridianAutoplaySubsystem::ShouldCreateSubsystem(UObject* Outer) const
 void UMeridianAutoplaySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	FParse::Value(FCommandLine::Get(), TEXT("MeridianCapture="), CaptureDir);
+	if (IsCapturing())
+	{
+		CaptureDir = FPaths::ConvertRelativePathToFull(CaptureDir);
+		UE_LOG(LogMeridian, Display, TEXT("Autoplay: capturing evidence to %s"), *CaptureDir);
+	}
 	BuildSteps();
 	RunStart = FPlatformTime::Seconds();
 	StepStart = RunStart;
@@ -196,6 +203,92 @@ bool UMeridianAutoplaySubsystem::SawMessage(const TCHAR* Fragment) const
 {
 	return GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>()->GetHistory().ContainsByPredicate(
 		[Fragment](const FString& Message) { return Message.Contains(Fragment); });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evidence capture
+
+namespace
+{
+	/** Steps whose passing moment is kept as a still (a fragment of the step name). */
+	const TCHAR* const CaptureStills[] = {
+		TEXT("Main menu at launch"), TEXT("Portal travel: Echoes loaded"), TEXT("Memory Vision at the sealing anchor"), TEXT("The archive wing's exhibit"),
+		TEXT("Portal travel: Last Signal loaded"), TEXT("Signal Hijack the tower door node"), TEXT("Portal travel: the House loaded"),
+		TEXT("Spatial Echo again"), TEXT("Portal travel: Wild Earth loaded"), TEXT("Inspect the blocked corridor"), TEXT("Portal travel: Deep Blue loaded"),
+		TEXT("Swim up and in through the chamber doorway"), TEXT("Read the carved mural"), TEXT("wakes the canyon hunter"), TEXT("Light: pull the lure lever"),
+		TEXT("Board the submersible"), TEXT("throttle into the canyon's north wall"), TEXT("Vehicle assist on: the submersible"),
+		TEXT("Portal travel: the rail yard loaded"), TEXT("lever puts you in the locomotive cab"), TEXT("full power into the curve"),
+		TEXT("Drive on carefully"), TEXT("Portal travel: the floating archipelago loaded"), TEXT("Turn gravity in the ring"), TEXT("Step onto the floor plate"),
+		TEXT("Walk the ceiling upside down"), TEXT("Run the trial"), TEXT("walk toward the buried anchor"), TEXT("Turn time at the vault lens"),
+		TEXT("Portal travel: the fern floodplain loaded"), TEXT("Field Study on the Brachiosaurus"), TEXT("Walk up close to the Stegosaurus"),
+		TEXT("Field Study on the Spinosaurus"), TEXT("Field Study on the small dromaeosaur"), TEXT("The chase: seen far off"),
+		TEXT("The pursuit: seen in the family wing"), TEXT("The epilogue reflects this playthrough"),
+	};
+
+	/** Sequences recorded as video: a step-name fragment and the clip it belongs to. */
+	const TPair<const TCHAR*, const TCHAR*> CaptureClips[] = {
+		{ TEXT("Kick off the settlement floor"), TEXT("01_swimming") },
+		{ TEXT("Swim up and in through the chamber doorway"), TEXT("01_swimming") },
+		{ TEXT("Vehicle assist on: the submersible"), TEXT("02_submersible") },
+		{ TEXT("full power into the curve"), TEXT("03_train") },
+		{ TEXT("Step onto the floor plate"), TEXT("04_real_gravity") },
+		{ TEXT("Walk the ceiling upside down"), TEXT("04_real_gravity") },
+		{ TEXT("The pursuit: seen in the family wing"), TEXT("05_house_pursuit") },
+		{ TEXT("The chase: seen far off"), TEXT("06_guardian_chase") },
+	};
+
+	FString CaptureSlug(const FString& Text)
+	{
+		FString Slug;
+		for (const TCHAR Ch : Text.Left(48))
+		{
+			Slug.AppendChar(FChar::IsAlnum(Ch) ? FChar::ToLower(Ch) : TEXT('_'));
+		}
+		while (Slug.ReplaceInline(TEXT("__"), TEXT("_")) > 0) {}
+		return Slug;
+	}
+}
+
+void UMeridianAutoplaySubsystem::CaptureNow(const FString& Name)
+{
+	if (!IsCapturing())
+	{
+		return;
+	}
+	const FString File = CaptureDir / TEXT("stills") / FString::Printf(TEXT("%03d_%s.png"), StepIndex, *CaptureSlug(Name));
+	FScreenshotRequest::RequestScreenshot(File, /*bShowUI*/ true, /*bAddFilenameSuffix*/ false);
+	Captions.Emplace(File, Name);
+}
+
+void UMeridianAutoplaySubsystem::TickCapture(const FStep& Step, float GameDelta, bool bPassed)
+{
+	if (!IsCapturing())
+	{
+		return;
+	}
+	CaptureClock += GameDelta;
+	for (const TPair<const TCHAR*, const TCHAR*>& Clip : CaptureClips)
+	{
+		if (Step.Name.Contains(Clip.Key) && CaptureClock - LastCaptureFrame >= 0.125)
+		{
+			LastCaptureFrame = CaptureClock;
+			int32& Frame = CaptureFrames.FindOrAdd(Clip.Value);
+			const FString File = CaptureDir / TEXT("video") / Clip.Value / FString::Printf(TEXT("frame_%05d.png"), Frame++);
+			FScreenshotRequest::RequestScreenshot(File, /*bShowUI*/ true, /*bAddFilenameSuffix*/ false);
+			break;
+		}
+	}
+	if (bPassed)
+	{
+		for (const TCHAR* Fragment : CaptureStills)
+		{
+			if (Step.Name.Contains(Fragment))
+			{
+				CaptureNow(Step.Name);
+				break;
+			}
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3192,9 +3285,16 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	{
 		FStep Step;
 		Step.Name = TEXT("Credits from the main menu: the engine notice and the CC0 asset's author are listed; Back returns to the menu");
-		Step.Run = [Menu](double, FString& Note) -> EStatus
+		TSharedRef<int32> Phase = MakeShared<int32>(0);
+		Step.Run = [this, Menu, Phase](double, FString& Note) -> EStatus
 		{
-			Menu()->ShowCredits();
+			if (*Phase == 0)
+			{
+				Menu()->ShowCredits();
+				CaptureNow(TEXT("Credits screen (main menu)"));
+				*Phase = 1;
+				return EStatus::Running; // drawn once before the check (and photographed when capturing)
+			}
 			const bool bShown = Menu()->GetScreen() == EMeridianMenuScreen::Credits;
 			FString All;
 			for (const FText& Line : MeridianCredits::Lines())
@@ -3280,7 +3380,8 @@ bool UMeridianAutoplaySubsystem::Tick(float DeltaTime)
 	// Steps are timed in game seconds, so a busy machine (a slower game) does not fail them; a world that stops
 	// advancing still fails on the real-time backstop.
 	const UWorld* World = GetGameWorld();
-	StepGameElapsed += World ? World->GetDeltaSeconds() : DeltaTime;
+	const float GameDelta = World ? World->GetDeltaSeconds() : DeltaTime;
+	StepGameElapsed += GameDelta;
 	const double Elapsed = StepGameElapsed;
 	const double RealElapsed = Now - StepStart;
 	EStepStatus Status = Step.Run(Elapsed, Note);
@@ -3294,6 +3395,7 @@ bool UMeridianAutoplaySubsystem::Tick(float DeltaTime)
 		Status = EStepStatus::Failed;
 		Note = TEXT("timed out; ") + Note;
 	}
+	TickCapture(Step, GameDelta, Status == EStepStatus::Passed);
 	if (Status == EStepStatus::Running)
 	{
 		return true;
@@ -3335,6 +3437,24 @@ void UMeridianAutoplaySubsystem::Finish(bool bPassed, const FString& Reason)
 		StepValues.Add(MakeShared<FJsonValueObject>(Entry));
 	}
 	Report->SetArrayField(TEXT("steps"), StepValues);
+	if (IsCapturing())
+	{
+		TArray<TSharedPtr<FJsonValue>> CaptureValues;
+		for (const TPair<FString, FString>& Caption : Captions)
+		{
+			TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+			Entry->SetStringField(TEXT("file"), Caption.Key);
+			Entry->SetStringField(TEXT("step"), Caption.Value);
+			CaptureValues.Add(MakeShared<FJsonValueObject>(Entry));
+		}
+		Report->SetArrayField(TEXT("captures"), CaptureValues);
+		TSharedRef<FJsonObject> Clips = MakeShared<FJsonObject>();
+		for (const TPair<FString, int32>& Clip : CaptureFrames)
+		{
+			Clips->SetNumberField(Clip.Key, Clip.Value);
+		}
+		Report->SetObjectField(TEXT("clipFrames"), Clips);
+	}
 	TArray<TSharedPtr<FJsonValue>> Messages;
 	for (const FString& Message : GetGameInstance()->GetSubsystem<UMeridianFeedbackSubsystem>()->GetHistory())
 	{
