@@ -32,7 +32,8 @@ Remove-Item $Report -ErrorAction SilentlyContinue
 
 $AudioMode = $(if ($NoSound) { '-nosound' } else { '-DeterministicAudio' })
 # -Capture <dir>: render (1280x720, windowed) and save evidence stills and video frames there.
-$Render = $(if ($Capture) { @('-windowed', '-ResX=1280', '-ResY=720', "-MeridianCapture=$Capture") } else { @('-nullrhi') })
+# @(...) keeps a one-item list a list (a bare '-nullrhi' would turn the + below into string concatenation).
+$Render = @(if ($Capture) { '-windowed', '-ResX=1280', '-ResY=720', "-MeridianCapture=$Capture" } else { '-nullrhi' })
 $Common = $Render + @($AudioMode, '-unattended', '-nosplash', '-MeridianAutoplay', '-MeridianNewGame',
     '-MeridianSaveSlots=Autoplay', "-MeridianAutoplayReport=$Report", '-log', "-abslog=$Log")
 if ($GameExe) {

@@ -5,6 +5,14 @@ Internal code name / C++ module: `Meridian`.
 
 **Status (2026-12-01):** the whole campaign is playable as a graybox and verified headless: the prologue, all eight chapters with their outcome choices, encounters, swimming, vehicles, real gravity, chases and the full species roster, the Convergence finale, the front end with three save slots, and the accessibility options. That means 70/70 automated tests, a 370-step full-campaign autoplay, a packaged Windows build and a Shipping release candidate. Nobody has looked at it on a GPU or listened to it yet. Placeholder geometry and generated placeholder sounds stand in for most art and audio; the first original Blender props and the first CC0 asset are in (see `Docs/Licenses/LICENSE_AUDIT.md`). See `Docs/PROJECT_STATUS.md` for the evidence and what remains.
 
+## See it running
+
+Rendered by the full-campaign autoplay on the packaged Windows build: graybox levels, integrated graphics, a few frames per second. Gallery, every clip and the screenshots: **[Docs/Evidence/README.md](Docs/Evidence/README.md)**.
+
+| Real gravity: walking the ceiling | The Last Train on the icy curve | The guardian chase |
+|---|---|---|
+| ![Real gravity](Docs/Evidence/previews/04_real_gravity.gif) | ![Train](Docs/Evidence/previews/03_train.gif) | ![Chase](Docs/Evidence/previews/06_guardian_chase.gif) |
+
 | Path | Purpose |
 |---|---|
 | `CLAUDE.md` | Mandatory project rules for Claude Code (handoff copy plus one path note). |
