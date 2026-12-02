@@ -252,9 +252,12 @@ void AMeridianHUD::DrawHUD()
 	float MessageY = Height * 0.18f;
 	const float MessageX = Width * 0.30f;
 	const float MessageWidth = FMath::Max(200.0f, RightX - MessageX - 24.0f);
-	for (const FText& Message : GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>()->GetActiveMessages())
+	// At most the newest six, and never down into the interaction prompt (found on a rendered run: a burst of messages ran
+	// under the prompt and off the screen). Every message stays readable in the Field Book's hub console.
+	const TArray<FText> Messages = GameInstance->GetSubsystem<UMeridianFeedbackSubsystem>()->GetActiveMessages();
+	for (int32 Index = FMath::Max(0, Messages.Num() - 6); Index < Messages.Num() && MessageY < Height * 0.72f; ++Index)
 	{
-		MessageY = DrawWrapped(Message.ToString(), MessageX, MessageY, MessageWidth, FLinearColor::White, Scale) + Line * 0.25f;
+		MessageY = DrawWrapped(Messages[Index].ToString(), MessageX, MessageY, MessageWidth, FLinearColor::White, Scale) + Line * 0.25f;
 	}
 
 	// Dialogue: subtitle (if enabled) and choices (always shown, never timed).
