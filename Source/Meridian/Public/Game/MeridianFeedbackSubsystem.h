@@ -31,7 +31,7 @@ class MERIDIAN_API UMeridianFeedbackSubsystem : public UGameInstanceSubsystem
 
 public:
 	UFUNCTION(BlueprintCallable, Category = "Meridian|Feedback")
-	void PushMessage(const FText& Message, EMeridianFeedbackKind Kind = EMeridianFeedbackKind::Info, float Seconds = 4.0f);
+	void PushMessage(const FText& InMessage, EMeridianFeedbackKind Kind = EMeridianFeedbackKind::Info, float Seconds = 4.0f);
 
 	UFUNCTION(BlueprintPure, Category = "Meridian|Feedback")
 	TArray<FText> GetActiveMessages() const;

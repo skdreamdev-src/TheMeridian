@@ -114,7 +114,9 @@ void AMeridianHUD::DrawHUD()
 	const FMeridianAccessibilitySettings& Access = Profile->Settings.Accessibility;
 	bHighContrast = Access.bHighContrastHud;
 	auto Signal = [&Access](EMeridianHudSignal Kind) { return MeridianHudPalette::Signal(Kind, Access.ColourVision); };
-	const FString InteractKey = MeridianControls::KeyFor(Profile->Settings.Controls, TEXT("Interact")).GetDisplayName().ToString();
+	const FString InteractKey = MeridianControls::PromptFor(this, TEXT("Interact")).ToString();
+	const FString AbilityKey = MeridianControls::PromptFor(this, TEXT("Ability")).ToString();
+	const bool bPad = MeridianControls::IsGamepadInUse(this);
 	const float Scale = FMath::Clamp(Access.TextScale, 0.5f, 2.0f);
 	const float Line = 22.0f * Scale;
 	const float Width = Canvas->ClipX;
@@ -151,8 +153,8 @@ void AMeridianHUD::DrawHUD()
 		if (const UMeridianAbilityDefinition* Ability = Character->GetCurrentWorldAbility())
 		{
 			const FString Status = Ability->MaxCharges > 0
-				? FString::Printf(TEXT("%s [Q]  charges %d/%d"), *Ability->DisplayName.ToString(), Character->Abilities->GetCharges(Ability->AbilityId), Ability->MaxCharges)
-				: FString::Printf(TEXT("%s [Q]"), *Ability->DisplayName.ToString());
+				? FString::Printf(TEXT("%s [%s]  charges %d/%d"), *Ability->DisplayName.ToString(), *AbilityKey, Character->Abilities->GetCharges(Ability->AbilityId), Ability->MaxCharges)
+				: FString::Printf(TEXT("%s [%s]"), *Ability->DisplayName.ToString(), *AbilityKey);
 			DrawLine(Status, Width - 380.0f * Scale, 40.0f, FLinearColor(0.6f, 0.85f, 1.0f), Scale);
 		}
 	}
@@ -274,7 +276,9 @@ void AMeridianHUD::DrawHUD()
 		for (int32 Index = 0; Node && Index < Choices.Num(); ++Index)
 		{
 			const FMeridianDialogueChoice* Choice = Node->Choices.FindByPredicate([&](const FMeridianDialogueChoice& Each) { return Each.ChoiceId == Choices[Index]; });
-			DrawLine(FString::Printf(TEXT("%d. %s"), Index + 1, Choice ? *Choice->Text.ToString() : *Choices[Index].ToString()),
+			static const FKey PadChoices[] = { EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left };
+			const FString ChoiceKey = bPad && Index < 4 ? MeridianControls::PromptName(PadChoices[Index]).ToString() : FString::FromInt(Index + 1);
+			DrawLine(FString::Printf(TEXT("[%s] %s"), *ChoiceKey, Choice ? *Choice->Text.ToString() : *Choices[Index].ToString()),
 				Width * 0.20f, Y, FLinearColor(1.0f, 0.9f, 0.6f), Scale);
 			Y += Line;
 		}
@@ -283,6 +287,13 @@ void AMeridianHUD::DrawHUD()
 			DrawLine(FString::Printf(TEXT("[%s] Continue"), *InteractKey), Width * 0.20f, Y, FLinearColor::Gray, Scale);
 		}
 		return; // no interaction prompt during dialogue
+	}
+
+	// The Field Book's key (lower left), so the journal, inventory and map are never a secret.
+	if (Character && !Character->GetVehicle())
+	{
+		DrawLine(FString::Printf(TEXT("[%s] Field Book"), *MeridianControls::PromptFor(this, TEXT("FieldBook")).ToString()), 40.0f, Height * 0.95f,
+			FLinearColor(0.75f, 0.78f, 0.82f), Scale * 0.85f);
 	}
 
 	// Interaction prompt (lower centre).

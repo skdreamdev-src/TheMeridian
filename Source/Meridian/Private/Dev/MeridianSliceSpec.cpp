@@ -3,6 +3,7 @@
 #if WITH_EDITOR || WITH_DEV_AUTOMATION_TESTS
 
 #include "Core/MeridianGameplayTags.h"
+#include "UI/MeridianFieldBook.h"
 #include "UObject/Package.h"
 
 namespace
@@ -73,41 +74,62 @@ namespace MeridianSlice
 {
 	FString ReadableTitle(const FString& Id)
 	{
-		// "Quest.W03.PlanBeneathThePlan" -> "Plan Beneath the Plan"; "TalkToMara" -> "Talk to Mara".
-		FString Last = Id;
-		int32 Dot = INDEX_NONE;
-		if (Last.FindLastChar(TEXT('.'), Dot))
-		{
-			Last = Last.Mid(Dot + 1);
-		}
-		static const TSet<FString> Small = { TEXT("a"), TEXT("an"), TEXT("and"), TEXT("at"), TEXT("by"), TEXT("for"), TEXT("from"), TEXT("in"),
-			TEXT("into"), TEXT("of"), TEXT("on"), TEXT("or"), TEXT("the"), TEXT("to"), TEXT("with") };
-		TArray<FString> Words;
-		FString Word;
-		for (int32 Index = 0; Index < Last.Len(); ++Index)
-		{
-			const TCHAR Ch = Last[Index];
-			const bool bBreak = !Word.IsEmpty() && FChar::IsUpper(Ch) && (FChar::IsLower(Word[Word.Len() - 1])
-				|| (Index + 1 < Last.Len() && FChar::IsLower(Last[Index + 1])));
-			if (bBreak)
-			{
-				Words.Add(Word);
-				Word.Reset();
-			}
-			Word.AppendChar(Ch);
-		}
-		if (!Word.IsEmpty())
-		{
-			Words.Add(Word);
-		}
-		for (int32 Index = 1; Index < Words.Num(); ++Index)
-		{
-			if (Small.Contains(Words[Index].ToLower()))
-			{
-				Words[Index] = Words[Index].ToLower();
-			}
-		}
-		return FString::Join(Words, TEXT(" "));
+		return MeridianFieldBook::ReadableId(Id); // one implementation, shared with the game (the Field Book runs in Shipping)
+	}
+
+	/** The mission board's one-line summary of each quest (Chapter_Sequence_and_Mission_Board.md: "title, summary"). */
+	FString QuestSummary(const TCHAR* QuestId)
+	{
+		static const TMap<FName, const TCHAR*> Summaries = {
+			{ TEXT("Quest.W00.StationBetween"), TEXT("Find your footing in the damaged Meridian, meet the Station Keeper and bring power back to the first gate.") },
+			{ TEXT("Quest.W01.RootsThroughStone"), TEXT("Reach the outer terrace of the canopy city and find a safe way in.") },
+			{ TEXT("Quest.W01.FloodedArchive"), TEXT("Use Memory Vision to put two memories in order and open the flooded archive.") },
+			{ TEXT("Quest.W01.ObservatoryBelow"), TEXT("Descend through the root galleries and recover the first Anchor fragment.") },
+			{ TEXT("Quest.W01.ReturnToMeridian"), TEXT("Carry the fragment home, restore the archive wing and read what it reveals.") },
+			{ TEXT("Quest.W01.MissingSurveyNotes"), TEXT("An expedition camp left its survey notes behind somewhere in Echoes.") },
+			{ TEXT("Quest.W02.DistrictWithoutName"), TEXT("Enter the rain-dark city and trace the emergency signal that keeps repeating.") },
+			{ TEXT("Quest.W02.BlindTheWatchers"), TEXT("Learn Signal Hijack on the cameras and drones, and find a way past them.") },
+			{ TEXT("Quest.W02.RelayTower"), TEXT("Get inside the relay tower and recover the network recording.") },
+			{ TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("Wake the transit relay, restore a Meridian wing and follow a train route no map shows.") },
+			{ TEXT("Quest.W02.SurvivorSignal"), TEXT("Someone is still sending a distress beacon. Find it and answer from the antenna.") },
+			{ TEXT("Quest.W03.TheInheritance"), TEXT("Enter the house and see whether its floor plan agrees with its rooms.") },
+			{ TEXT("Quest.W03.ThreeRoomsOneDoor"), TEXT("Use Spatial Echo and three rooms' clues to find the door the house hides.") },
+			{ TEXT("Quest.W03.MissingOccupant"), TEXT("Reconstruct who lived in the hidden room from the objects they left behind.") },
+			{ TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("Align the plan beneath the plan and file the coordinates it points to.") },
+			{ TEXT("Quest.W03.RecordedMessages"), TEXT("Two wax cylinders still hold the family's voices. Play them.") },
+			{ TEXT("Quest.W04.BrokenCorridor"), TEXT("Find out why the migration corridor collapsed.") },
+			{ TEXT("Quest.W04.QuietWater"), TEXT("Something is wrong with the marsh. Observe first, then find the source.") },
+			{ TEXT("Quest.W04.FieldStation"), TEXT("Restore the research post and confirm what uses the corridor at night.") },
+			{ TEXT("Quest.W04.PatternInTracks"), TEXT("Reopen the corridor, watch the herd cross and compare the track casts.") },
+			{ TEXT("Quest.W04.InjuredCurlew"), TEXT("A curlew is hurt near the forest edge. Find it and help it without harm.") },
+			{ TEXT("Quest.W05.DescentWindow"), TEXT("Check the dive suit, reach the reef shelf and learn the air rules.") },
+			{ TEXT("Quest.W05.SilentCity"), TEXT("Map the drowned city with Echo Pulse.") },
+			{ TEXT("Quest.W05.HullOfTheAncients"), TEXT("Take the submersible down to the ancient hull and recover its power component.") },
+			{ TEXT("Quest.W05.SignalBelow"), TEXT("Trace the energy signature below the city and bring its pattern home.") },
+			{ TEXT("Quest.W05.LostProbe"), TEXT("A research probe went quiet on the reef. Recover it and its log.") },
+			{ TEXT("Quest.W05.RuinChamber"), TEXT("A raised ruin chamber can only be reached by swimming. See what its walls show.") },
+			{ TEXT("Quest.W06.TheYard"), TEXT("Find the expedition locomotive in the rail yard and wake its power core.") },
+			{ TEXT("Quest.W06.Passengers"), TEXT("Take the train out, find the survivors and bring them aboard.") },
+			{ TEXT("Quest.W06.BrokenInterchange"), TEXT("Repair the broken junction with what the House and Last Signal revealed.") },
+			{ TEXT("Quest.W06.MovingSanctuary"), TEXT("Couple the field lab, choose the next line and bring the train home to the Meridian.") },
+			{ TEXT("Quest.W06.StationCache"), TEXT("An old station still holds a cache of supplies.") },
+			{ TEXT("Quest.W07.FloatingSea"), TEXT("Learn the floating sea's one rule: gravity, turned from a stable anchor.") },
+			{ TEXT("Quest.W07.InvertedGarden"), TEXT("Read the time lens and climb into a garden that hangs upside down.") },
+			{ TEXT("Quest.W07.MirrorCity"), TEXT("Two cities mirror each other. Study both and claim the original memory.") },
+			{ TEXT("Quest.W07.ConvergenceInterface"), TEXT("Reach the interface and learn how the Anchors were damaged.") },
+			{ TEXT("Quest.W07.SymbolicMemories"), TEXT("The dream keeps memories as symbols: a compass and a map.") },
+			{ TEXT("Quest.W07.TurningRoom"), TEXT("An optional room where gravity really turns. Cross it, then beat the clock.") },
+			{ TEXT("Quest.W08.BeforeTheMap"), TEXT("Enter the basin and learn Field Study from tracks, calls and feeding signs.") },
+			{ TEXT("Quest.W08.HerdsAtTheRiver"), TEXT("Observe the herd's river crossing without turning it.") },
+			{ TEXT("Quest.W08.FieldStation"), TEXT("Recover the station's equipment and find the gap in its fossil record.") },
+			{ TEXT("Quest.W08.OldestAnchor"), TEXT("Follow the strata to the oldest Anchor and recover what is left of its core.") },
+			{ TEXT("Quest.W08.GuardianOfTheBasin"), TEXT("Read the guardian's territory, cross it, and archive what the basin taught you.") },
+			{ TEXT("Quest.W08.ResearchDrone"), TEXT("A research drone came down in the basin. Recover its log.") },
+			{ TEXT("Quest.W08.BasinRoster"), TEXT("Three more species live in the basin. Observe each from a respectful distance.") },
+			{ TEXT("Quest.W00.Convergence"), TEXT("Every gate is open at once. Decide what the network becomes.") },
+		};
+		const TCHAR* const* Summary = Summaries.Find(FName(QuestId));
+		return Summary ? FString(*Summary) : FString();
 	}
 
 	FMeridianObjectiveDef Objective(const TCHAR* Id, bool bOptional)
@@ -136,21 +158,29 @@ namespace MeridianSlice
 		Quest->WorldId = WorldId;
 		Quest->Category = Category;
 		Quest->Title = FText::FromString(ReadableTitle(QuestId));
+		Quest->Summary = FText::FromString(QuestSummary(QuestId));
 		Quest->PrerequisiteQuestIds = MoveTemp(Prerequisites);
 		Quest->Stages = MoveTemp(Stages);
 		Quest->SaveMigrationKey = QuestId;
 		return Quest;
 	}
 
-	UMeridianItemDefinition* MakeItemDef(const TCHAR* ItemId, EMeridianItemCategory Category, int32 MaxStack, const FMeridianDefFactory* Factory)
+	UMeridianItemDefinition* MakeItemDef(const TCHAR* ItemId, const TCHAR* DisplayName, const TCHAR* Description, EMeridianItemCategory Category,
+		int32 MaxStack, const FMeridianDefFactory* Factory)
 	{
 		const FString AssetName = FString(ItemId).Replace(TEXT("Item."), TEXT("DA_Item_")).Replace(TEXT("."), TEXT("_"));
 		UMeridianItemDefinition* Item = SliceNewDef<UMeridianItemDefinition>(Factory, TEXT("/Game/Core/Data/Items/") + AssetName);
 		Item->ItemId = FName(ItemId);
-		Item->DisplayName = FText::FromString(ItemId);
+		Item->DisplayName = FText::FromString(DisplayName);
+		Item->Description = FText::FromString(Description);
 		Item->Category = Category;
 		Item->MaxStack = MaxStack;
 		return Item;
+	}
+
+	UMeridianItemDefinition* MakeItemDef(const TCHAR* ItemId, EMeridianItemCategory Category, int32 MaxStack, const FMeridianDefFactory* Factory)
+	{
+		return MakeItemDef(ItemId, *ReadableTitle(ItemId), TEXT(""), Category, MaxStack, Factory);
 	}
 
 	UMeridianWorldDefinition* MakeWorldDef(FGameplayTag WorldId, int32 Chapter, const TCHAR* DisplayName, const TCHAR* MapPath,
@@ -743,9 +773,15 @@ namespace MeridianSlice
 		S.Primeval = MakeWorldDef(MeridianTags::World_W08_Primeval, 8, TEXT("Primeval: The Lost Kingdom"), TEXT("/Game/Worlds/W08_Primeval/L_W08_Primeval.L_W08_Primeval"),
 			MeridianTags::Arrival_W08_Entry, TEXT("Warm air and the smell of ferns through the gate. It needs the Convergence map to find a world this old."), Factory);
 
-		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), EMeridianItemCategory::KeyCredential, 1, Factory);
-		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), EMeridianItemCategory::QuestEvidence, 1, Factory);
-		S.PowerCell = MakeItemDef(TEXT("Item.PowerCell.W05"), EMeridianItemCategory::KeyCredential, 1, Factory);
+		S.AnchorFragment = MakeItemDef(TEXT("Item.AnchorFragment.W01"), TEXT("Anchor Fragment"),
+			TEXT("A shard of the Echoes Anchor, recovered from the observatory below the canopy city. It belongs in the Meridian."),
+			EMeridianItemCategory::KeyCredential, 1, Factory);
+		S.SurveyNotes = MakeItemDef(TEXT("Item.SurveyNotes.W01"), TEXT("Survey Notes"),
+			TEXT("An expedition's field notes from Echoes, water-stained but readable: routes, sketches and a gate symbol."),
+			EMeridianItemCategory::QuestEvidence, 1, Factory);
+		S.PowerCell = MakeItemDef(TEXT("Item.PowerCell.W05"), TEXT("Ancient Power Cell"),
+			TEXT("The power component from the hull of the ancients. It still hums against the hand."),
+			EMeridianItemCategory::KeyCredential, 1, Factory);
 
 		S.StationBetween = MakeQuestDef(TEXT("Quest.W00.StationBetween"), W00, EMeridianQuestCategory::Tutorial, {}, {
 			Stage(TEXT("Arrival"), { Objective(TEXT("ReachConcourse")), Objective(TEXT("MeetStationKeeper")) }),

@@ -30,6 +30,8 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> UseAbility;
 	UPROPERTY() TObjectPtr<UInputAction> Save;
 	UPROPERTY() TObjectPtr<UInputAction> Pause;
+	/** Opens and closes the Field Book (decision 0021): Tab by default (remappable), View on a gamepad (fixed). */
+	UPROPERTY() TObjectPtr<UInputAction> FieldBook;
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> DialogueChoices;
 	UPROPERTY() TObjectPtr<UInputMappingContext> Context;
 

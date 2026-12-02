@@ -13,6 +13,9 @@ namespace MeridianTrainCommand
 	/** Switches the saved power plan to the next preset and says what it is now. */
 	MERIDIAN_API EMeridianPowerPreset CyclePreset(const UObject* WorldContext);
 
+	/** Sets the saved power plan to Preset and says what it is now (the Field Book's train panel). */
+	MERIDIAN_API void SetPreset(const UObject* WorldContext, EMeridianPowerPreset Preset);
+
 	/** The current plan of the active profile's train. */
 	MERIDIAN_API FMeridianPowerPlan CurrentPlan(const UObject* WorldContext, EMeridianPowerPreset* OutPreset = nullptr);
 }

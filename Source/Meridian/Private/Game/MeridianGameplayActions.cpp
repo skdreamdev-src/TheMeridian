@@ -226,7 +226,7 @@ namespace MeridianActions
 			if (!Profile->Player.UnlockedAbilities.HasTagExact(Action.AbilityId))
 			{
 				Profile->Player.UnlockedAbilities.AddTag(Action.AbilityId);
-				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "AbilityLearned", "New ability learned. Use it with [Q]."), EMeridianFeedbackKind::Positive);
+				ActionFeedback(WorldContext, NSLOCTEXT("Meridian", "AbilityLearned", "New ability learned. Use it with [Ability]."), EMeridianFeedbackKind::Positive);
 			}
 			return FMeridianResult::Ok();
 		}
@@ -268,6 +268,13 @@ namespace MeridianActions
 				}
 			}
 			return FMeridianResult::Fail(EMeridianReason::InvalidArgument, FString::Printf(TEXT("no vehicle tagged %s"), *Action.TargetTag.ToString()));
+		}
+		case EMeridianActionType::OpenFieldBook:
+		{
+			const int64 Page = StaticEnum<EMeridianFieldBookTab>()->GetValueByName(Action.TargetTag);
+			GameInstance->GetSubsystem<UMeridianMenuSubsystem>()->ShowFieldBook(
+				Page == INDEX_NONE ? EMeridianFieldBookTab::Journal : static_cast<EMeridianFieldBookTab>(Page));
+			return FMeridianResult::Ok();
 		}
 		}
 		return FMeridianResult::Fail(EMeridianReason::InvalidArgument, TEXT("unknown action type"));

@@ -53,7 +53,7 @@ namespace MeridianTrain
 		{
 			if (Check.Have < Check.Need)
 			{
-				OutRefusal = FText::Format(NSLOCTEXT("Meridian", "PowerShort", "{0} needs {1} {2} (the plan gives {3}). Change the power plan with Train Command [Q]."),
+				OutRefusal = FText::Format(NSLOCTEXT("Meridian", "PowerShort", "{0} needs {1} {2} (the plan gives {3}). Change the power plan with Train Command [Ability]."),
 					Needs.Purpose.IsEmpty() ? NSLOCTEXT("Meridian", "ThisJob", "This") : Needs.Purpose, FText::AsNumber(Check.Need), Check.What, FText::AsNumber(Check.Have));
 				return FMeridianResult::Fail(EMeridianReason::TrainPowerShort, OutRefusal.ToString());
 			}

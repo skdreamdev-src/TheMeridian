@@ -1,13 +1,20 @@
 #include "Game/MeridianFeedbackSubsystem.h"
+#include "Core/MeridianProfileAccess.h"
+#include "Game/MeridianControls.h"
 #include "Meridian.h"
+#include "Save/MeridianSaveTypes.h"
 #include "HAL/PlatformTime.h"
 
-void UMeridianFeedbackSubsystem::PushMessage(const FText& Message, EMeridianFeedbackKind Kind, float Seconds)
+void UMeridianFeedbackSubsystem::PushMessage(const FText& InMessage, EMeridianFeedbackKind Kind, float Seconds)
 {
-	if (Message.IsEmpty())
+	if (InMessage.IsEmpty())
 	{
 		return;
 	}
+	// "[Ability]" in authored text becomes the player's key for it ("[Q]", or "[Y]" on a pad).
+	const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
+	const FText Message = MeridianControls::ResolvePrompts(InMessage, Profile ? Profile->Settings.Controls : FMeridianControlSettings(),
+		MeridianControls::IsGamepadInUse(this));
 	Active.Add({ Message, FPlatformTime::Seconds() + FMath::Max(0.5f, Seconds) });
 	History.Add(Message.ToString());
 	UE_LOG(LogMeridian, Log, TEXT("Feedback: %s"), *Message.ToString());

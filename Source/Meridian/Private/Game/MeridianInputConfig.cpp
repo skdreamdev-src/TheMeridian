@@ -53,6 +53,7 @@ void UMeridianInputConfig::Build()
 	Save = MakeInputAction(this, TEXT("IA_QuickSave"), EInputActionValueType::Boolean);
 	Pause = MakeInputAction(this, TEXT("IA_Pause"), EInputActionValueType::Boolean);
 	Pause->bTriggerWhenPaused = true;
+	FieldBook = MakeInputAction(this, TEXT("IA_FieldBook"), EInputActionValueType::Boolean);
 	for (int32 Index = 1; Index <= 4; ++Index)
 	{
 		DialogueChoices.Add(MakeInputAction(this, *FString::Printf(TEXT("IA_DialogueChoice%d"), Index), EInputActionValueType::Boolean));
@@ -104,6 +105,8 @@ void UMeridianInputConfig::ApplyBindings(const FMeridianControlSettings& Control
 	Context->MapKey(UseAbility, KeyFor(Controls, TEXT("Ability")));
 	Context->MapKey(UseAbility, KeyFor(Controls, TEXT("PadAbility")));
 	Context->MapKey(Save, KeyFor(Controls, TEXT("QuickSave")));
+	Context->MapKey(FieldBook, KeyFor(Controls, TEXT("FieldBook")));
+	Context->MapKey(FieldBook, EKeys::Gamepad_Special_Left); // reserved: the book must always open on a pad
 	Context->MapKey(Pause, EKeys::Escape); // reserved: menus must always open
 	Context->MapKey(Pause, EKeys::Gamepad_Special_Right);
 

@@ -224,6 +224,8 @@ namespace
 		TEXT("Portal travel: the fern floodplain loaded"), TEXT("Field Study on the Brachiosaurus"), TEXT("Walk up close to the Stegosaurus"),
 		TEXT("Field Study on the Spinosaurus"), TEXT("Field Study on the small dromaeosaur"), TEXT("The chase: seen far off"),
 		TEXT("The pursuit: seen in the family wing"), TEXT("The epilogue reflects this playthrough"),
+		TEXT("Field Book: the Tab / View key opens the journal"), TEXT("Field Book map:"), TEXT("Field Book hub console:"),
+		TEXT("Field Book inventory in Echoes"), TEXT("The navigation table opens the Field Book"), TEXT("Field Book train page aboard"),
 	};
 
 	/** Sequences recorded as video: a step-name fragment and the clip it belongs to. */
@@ -515,6 +517,26 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	auto FrontEnd = [this]() { return GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>(); };
 	auto Menu = [this]() { return GetGameInstance()->GetSubsystem<UMeridianMenuSubsystem>(); };
 	auto Paused = [this]() { return GetGameWorld() && UGameplayStatics::IsGamePaused(GetGameWorld()); };
+	auto Book = [this]() { return GetGameInstance()->GetSubsystem<UMeridianFieldBookSubsystem>(); };
+	// A Field Book step (decision 0021): Do runs once; then the page must hold for three frames (laid out for a still) and pass Check.
+	auto BookStep = [](const FString& Name, TFunction<void(FString&)> Do, TFunction<bool(FString&)> Check)
+	{
+		TSharedRef<int32> Frames = MakeShared<int32>(-1);
+		FStep Step;
+		Step.Name = Name;
+		Step.Run = [Frames, Do, Check](double, FString& Note) -> EStepStatus
+		{
+			if (*Frames < 0)
+			{
+				Do(Note);
+				*Frames = 0;
+				return EStepStatus::Running;
+			}
+			return Check(Note) && ++*Frames >= 3 ? EStepStatus::Passed : EStepStatus::Running;
+		};
+		return Step;
+	};
+	auto BookOpenOn = [Menu, Paused](EMeridianFieldBookTab Tab) { return Menu()->GetScreen() == EMeridianMenuScreen::FieldBook && Menu()->GetFieldBookTab() == Tab && Paused(); };
 
 	// --- Main menu ---
 	{
@@ -659,6 +681,55 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return SawMessage(TEXT("The gate is dark")) && !GetGameInstance()->GetSubsystem<UMeridianTravelSubsystem>()->IsTravelInProgress(); }));
 	Steps.Add(Act(TEXT("Inspect the gate control panel"), TEXT("GatePanel"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("InspectBrokenGate")); }));
+
+	// --- The Field Book (decision 0021): opened with its key, every page, closed with its key ---
+	Steps.Add(BookStep(TEXT("Field Book: the Tab / View key opens the journal and pauses; reading it does the optional journal review"),
+		[Menu](FString&) { Menu()->ToggleFieldBook(); },
+		[this, Book, BookOpenOn](FString& Note)
+		{
+			const TArray<FKey> Keys = UMeridianInputConfig::Get()->KeysFor(UMeridianInputConfig::Get()->FieldBook);
+			const FMeridianJournalView Journal = Book()->GetJournal();
+			const FMeridianJournalQuest* Prologue = Journal.Active.FindByPredicate([](const FMeridianJournalQuest& Quest) { return Quest.QuestId == FName(TEXT("Quest.W00.StationBetween")); });
+			Note = FString::Printf(TEXT("keys=%d open=%d active=%d objectives=%d review=%d"), Keys.Num(), BookOpenOn(EMeridianFieldBookTab::Journal) ? 1 : 0,
+				Journal.Active.Num(), Prologue ? Prologue->Objectives.Num() : -1, ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("ReviewJournal")) ? 1 : 0);
+			return Keys.Contains(EKeys::Tab) && Keys.Contains(EKeys::Gamepad_Special_Left) && BookOpenOn(EMeridianFieldBookTab::Journal)
+				&& ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("ReviewJournal")) && Prologue && Prologue->bTracked && !Prologue->Summary.IsEmpty()
+				&& Prologue->Objectives.Num() == 3;
+		}));
+	Steps.Add(BookStep(TEXT("Field Book map: north-up sketch, nearby landmarks found, the open objective marked with a direction"),
+		[Menu](FString&) { Menu()->HandleFieldBookKey(EKeys::Three); },
+		[Book, BookOpenOn](FString& Note)
+		{
+			const FMeridianMapView Map = Book()->GetMap();
+			const int32 Objectives = Map.Markers.FilterByPredicate([](const FMeridianMapMarker& Marker) { return Marker.Kind == EMeridianMapMarkerKind::Objective; }).Num();
+			const FString First = Map.Directions.Num() > 0 ? Map.Directions[0].ToString() : FString();
+			Note = FString::Printf(TEXT("markers=%d objectives=%d found=%d of %d first='%s'"), Map.Markers.Num(), Objectives, Map.Discovered, Map.Landmarks, *First);
+			return BookOpenOn(EMeridianFieldBookTab::Map) && Objectives >= 1 && First.StartsWith(TEXT("Restore Power Path: ")) && First.Contains(TEXT(" m "))
+				&& Map.Discovered >= 1 && Map.Discovered <= Map.Landmarks;
+		}));
+	Steps.Add(BookStep(TEXT("Field Book train page before there is a train: it says where the train waits"),
+		[Menu](FString&) { Menu()->HandleFieldBookKey(EKeys::Gamepad_RightShoulder); },
+		[Book, BookOpenOn](FString&) { return BookOpenOn(EMeridianFieldBookTab::Train) && !Book()->GetTrain().bUnlocked; }));
+	Steps.Add(BookStep(TEXT("Field Book hub console: every route with its state, the station log"),
+		[Menu](FString&) { Menu()->HandleFieldBookKey(EKeys::Gamepad_RightShoulder); },
+		[Book, BookOpenOn](FString& Note)
+		{
+			const FMeridianConsoleView Console = Book()->GetConsole();
+			Note = FString::Printf(TEXT("routes=%d leads=%d status=%d"), Console.Routes.Num(), Console.Leads.Num(), Console.Status.Num());
+			return BookOpenOn(EMeridianFieldBookTab::Console) && Console.Routes.Num() == 9 && Console.Routes[0].bHere && Console.Routes[1].bOpen
+				&& !Console.Routes[2].bOpen && Console.Routes[2].Status.ToString().StartsWith(TEXT("Locked.")) && Console.Status.Num() == 9;
+		}));
+	Steps.Add(BookStep(TEXT("Field Book pages turn both ways (LB wraps back, 2 jumps to the inventory)"),
+		[Menu](FString&) { Menu()->HandleFieldBookKey(EKeys::Gamepad_RightShoulder); Menu()->HandleFieldBookKey(EKeys::Gamepad_LeftShoulder); Menu()->HandleFieldBookKey(EKeys::Two); },
+		[Book, BookOpenOn](FString& Note)
+		{
+			const FMeridianInventoryView Items = Book()->GetInventory(FMeridianInventoryFilter());
+			Note = FString::Printf(TEXT("items=%d at storage=%d"), Items.UnfilteredCount, Items.bAtStorage ? 1 : 0);
+			return BookOpenOn(EMeridianFieldBookTab::Inventory) && Items.UnfilteredCount == 0 && Items.bAtStorage;
+		}));
+	Steps.Add(BookStep(TEXT("Field Book: its key closes it and the game resumes"),
+		[Menu](FString&) { Menu()->HandleFieldBookKey(EKeys::Tab); },
+		[Menu, Paused](FString&) { return Menu()->GetScreen() == EMeridianMenuScreen::None && !Paused(); }));
 	Steps.Add(Act(TEXT("Restore the power coupling"), TEXT("PowerCoupling"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W00.StationBetween"), TEXT("RestorePowerPath")); }));
 	{
@@ -718,10 +789,67 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return SawMessage(TEXT("Not yet")) && !ObjectiveDone(TEXT("Quest.W01.MissingSurveyNotes"), TEXT("FindSurveyCamp")); }));
 	Steps.Add(Act(TEXT("Find the outer entrance (Memory Vision unlocked)"), TEXT("OuterEntrance"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W01.RootsThroughStone")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_MemoryVision); }));
+	{
+		FStep Step;
+		Step.Name = TEXT("Prompts name the player's own keys: Memory Vision's hint says [Q]; on a gamepad the prompts say Y and View");
+		Step.Run = [this](double, FString& Note) -> EStatus
+		{
+			AMeridianPlayerController* Controller = GetGameWorld() ? Cast<AMeridianPlayerController>(GetGameWorld()->GetFirstPlayerController()) : nullptr;
+			if (!Controller)
+			{
+				return EStatus::Running;
+			}
+			const bool bKeyboard = SawMessage(TEXT("Use it at a memory anchor [Q].")) && !SawMessage(TEXT("[Ability]"));
+			Controller->SetUsingGamepad(true);
+			const FString Pad = MeridianControls::PromptFor(Controller, TEXT("Ability")).ToString();
+			const FString PadBook = MeridianControls::PromptFor(Controller, TEXT("FieldBook")).ToString();
+			Controller->SetUsingGamepad(false);
+			const FString Keys = MeridianControls::PromptFor(Controller, TEXT("Ability")).ToString();
+			Note = FString::Printf(TEXT("hint=%d pad='%s' padBook='%s' keys='%s'"), bKeyboard ? 1 : 0, *Pad, *PadBook, *Keys);
+			return bKeyboard && Pad == TEXT("Y") && PadBook == TEXT("View") && Keys == TEXT("Q") ? EStatus::Passed : EStatus::Failed;
+		};
+		Steps.Add(Step);
+	}
 	Steps.Add(Act(TEXT("Find the survey camp (side quest starts)"), TEXT("SurveyCamp"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.MissingSurveyNotes"), TEXT("FindSurveyCamp")); }));
 	Steps.Add(Act(TEXT("Take the survey notes (side quest complete)"), TEXT("SurveyNotes"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W01.MissingSurveyNotes")) && MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.SurveyNotes.W01")) == 1; }));
+	Steps.Add(BookStep(TEXT("Field Book inventory in Echoes: the survey notes in words; category filter and search; places walked past are on the map"),
+		[Menu](FString&) { Menu()->ShowFieldBook(EMeridianFieldBookTab::Inventory); },
+		[Book, BookOpenOn, Profile](FString& Note)
+		{
+			const FMeridianInventoryView All = Book()->GetInventory(FMeridianInventoryFilter());
+			FMeridianInventoryFilter Evidence;
+			Evidence.Category = EMeridianItemCategory::QuestEvidence;
+			FMeridianInventoryFilter KeyItems;
+			KeyItems.Category = EMeridianItemCategory::KeyCredential;
+			FMeridianInventoryFilter Search;
+			Search.Search = TEXT("survey");
+			const bool bNotes = All.Carried.ContainsByPredicate([](const FMeridianInventoryRow& Row) { return Row.Name.ToString() == TEXT("Survey Notes") && !Row.Description.IsEmpty(); });
+			const bool bFound = Profile()->WorldProgress.DiscoveredPointIds.Contains(FName(TEXT("W01.OuterEntrance")));
+			Note = FString::Printf(TEXT("notes=%d storage=%d evidence=%d keys=%d search=%d found=%d"), bNotes ? 1 : 0, All.bAtStorage ? 1 : 0,
+				Book()->GetInventory(Evidence).Carried.Num(), Book()->GetInventory(KeyItems).Carried.Num(), Book()->GetInventory(Search).Carried.Num(), bFound ? 1 : 0);
+			return BookOpenOn(EMeridianFieldBookTab::Inventory) && bNotes && !All.bAtStorage && Book()->GetInventory(Evidence).Carried.Num() == 1
+				&& Book()->GetInventory(KeyItems).Carried.Num() == 0 && Book()->GetInventory(Search).Carried.Num() == 1 && bFound;
+		}));
+	Steps.Add(BookStep(TEXT("Storing away from the Meridian is refused, in words (nothing moves)"),
+		[Menu](FString&) { Menu()->FieldBookMoveItem(TEXT("Item.SurveyNotes.W01"), /*bStore*/ true); },
+		[Menu, Profile](FString& Note)
+		{
+			Note = Menu()->GetStatusText().ToString();
+			return Note.Contains(TEXT("in the Meridian")) && MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.SurveyNotes.W01")) == 1
+				&& MeridianInventory::GetQuantity(Profile()->Player.Inventory.Stored, TEXT("Item.SurveyNotes.W01")) == 0;
+		}));
+	Steps.Add(BookStep(TEXT("Tracking a finished quest is refused; the tracked quest stays"),
+		[Menu](FString&) { Menu()->FieldBookTrack(TEXT("Quest.W01.MissingSurveyNotes")); },
+		[Menu, Profile](FString& Note)
+		{
+			Note = Menu()->GetStatusText().ToString();
+			return Note.Contains(TEXT("Only an active quest")) && Profile()->WorldProgress.TrackedQuestId == FName(TEXT("Quest.W01.FloodedArchive"));
+		}));
+	Steps.Add(BookStep(TEXT("Field Book: Escape closes it and the game resumes"),
+		[Menu](FString&) { Menu()->GoBack(); },
+		[Menu, Paused](FString&) { return Menu()->GetScreen() == EMeridianMenuScreen::None && !Paused(); }));
 	{
 		TSharedRef<FString> Outcome = MakeShared<FString>();
 		Steps.Add(Act(TEXT("Memory Vision at a plain wall: feedback, no charge spent"), TEXT("ArchiveSeal"),
@@ -795,6 +923,35 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Profile]() { return QuestDone(TEXT("Quest.W01.ReturnToMeridian")) && Profile()->Hub.UnlockedRoomIds.Contains(FName(TEXT("Hub.ArchiveWing")))
 			&& Profile()->WorldProgress.UnlockedWorldIds.HasTagExact(MeridianTags::World_W02_LastSignal); }));
 	Steps.Add(Act(TEXT("Archive wing opens"), TEXT("ArchiveWingDoor"), Interact, [this]() { return SawMessage(TEXT("archive wing opens")); }));
+	Steps.Add(Act(TEXT("The navigation table opens the Field Book on the hub console: Last Signal is open and leads to its first mission"), TEXT("MapTable"), Interact,
+		[Book, BookOpenOn]()
+		{
+			const FMeridianConsoleView Console = Book()->GetConsole();
+			return BookOpenOn(EMeridianFieldBookTab::Console) && Console.Routes.Num() == 9 && Console.Routes[2].bOpen
+				&& Console.Routes[1].Status.ToString().Contains(TEXT("4 of 4"))
+				&& Console.Leads.ContainsByPredicate([](const FMeridianJournalLine& Lead) { return Lead.Detail.ToString().StartsWith(TEXT("Last Signal")); })
+				&& Console.Rooms.ContainsByPredicate([](const FText& Room) { return Room.ToString() == TEXT("Archive Wing"); });
+		}));
+	Steps.Add(BookStep(TEXT("Field Book inventory in the Meridian: store the survey notes"),
+		[Menu](FString&) { Menu()->SetFieldBookTab(EMeridianFieldBookTab::Inventory); Menu()->FieldBookMoveItem(TEXT("Item.SurveyNotes.W01"), /*bStore*/ true); },
+		[Menu, Profile, BookOpenOn](FString& Note)
+		{
+			Note = Menu()->GetStatusText().ToString();
+			return BookOpenOn(EMeridianFieldBookTab::Inventory) && Note.Contains(TEXT("Stored"))
+				&& MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.SurveyNotes.W01")) == 0
+				&& MeridianInventory::GetQuantity(Profile()->Player.Inventory.Stored, TEXT("Item.SurveyNotes.W01")) == 1;
+		}));
+	Steps.Add(BookStep(TEXT("Field Book inventory in the Meridian: take the survey notes back"),
+		[Menu](FString&) { Menu()->FieldBookMoveItem(TEXT("Item.SurveyNotes.W01"), /*bStore*/ false); },
+		[Menu, Profile](FString& Note)
+		{
+			Note = Menu()->GetStatusText().ToString();
+			return Note.Contains(TEXT("Taken")) && MeridianInventory::GetQuantity(Profile()->Player.Inventory.Carried, TEXT("Item.SurveyNotes.W01")) == 1
+				&& MeridianInventory::GetQuantity(Profile()->Player.Inventory.Stored, TEXT("Item.SurveyNotes.W01")) == 0;
+		}));
+	Steps.Add(BookStep(TEXT("Field Book: View closes it and the game resumes"),
+		[Menu](FString&) { Menu()->HandleFieldBookKey(EKeys::Gamepad_Special_Left); },
+		[Menu, Paused](FString&) { return Menu()->GetScreen() == EMeridianMenuScreen::None && !Paused(); }));
 	Steps.Add(Enter(TEXT("The archive wing's exhibit is the star plate (the other two outcomes are not shown)"), TEXT("ArchiveExhibitNoteExtracted"),
 		[this, Shown]() { return SawMessage(TEXT("the star plate from the deep observatory")) && Shown(TEXT("ArchiveExhibitExtracted"))
 			&& !Shown(TEXT("ArchiveExhibitPreserved")) && !Shown(TEXT("ArchiveExhibitStabilized")); }));
@@ -1991,6 +2148,27 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this, Profile]() { return QuestDone(TEXT("Quest.W06.TheYard")) && Profile()->Player.UnlockedAbilities.HasTagExact(MeridianTags::Ability_TrainCommand)
 			&& Profile()->Train.bUnlocked && Profile()->Train.InstalledCarriageIds.Contains(FName(TEXT("Carriage.Engine"))); }));
 	Steps.Add(Act(TEXT("Board the carriage"), TEXT("BoardTrain"), Interact, [InCarriage]() { return InCarriage(); }));
+	{
+		TSharedRef<EMeridianPowerPreset> Before = MakeShared<EMeridianPowerPreset>(EMeridianPowerPreset::Balanced);
+		Steps.Add(BookStep(TEXT("Field Book train page aboard: the engine coupled, the crew's trust, the power plan set from the book"),
+			[Menu, Profile, Before](FString&)
+			{
+				*Before = MeridianTrain::GetPreset(Profile()->Train);
+				Menu()->ShowFieldBook(EMeridianFieldBookTab::Train);
+				Menu()->FieldBookSetPower(EMeridianPowerPreset::Cold);
+			},
+			[Book, BookOpenOn, Profile](FString& Note)
+			{
+				const FMeridianTrainView Train = Book()->GetTrain();
+				Note = FString::Printf(TEXT("unlocked=%d command=%d coupled=%d trust=%d preset=%d"), Train.bUnlocked ? 1 : 0, Train.bCanCommand ? 1 : 0,
+					Train.CoupledCount, Train.CrewTrust, static_cast<int32>(Train.Preset));
+				return BookOpenOn(EMeridianFieldBookTab::Train) && Train.bUnlocked && Train.bCanCommand && Train.CoupledCount >= 1
+					&& MeridianTrain::GetPreset(Profile()->Train) == EMeridianPowerPreset::Cold && Train.PresetText.ToString().Contains(TEXT("Power: Cold"));
+			}));
+		Steps.Add(BookStep(TEXT("The power plan goes back to what it was, and the book closes"),
+			[Menu, Before](FString&) { Menu()->FieldBookSetPower(*Before); Menu()->ToggleFieldBook(); },
+			[Menu, Paused, Profile, Before](FString&) { return MeridianTrain::GetPreset(Profile()->Train) == *Before && Menu()->GetScreen() == EMeridianMenuScreen::None && !Paused(); }));
+	}
 	Steps.Add(SetPowerTo(EMeridianPowerPreset::Survey));
 	Steps.Add(Act(TEXT("Depart with too little heat: refused, and told why and how to fix it"), TEXT("DepartForStation"), Interact,
 		[this, PlayedCue]() { return SawMessage(TEXT("The snow pass needs 2 heat")) && !ObjectiveDone(TEXT("Quest.W06.Passengers"), TEXT("DepartYard")) && PlayedCue(TEXT("SW_TrainCommand")); }));

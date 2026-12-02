@@ -35,7 +35,9 @@ enum class EMeridianActionType : uint8
 	/** A lure: the detector tagged TargetTag turns toward (or swims to) TargetLocation for DurationSeconds. */
 	DistractDetector,
 	/** Puts the player in the driving seat of the vehicle tagged TargetTag (a departure lever boarding the train cab). */
-	BoardVehicle
+	BoardVehicle,
+	/** Opens the Field Book on page TargetTag: Journal, Inventory, Map, Train or Console (decision 0021). */
+	OpenFieldBook
 };
 
 /** One data-driven step run by interactables and trigger volumes (graybox and final content alike). */
@@ -85,7 +87,7 @@ struct MERIDIAN_API FMeridianGameplayAction
 	FGameplayTag AbilityId;
 
 	/** The actor tag the action targets (DistractDetector: the detector). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::DistractDetector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (EditCondition = "Type == EMeridianActionType::DistractDetector || Type == EMeridianActionType::BoardVehicle || Type == EMeridianActionType::OpenFieldBook", EditConditionHides))
 	FName TargetTag;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Action", meta = (ClampMin = "0", EditCondition = "Type == EMeridianActionType::DistractDetector", EditConditionHides))

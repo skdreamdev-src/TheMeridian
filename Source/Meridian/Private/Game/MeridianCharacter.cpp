@@ -86,6 +86,16 @@ void AMeridianCharacter::BeginPlay()
 void AMeridianCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// Landmarks near the player go on the Field Book's map (and stay there: the save keeps them).
+	DiscoveryClock += DeltaSeconds;
+	if (DiscoveryClock >= 0.5f && IsLocallyControlled())
+	{
+		DiscoveryClock = 0.0f;
+		if (FMeridianSaveData* Profile = MeridianProfile::GetActive(this))
+		{
+			MeridianFieldBook::UpdateDiscovery(*GetWorld(), GetActorLocation(), *Profile);
+		}
+	}
 	if (IsInVehicle())
 	{
 		return; // hidden inside the vehicle; it moves us
@@ -144,6 +154,7 @@ void AMeridianCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	Input->BindAction(Config->UseAbility, ETriggerEvent::Started, this, &AMeridianCharacter::HandleAbility);
 	Input->BindAction(Config->Save, ETriggerEvent::Started, this, &AMeridianCharacter::HandleQuickSave);
 	Input->BindAction(Config->Pause, ETriggerEvent::Started, this, &AMeridianCharacter::HandlePause);
+	Input->BindAction(Config->FieldBook, ETriggerEvent::Started, this, &AMeridianCharacter::HandleFieldBook);
 	for (int32 Index = 0; Index < Config->DialogueChoices.Num(); ++Index)
 	{
 		Input->BindAction(Config->DialogueChoices[Index], ETriggerEvent::Started, this, &AMeridianCharacter::HandleChoice, Index);
@@ -291,12 +302,9 @@ bool AMeridianCharacter::TryStartSwimming()
 	if (!bToldHowToSwim)
 	{
 		bToldHowToSwim = true;
-		const FMeridianSaveData* Profile = MeridianProfile::GetActive(this);
-		const FMeridianControlSettings Controls = Profile ? Profile->Settings.Controls : FMeridianControlSettings();
 		if (UMeridianFeedbackSubsystem* Feedback = CharacterFeedback(this))
 		{
-			Feedback->PushMessage(FText::Format(NSLOCTEXT("Meridian", "SwimHowTo", "You kick off and swim. {0}: rise. {1}: sink. Sink onto the seabed to walk in the boots again."),
-				MeridianControls::KeyFor(Controls, TEXT("Jump")).GetDisplayName(), MeridianControls::KeyFor(Controls, TEXT("Descend")).GetDisplayName()),
+			Feedback->PushMessage(NSLOCTEXT("Meridian", "SwimHowTo", "You kick off and swim. [Jump]: rise. [Descend]: sink. Sink onto the seabed to walk in the boots again."),
 				EMeridianFeedbackKind::Info, 6.0f);
 		}
 	}
@@ -420,6 +428,14 @@ void AMeridianCharacter::HandlePause()
 	if (UMeridianMenuSubsystem* Menu = GetGameInstance()->GetSubsystem<UMeridianMenuSubsystem>())
 	{
 		Menu->TogglePauseMenu();
+	}
+}
+
+void AMeridianCharacter::HandleFieldBook()
+{
+	if (UMeridianMenuSubsystem* Menu = GetGameInstance()->GetSubsystem<UMeridianMenuSubsystem>())
+	{
+		Menu->ToggleFieldBook();
 	}
 }
 

@@ -31,12 +31,10 @@ namespace
 		return FVector::Dist(From, To) < 1500.0f ? 0.4f : 0.0f;
 	}
 
-	/** The display name of the key the player has on Slot ("W", "Space"). */
-	FText KeyName(const AActor* Context, const TCHAR* Slot)
+	/** The prompt name of the key the player has for Action on the device in use ("Space", or "A" on a pad). */
+	FText KeyName(const AActor* Context, const TCHAR* Action)
 	{
-		const FMeridianSaveData* Profile = MeridianProfile::GetActive(Context);
-		const FMeridianControlSettings Controls = Profile ? Profile->Settings.Controls : FMeridianControlSettings();
-		return MeridianControls::KeyFor(Controls, Slot).GetDisplayName();
+		return MeridianControls::PromptFor(Context, Action);
 	}
 }
 

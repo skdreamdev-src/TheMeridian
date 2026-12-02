@@ -147,4 +147,6 @@ namespace MeridianGraybox
 	FMeridianGameplayAction DistractDetector(const TCHAR* Tag, const FVector& Point, float Seconds, const TCHAR* SoundPath = nullptr);
 	/** Puts the player in the driving seat of the vehicle tagged Tag. */
 	FMeridianGameplayAction BoardVehicle(const TCHAR* Tag);
+	/** Opens the Field Book on Page (Journal, Inventory, Map, Train, Console). */
+	FMeridianGameplayAction OpenFieldBook(const TCHAR* Page);
 }

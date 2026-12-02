@@ -38,6 +38,18 @@ namespace MeridianTrainCommand
 		return Next;
 	}
 
+	void SetPreset(const UObject* WorldContext, EMeridianPowerPreset Preset)
+	{
+		FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+		if (!Profile)
+		{
+			return;
+		}
+		MeridianTrain::SetPreset(Profile->Train, Preset);
+		TrainMessage(WorldContext, MeridianTrain::Describe(Preset));
+		UE_LOG(LogMeridian, Log, TEXT("Train: power plan %s (Field Book)"), *StaticEnum<EMeridianPowerPreset>()->GetNameStringByValue(static_cast<int64>(Preset)));
+	}
+
 	FMeridianPowerPlan CurrentPlan(const UObject* WorldContext, EMeridianPowerPreset* OutPreset)
 	{
 		const FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);

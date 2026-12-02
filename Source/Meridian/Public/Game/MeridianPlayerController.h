@@ -21,6 +21,11 @@ public:
 	int32 GetViewCuts() const { return ViewCuts; }
 	int32 GetViewRolls() const { return ViewRolls; }
 
+	/** Prompts follow the device the player last pressed a button on (MeridianControls::PromptFor). */
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+	bool IsUsingGamepad() const { return bUsingGamepad; }
+	void SetUsingGamepad(bool bGamepad) { bUsingGamepad = bGamepad; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -33,4 +38,5 @@ private:
 	float ViewAlpha = 1.0f;
 	int32 ViewCuts = 0;
 	int32 ViewRolls = 0;
+	bool bUsingGamepad = false;
 };

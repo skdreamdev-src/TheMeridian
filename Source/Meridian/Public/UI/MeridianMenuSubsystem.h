@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "UI/MeridianFieldBook.h"
 #include "MeridianMenuSubsystem.generated.h"
 
 class SWidget;
@@ -21,7 +22,9 @@ enum class EMeridianMenuScreen : uint8
 	SaveSlots,
 	ConfirmDeleteSave,
 	/** The credits: the engine notice, third-party assets and their licences (decision 0020). */
-	Credits
+	Credits,
+	/** The Field Book during play: journal, inventory, map, train panel, hub console (decision 0021). */
+	FieldBook
 };
 
 /**
@@ -86,6 +89,25 @@ public:
 	/** Escape / B: one step back (settings -> previous screen, confirmation -> its menu, pause -> resume). */
 	void GoBack();
 
+	/** Opens the Field Book on Tab and pauses the game (during play only). The journal page completes "Review Journal". */
+	void ShowFieldBook(EMeridianFieldBookTab Tab);
+	/** The Field Book key (Tab / View): opens the book on its last page, or closes it. */
+	void ToggleFieldBook();
+	void SetFieldBookTab(EMeridianFieldBookTab Tab);
+	/** Next (+1) or previous (-1) page, wrapping (LB / RB). */
+	void CycleFieldBookTab(int32 Direction);
+	EMeridianFieldBookTab GetFieldBookTab() const { return FieldBookTab; }
+	/** The book's own keys while it is open: its key closes it, shoulders and 1-5 turn pages. Returns whether Key was used. */
+	bool HandleFieldBookKey(const FKey& Key);
+
+	/** What the book's buttons do; each says what happened on the book's status line and redraws the page. */
+	void FieldBookTrack(FName QuestId);
+	void FieldBookMoveItem(FName ItemId, bool bStore);
+	void FieldBookSetPower(EMeridianPowerPreset Preset);
+	void CycleInventoryCategory();
+	void SetInventorySearch(const FString& Text);
+	const FMeridianInventoryFilter& GetInventoryFilter() const { return InventoryFilter; }
+
 	UFUNCTION(BlueprintPure, Category = "Meridian|Menu")
 	EMeridianMenuScreen GetScreen() const { return Screen; }
 
@@ -117,4 +139,6 @@ private:
 	TArray<FText> EpilogueLines;
 	FName PendingRebindSlot;
 	FDelegateHandle PreLoadMapHandle;
+	EMeridianFieldBookTab FieldBookTab = EMeridianFieldBookTab::Journal;
+	FMeridianInventoryFilter InventoryFilter;
 };

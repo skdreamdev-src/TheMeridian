@@ -9,6 +9,7 @@
 #include "Save/MeridianSaveTypes.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "InputKeyEventArgs.h"
 
 void AMeridianPlayerController::BeginPlay()
 {
@@ -74,4 +75,13 @@ void AMeridianPlayerController::UpdateRotation(float DeltaTime)
 	{
 		ViewPawn->FaceRotation(ViewRotation, DeltaTime);
 	}
+}
+
+bool AMeridianPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	if (Params.Event == IE_Pressed)
+	{
+		bUsingGamepad = Params.Key.IsGamepadKey();
+	}
+	return Super::InputKey(Params);
 }

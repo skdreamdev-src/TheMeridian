@@ -1,5 +1,10 @@
 #include "UI/MeridianMenuSubsystem.h"
 #include "UI/MeridianCredits.h"
+#include "UI/MeridianMenuWidgets.h"
+#include "Core/MeridianProfileAccess.h"
+#include "Quest/MeridianQuestDefinition.h"
+#include "Quest/MeridianQuestSubsystem.h"
+#include "Train/MeridianTrainTypes.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -32,64 +37,13 @@
 
 namespace
 {
-	using FMenuWeak = TWeakObjectPtr<UMeridianMenuSubsystem>;
-	using FFrontEndWeak = TWeakObjectPtr<UMeridianFrontEndSubsystem>;
-
-	const FLinearColor MenuText(0.92f, 0.93f, 0.95f);
-	const FLinearColor MenuDim(0.62f, 0.66f, 0.72f);
-	const FLinearColor MenuAccent(0.98f, 0.82f, 0.42f);
-
-	/** Font scaled live by the player's text-size setting. */
-	TAttribute<FSlateFontInfo> MenuFont(const FFrontEndWeak& FrontEnd, float Size, bool bBold = false)
-	{
-		return TAttribute<FSlateFontInfo>::CreateLambda([FrontEnd, Size, bBold]()
-		{
-			const float Scale = FrontEnd.IsValid() ? FMath::Clamp(FrontEnd->GetSettings().Accessibility.TextScale, 0.75f, 2.0f) : 1.0f;
-			return FCoreStyle::GetDefaultFontStyle(bBold ? TEXT("Bold") : TEXT("Regular"), FMath::RoundToFloat(Size * Scale));
-		});
-	}
-
-	TSharedRef<STextBlock> Label(const FFrontEndWeak& FrontEnd, const TAttribute<FText>& Text, float Size, const FLinearColor& Color = MenuText, bool bBold = false)
-	{
-		return SNew(STextBlock).Text(Text).Font(MenuFont(FrontEnd, Size, bBold)).ColorAndOpacity(Color).AutoWrapText(true);
-	}
+	using namespace MeridianMenuWidgets;
 
 	/** Screens of the main menu (no game running behind them): pause can neither open over them nor close them. */
 	bool IsFrontEndScreen(EMeridianMenuScreen Screen)
 	{
 		return Screen == EMeridianMenuScreen::Main || Screen == EMeridianMenuScreen::ConfirmNewGame
 			|| Screen == EMeridianMenuScreen::SaveSlots || Screen == EMeridianMenuScreen::ConfirmDeleteSave;
-	}
-
-	TSharedRef<SButton> MenuButton(const FFrontEndWeak& FrontEnd, const TAttribute<FText>& Text, TFunction<void()> OnClick, bool bEnabled = true, float Size = 22.0f)
-	{
-		return SNew(SButton)
-			.IsEnabled(bEnabled)
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
-			.ContentPadding(FMargin(24.0f, 10.0f))
-			.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
-			[
-				SNew(STextBlock).Text(Text).Font(MenuFont(FrontEnd, Size)).Justification(ETextJustify::Center)
-			];
-	}
-
-	/** A vertical stack of fixed-width rows, centred on a dimmed full-screen backdrop. */
-	TSharedRef<SWidget> Panel(TSharedRef<SVerticalBox> Rows, float BackdropOpacity, float Width = 560.0f)
-	{
-		return SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")))
-			.BorderBackgroundColor(FLinearColor(0.015f, 0.02f, 0.03f, BackdropOpacity))
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
-			[
-				SNew(SBox).WidthOverride(Width)[Rows]
-			];
-	}
-
-	void AddRow(TSharedRef<SVerticalBox> Rows, TSharedRef<SWidget> Widget, float Gap = 8.0f)
-	{
-		Rows->AddSlot().AutoHeight().Padding(0.0f, Gap * 0.5f)[Widget];
 	}
 
 	/** Escape / B / Start go one step back. */
@@ -321,7 +275,14 @@ namespace
 		Toggle(NSLOCTEXT("Meridian", "SpeakerNames", "Speaker names"), &Access.bSubtitleSpeakerLabels);
 		Row(NSLOCTEXT("Meridian", "SubtitleSize", "Subtitle size"), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Working]()
 		{
-			return StaticEnum<EMeridianSubtitleSize>()->GetDisplayNameTextByValue(static_cast<int64>(Working->Accessibility.SubtitleSize));
+			switch (Working->Accessibility.SubtitleSize)
+			{
+			case EMeridianSubtitleSize::Small: return NSLOCTEXT("Meridian", "SubSmall", "Small");
+			case EMeridianSubtitleSize::Medium: return NSLOCTEXT("Meridian", "SubMedium", "Medium");
+			case EMeridianSubtitleSize::Large: return NSLOCTEXT("Meridian", "SubLarge", "Large");
+			case EMeridianSubtitleSize::ExtraLarge: return NSLOCTEXT("Meridian", "SubExtraLarge", "Extra large");
+			}
+			return FText::GetEmpty();
 		}), [Working, Apply]()
 		{
 			const uint8 Next = (static_cast<uint8>(Working->Accessibility.SubtitleSize) + 1) % (static_cast<uint8>(EMeridianSubtitleSize::ExtraLarge) + 1);
@@ -332,7 +293,13 @@ namespace
 		Slider(NSLOCTEXT("Meridian", "TextSize", "Text size"), &Access.TextScale, 0.75f, 2.0f, false);
 		Row(NSLOCTEXT("Meridian", "ColourVision", "Colour vision"), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Working]()
 		{
-			return StaticEnum<EMeridianColourVision>()->GetDisplayNameTextByValue(static_cast<int64>(Working->Accessibility.ColourVision));
+			switch (Working->Accessibility.ColourVision)
+			{
+			case EMeridianColourVision::Standard: return NSLOCTEXT("Meridian", "VisionStandard", "Standard");
+			case EMeridianColourVision::RedGreen: return NSLOCTEXT("Meridian", "VisionRedGreen", "Red-green");
+			case EMeridianColourVision::BlueYellow: return NSLOCTEXT("Meridian", "VisionBlueYellow", "Blue-yellow");
+			}
+			return FText::GetEmpty();
 		}), [Working, Apply]()
 		{
 			const uint8 Next = (static_cast<uint8>(Working->Accessibility.ColourVision) + 1) % (static_cast<uint8>(EMeridianColourVision::BlueYellow) + 1);
@@ -350,7 +317,13 @@ namespace
 		Toggle(NSLOCTEXT("Meridian", "VehicleAssist", "Vehicle assist (the submersible and the train drive themselves)"), &Access.bVehicleAssist);
 		Row(NSLOCTEXT("Meridian", "TimingAssist", "Timed challenges"), MenuButton(FrontEnd, TAttribute<FText>::CreateLambda([Working]()
 		{
-			return StaticEnum<EMeridianTimingAssist>()->GetDisplayNameTextByValue(static_cast<int64>(Working->Accessibility.TimingAssist));
+			switch (Working->Accessibility.TimingAssist)
+			{
+			case EMeridianTimingAssist::Standard: return NSLOCTEXT("Meridian", "TimingStandard", "Standard");
+			case EMeridianTimingAssist::Relaxed: return NSLOCTEXT("Meridian", "TimingRelaxed", "Relaxed (+50% time)");
+			case EMeridianTimingAssist::Untimed: return NSLOCTEXT("Meridian", "TimingUntimed", "Untimed");
+			}
+			return FText::GetEmpty();
 		}), [Working, Apply]()
 		{
 			const uint8 Next = (static_cast<uint8>(Working->Accessibility.TimingAssist) + 1) % (static_cast<uint8>(EMeridianTimingAssist::Untimed) + 1);
@@ -608,6 +581,9 @@ void UMeridianMenuSubsystem::GoBack()
 	case EMeridianMenuScreen::Credits:
 		SetScreen(EMeridianMenuScreen::Main);
 		break;
+	case EMeridianMenuScreen::FieldBook:
+		CloseMenus();
+		break;
 	case EMeridianMenuScreen::ConfirmDeleteSave:
 		PendingDeleteSlot = INDEX_NONE;
 		SetScreen(EMeridianMenuScreen::SaveSlots);
@@ -623,6 +599,170 @@ void UMeridianMenuSubsystem::GoBack()
 	case EMeridianMenuScreen::None:
 		break;
 	}
+}
+
+void UMeridianMenuSubsystem::ShowFieldBook(EMeridianFieldBookTab Tab)
+{
+	// During play only: not over the main menu, the epilogue or another menu, and only with a game running.
+	if ((Screen != EMeridianMenuScreen::None && Screen != EMeridianMenuScreen::FieldBook) || !MeridianProfile::GetActive(this))
+	{
+		return;
+	}
+	if (Screen != EMeridianMenuScreen::FieldBook)
+	{
+		StatusText = FText::GetEmpty();
+		if (UWorld* World = GetGameInstance()->GetWorld())
+		{
+			UGameplayStatics::SetGamePaused(World, true);
+		}
+	}
+	FieldBookTab = Tab;
+	if (Tab == EMeridianFieldBookTab::Journal)
+	{
+		GetGameInstance()->GetSubsystem<UMeridianFieldBookSubsystem>()->NoteJournalOpened(); // before drawing, so the page shows it done
+	}
+	SetScreen(EMeridianMenuScreen::FieldBook);
+}
+
+void UMeridianMenuSubsystem::ToggleFieldBook()
+{
+	if (Screen == EMeridianMenuScreen::FieldBook)
+	{
+		CloseMenus();
+	}
+	else if (Screen == EMeridianMenuScreen::None)
+	{
+		ShowFieldBook(FieldBookTab);
+	}
+}
+
+void UMeridianMenuSubsystem::SetFieldBookTab(EMeridianFieldBookTab Tab)
+{
+	if (Screen == EMeridianMenuScreen::FieldBook)
+	{
+		StatusText = FText::GetEmpty();
+		ShowFieldBook(Tab);
+	}
+}
+
+void UMeridianMenuSubsystem::CycleFieldBookTab(int32 Direction)
+{
+	const int32 Count = static_cast<int32>(EMeridianFieldBookTab::Console) + 1;
+	SetFieldBookTab(static_cast<EMeridianFieldBookTab>(((static_cast<int32>(FieldBookTab) + Direction) % Count + Count) % Count));
+}
+
+bool UMeridianMenuSubsystem::HandleFieldBookKey(const FKey& Key)
+{
+	if (Screen != EMeridianMenuScreen::FieldBook)
+	{
+		return false;
+	}
+	// Typing in the search box: letters and Tab are text there, not book keys.
+	if (FSlateApplication::IsInitialized() && !Key.IsGamepadKey())
+	{
+		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetKeyboardFocusedWidget();
+		if (Focused.IsValid() && Focused->GetType() == FName(TEXT("SEditableText")))
+		{
+			return false;
+		}
+	}
+	UMeridianFrontEndSubsystem* FrontEnd = GetGameInstance()->GetSubsystem<UMeridianFrontEndSubsystem>();
+	if (Key == EKeys::Gamepad_Special_Left || Key == MeridianControls::KeyFor(FrontEnd->GetSettings().Controls, TEXT("FieldBook")))
+	{
+		CloseMenus();
+		return true;
+	}
+	if (Key == EKeys::Gamepad_LeftShoulder || Key == EKeys::Gamepad_RightShoulder)
+	{
+		CycleFieldBookTab(Key == EKeys::Gamepad_LeftShoulder ? -1 : 1);
+		return true;
+	}
+	const FKey PageKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(PageKeys); ++Index)
+	{
+		if (Key == PageKeys[Index])
+		{
+			SetFieldBookTab(static_cast<EMeridianFieldBookTab>(Index));
+			return true;
+		}
+	}
+	return false;
+}
+
+void UMeridianMenuSubsystem::FieldBookTrack(FName QuestId)
+{
+	UMeridianFieldBookSubsystem* Book = GetGameInstance()->GetSubsystem<UMeridianFieldBookSubsystem>();
+	const UMeridianQuestDefinition* Quest = GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->FindQuestDefinition(QuestId);
+	const FMeridianResult Result = Book->TrackQuest(QuestId);
+	StatusText = Result.IsOk()
+		? FText::Format(NSLOCTEXT("Meridian", "NowTracking", "Now tracking: {0}"), Quest ? Quest->Title : FText::FromString(MeridianFieldBook::ReadableId(QuestId.ToString())))
+		: NSLOCTEXT("Meridian", "TrackFailed", "Only an active quest can be tracked.");
+	if (Screen == EMeridianMenuScreen::FieldBook)
+	{
+		SetScreen(EMeridianMenuScreen::FieldBook);
+	}
+}
+
+void UMeridianMenuSubsystem::FieldBookMoveItem(FName ItemId, bool bStore)
+{
+	UMeridianFieldBookSubsystem* Book = GetGameInstance()->GetSubsystem<UMeridianFieldBookSubsystem>();
+	const FMeridianResult Result = bStore ? Book->StoreItem(ItemId) : Book->TakeItem(ItemId);
+	if (Result.IsOk())
+	{
+		StatusText = bStore ? NSLOCTEXT("Meridian", "ItemStored", "Stored in the Meridian.") : NSLOCTEXT("Meridian", "ItemTaken", "Taken from storage.");
+	}
+	else if (Result.Reason == EMeridianReason::InteractionRejected)
+	{
+		StatusText = NSLOCTEXT("Meridian", "StorageOnlyHub", "Items are stored and taken in the Meridian.");
+	}
+	else if (Result.Reason == EMeridianReason::StackLimitReached)
+	{
+		StatusText = NSLOCTEXT("Meridian", "CarryFull", "You cannot carry more of that.");
+	}
+	else
+	{
+		StatusText = NSLOCTEXT("Meridian", "MoveFailed", "That could not be moved.");
+	}
+	if (Screen == EMeridianMenuScreen::FieldBook)
+	{
+		SetScreen(EMeridianMenuScreen::FieldBook);
+	}
+}
+
+void UMeridianMenuSubsystem::FieldBookSetPower(EMeridianPowerPreset Preset)
+{
+	const FMeridianResult Result = GetGameInstance()->GetSubsystem<UMeridianFieldBookSubsystem>()->ChoosePowerPreset(Preset);
+	StatusText = Result.IsOk() ? MeridianTrain::Describe(Preset) : NSLOCTEXT("Meridian", "PowerOnlyAboard", "The power plan is set aboard the train.");
+	if (Screen == EMeridianMenuScreen::FieldBook)
+	{
+		SetScreen(EMeridianMenuScreen::FieldBook);
+	}
+}
+
+void UMeridianMenuSubsystem::CycleInventoryCategory()
+{
+	const int32 Last = static_cast<int32>(EMeridianItemCategory::WorldEquipment);
+	if (!InventoryFilter.Category.IsSet())
+	{
+		InventoryFilter.Category = static_cast<EMeridianItemCategory>(0);
+	}
+	else if (static_cast<int32>(InventoryFilter.Category.GetValue()) >= Last)
+	{
+		InventoryFilter.Category.Reset();
+	}
+	else
+	{
+		InventoryFilter.Category = static_cast<EMeridianItemCategory>(static_cast<int32>(InventoryFilter.Category.GetValue()) + 1);
+	}
+	if (Screen == EMeridianMenuScreen::FieldBook)
+	{
+		SetScreen(EMeridianMenuScreen::FieldBook);
+	}
+}
+
+void UMeridianMenuSubsystem::SetInventorySearch(const FString& Text)
+{
+	InventoryFilter.Search = Text;
 }
 
 void UMeridianMenuSubsystem::ChooseContinue()
@@ -745,6 +885,9 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 	case EMeridianMenuScreen::Credits:
 		Content = MakeCredits(WeakMenu, WeakFrontEnd, Focus);
 		break;
+	case EMeridianMenuScreen::FieldBook:
+		Content = MakeFieldBook(WeakMenu, WeakFrontEnd, Focus);
+		break;
 	case EMeridianMenuScreen::ConfirmDeleteSave:
 	{
 		const int32 Index = PendingDeleteSlot;
@@ -761,7 +904,7 @@ void UMeridianMenuSubsystem::SetScreen(EMeridianMenuScreen NewScreen)
 
 	Widget = SNew(SMeridianMenuRoot)
 		.OnBack_Lambda([WeakMenu]() { if (WeakMenu.IsValid()) { WeakMenu->GoBack(); } })
-		.OnKeyCapture_Lambda([WeakMenu](const FKey& Key) { return WeakMenu.IsValid() && WeakMenu->HandleRebindKey(Key); })
+		.OnKeyCapture_Lambda([WeakMenu](const FKey& Key) { return WeakMenu.IsValid() && (WeakMenu->HandleRebindKey(Key) || WeakMenu->HandleFieldBookKey(Key)); })
 		[Content.ToSharedRef()];
 	Viewport->AddViewportWidgetContent(Widget.ToSharedRef(), 100);
 	WidgetViewport = Viewport;

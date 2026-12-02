@@ -1,4 +1,7 @@
 #include "Game/MeridianControls.h"
+#include "Core/MeridianProfileAccess.h"
+#include "Engine/World.h"
+#include "Game/MeridianPlayerController.h"
 #include "Save/MeridianSaveTypes.h"
 
 namespace MeridianControls
@@ -25,6 +28,7 @@ namespace MeridianControls
 				{ TEXT("Interact"), EKeys::E, false, NSLOCTEXT("Meridian", "SlotInteract", "Interact") },
 				{ TEXT("Ability"), EKeys::Q, false, NSLOCTEXT("Meridian", "SlotAbility", "World ability") },
 				{ TEXT("QuickSave"), EKeys::F5, false, NSLOCTEXT("Meridian", "SlotSave", "Quick save") },
+				{ TEXT("FieldBook"), EKeys::Tab, false, NSLOCTEXT("Meridian", "SlotFieldBook", "Field Book (journal, inventory, map)") },
 				{ TEXT("PadJump"), EKeys::Gamepad_FaceButton_Bottom, true, NSLOCTEXT("Meridian", "SlotPadJump", "Jump (gamepad)") },
 				{ TEXT("PadDescend"), EKeys::Gamepad_LeftShoulder, true, NSLOCTEXT("Meridian", "SlotPadDescend", "Sink (gamepad)") },
 				{ TEXT("PadInteract"), EKeys::Gamepad_FaceButton_Left, true, NSLOCTEXT("Meridian", "SlotPadInteract", "Interact (gamepad)") },
@@ -154,6 +158,90 @@ namespace MeridianControls
 			Used.Add(Key);
 		}
 		return FMeridianResult::Ok();
+	}
+	FText PromptName(const FKey& Key)
+	{
+		static const TMap<FKey, FText> PadNames = {
+			{ EKeys::Gamepad_FaceButton_Bottom, NSLOCTEXT("Meridian", "PadA", "A") },
+			{ EKeys::Gamepad_FaceButton_Right, NSLOCTEXT("Meridian", "PadB", "B") },
+			{ EKeys::Gamepad_FaceButton_Left, NSLOCTEXT("Meridian", "PadX", "X") },
+			{ EKeys::Gamepad_FaceButton_Top, NSLOCTEXT("Meridian", "PadY", "Y") },
+			{ EKeys::Gamepad_LeftShoulder, NSLOCTEXT("Meridian", "PadLB", "LB") },
+			{ EKeys::Gamepad_RightShoulder, NSLOCTEXT("Meridian", "PadRB", "RB") },
+			{ EKeys::Gamepad_LeftTrigger, NSLOCTEXT("Meridian", "PadLT", "LT") },
+			{ EKeys::Gamepad_RightTrigger, NSLOCTEXT("Meridian", "PadRT", "RT") },
+			{ EKeys::Gamepad_LeftThumbstick, NSLOCTEXT("Meridian", "PadLS", "LS") },
+			{ EKeys::Gamepad_RightThumbstick, NSLOCTEXT("Meridian", "PadRS", "RS") },
+			{ EKeys::Gamepad_Special_Left, NSLOCTEXT("Meridian", "PadView", "View") },
+			{ EKeys::Gamepad_Special_Right, NSLOCTEXT("Meridian", "PadMenu", "Menu") },
+			{ EKeys::Gamepad_DPad_Up, NSLOCTEXT("Meridian", "PadUp", "D-pad up") },
+			{ EKeys::Gamepad_DPad_Right, NSLOCTEXT("Meridian", "PadRight", "D-pad right") },
+			{ EKeys::Gamepad_DPad_Down, NSLOCTEXT("Meridian", "PadDown", "D-pad down") },
+			{ EKeys::Gamepad_DPad_Left, NSLOCTEXT("Meridian", "PadLeft", "D-pad left") },
+		};
+		if (const FText* Name = PadNames.Find(Key))
+		{
+			return *Name;
+		}
+		return Key.IsValid() ? Key.GetDisplayName(/*bLongDisplayName*/ false) : NSLOCTEXT("Meridian", "Unbound", "unbound");
+	}
+
+	FKey PromptKey(const FMeridianControlSettings& Settings, FName Action, bool bGamepad)
+	{
+		if (bGamepad)
+		{
+			if (Action == TEXT("FieldBook"))
+			{
+				return EKeys::Gamepad_Special_Left; // fixed, like the pause menu on Menu
+			}
+			const FName PadSlot(*(FString(TEXT("Pad")) + Action.ToString()));
+			if (FindSlot(PadSlot))
+			{
+				return KeyFor(Settings, PadSlot);
+			}
+		}
+		return FindSlot(Action) ? KeyFor(Settings, Action) : EKeys::Invalid;
+	}
+
+	const TArray<FName>& PromptActions()
+	{
+		static const TArray<FName> Actions = { TEXT("Interact"), TEXT("Ability"), TEXT("Jump"), TEXT("Descend"), TEXT("QuickSave"), TEXT("FieldBook") };
+		return Actions;
+	}
+
+	FText ResolvePrompts(const FText& Text, const FMeridianControlSettings& Settings, bool bGamepad)
+	{
+		FString Resolved = Text.ToString();
+		if (!Resolved.Contains(TEXT("[")))
+		{
+			return Text;
+		}
+		bool bChanged = false;
+		for (const FName Action : PromptActions())
+		{
+			const FString Token = FString::Printf(TEXT("[%s]"), *Action.ToString());
+			if (Resolved.Contains(Token, ESearchCase::CaseSensitive))
+			{
+				const FString Key = FString::Printf(TEXT("[%s]"), *PromptName(PromptKey(Settings, Action, bGamepad)).ToString());
+				Resolved.ReplaceInline(*Token, *Key, ESearchCase::CaseSensitive);
+				bChanged = true;
+			}
+		}
+		return bChanged ? FText::FromString(Resolved) : Text;
+	}
+
+	bool IsGamepadInUse(const UObject* WorldContext)
+	{
+		const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+		const AMeridianPlayerController* Controller = World ? Cast<AMeridianPlayerController>(World->GetFirstPlayerController()) : nullptr;
+		return Controller && Controller->IsUsingGamepad();
+	}
+
+	FText PromptFor(const UObject* WorldContext, FName Action)
+	{
+		const FMeridianSaveData* Profile = MeridianProfile::GetActive(WorldContext);
+		const FMeridianControlSettings Controls = Profile ? Profile->Settings.Controls : FMeridianControlSettings();
+		return PromptName(PromptKey(Controls, Action, IsGamepadInUse(WorldContext)));
 	}
 }
 

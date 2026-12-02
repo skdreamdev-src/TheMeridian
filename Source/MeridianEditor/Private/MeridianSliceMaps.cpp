@@ -46,9 +46,10 @@ namespace
 			{ Objective(S.StationBetween, TEXT("RestorePowerPath")), Message(TEXT("Power returns to the rotunda.")) });
 		B.Box(TEXT("JournalTable"), FVector(1200, -1000, 40), FVector(120, 80, 80));
 		B.Interactable(TEXT("ExpeditionJournal"), FVector(1200, -1000, 90), FVector(50, 40, 20), TEXT("Read"), TEXT("Expedition journal"),
-			{ Objective(S.StationBetween, TEXT("ReviewJournal"), false), Message(TEXT("Journal: the gate symbols match the old survey maps.")) });
+			{ Objective(S.StationBetween, TEXT("ReviewJournal"), false), Message(TEXT("Journal: the gate symbols match the old survey maps. Your Field Book [FieldBook] keeps the journal, the inventory and the map.")),
+			  OpenFieldBook(TEXT("Journal")) });
 		B.Interactable(TEXT("MapTable"), FVector(0, 300, 60), FVector(300, 200, 120), TEXT("Study"), TEXT("Navigation table"),
-			{ Message(TEXT("Echoes of the Forgotten: gate stable. Last Signal: no response.")) });
+			{ Message(TEXT("The navigation table wakes: every route the Meridian knows, and where to go next.")), OpenFieldBook(TEXT("Console")) });
 		B.Interactable(TEXT("Workshop"), FVector(1300, 600, 80), FVector(200, 100, 160), TEXT("Use"), TEXT("Workshop bench"),
 			{ Save(), RestoreCharges(), Message(TEXT("Equipment checked.")) });
 
@@ -248,11 +249,11 @@ namespace
 			{ Objective(S.RootsThroughStone, TEXT("ReachOuterTerrace"), false) });
 		B.Interactable(TEXT("OuterEntrance"), FVector(3400, 0, 400), FVector(60, 300, 200), TEXT("Enter"), TEXT("Outer entrance"),
 			{ Objective(S.RootsThroughStone, TEXT("FindOuterEntrance")), StartQuest(S.FloodedArchive),
-			  Message(TEXT("Memory Vision awakened. Use it at a memory anchor [Q].")) });
+			  Message(TEXT("Memory Vision awakened. Use it at a memory anchor [Ability].")) });
 
 		// Flooded Archive: the two-observation Memory Vision puzzle.
 		B.Box(TEXT("Archive_Floor"), FVector(4500, 0, 275), FVector(2000, 1200, 50));
-		const TCHAR* AnchorText = TEXT("A memory anchor. Use Memory Vision [Q].");
+		const TCHAR* AnchorText = TEXT("A memory anchor. Use Memory Vision [Ability].");
 		for (const TPair<const TCHAR*, const TCHAR*>& Anchor : { TPair<const TCHAR*, const TCHAR*>(TEXT("MemoryAnchor_Sealing"), TEXT("ObserveSealingMemory")),
 			TPair<const TCHAR*, const TCHAR*>(TEXT("MemoryAnchor_WaterLevel"), TEXT("ObserveWaterLevelMemory")) })
 		{
@@ -306,7 +307,7 @@ namespace
 			TArray<AActor*> Targets, TArray<FMeridianGameplayAction> OnHijack)
 		{
 			AMeridianSignalNode* Node = B.InteractableOf<AMeridianSignalNode>(Label, Center, FVector(70, 70, 140), TEXT("Examine"), Name,
-				{ Message(TEXT("A network node. Signal Hijack [Q] can take it over for a moment.")) });
+				{ Message(TEXT("A network node. Signal Hijack [Ability] can take it over for a moment.")) });
 			Node->OwnedTags.AddTag(MeridianTags::AbilityTarget_SignalNode);
 			Node->RespondsToAbility = Hijack;
 			Node->Node.Effect = Effect;
@@ -1177,7 +1178,7 @@ namespace
 			  Message(TEXT("'Within the field, down is wherever the gold anchors say. Stand in a ring and use Dream Rules: you fall to its twin, and loose dream matter falls with you.'")) });
 		AMeridianInteractableActor* Pillar = B.Interactable(TEXT("AnchorPillar"), FVector(300, -500, 90), FVector(80, 80, 180), TEXT("Attune"), TEXT("Anchor pillar"),
 			{ Objective(S.FloatingSea, TEXT("AttuneToAnchor")), UnlockAbility(MeridianTags::Ability_DreamRules),
-			  Message(TEXT("The pillar hums in your hands. Dream Rules [Q] turns the rule of the anchor you stand on.")) });
+			  Message(TEXT("The pillar hums in your hands. Dream Rules [Ability] turns the rule of the anchor you stand on.")) });
 		Pillar->Conditions = { ObjectiveDone(S.FloatingSea, TEXT("ReadTheRule")) };
 		Pillar->ConditionFailedMessage = FText::FromString(TEXT("The pillar is silent. Read the rule tablet first."));
 		GravityAnchor(TEXT("ArchAnchorLow"), Archipelago, FVector(1400, 0, 5), FVector(1400, 0, 1310),
@@ -1353,7 +1354,7 @@ namespace
 		B.Volume(TEXT("EnterBasin"), FVector(500, 0, 100), FVector(150, 800, 200), { Objective(S.BeforeTheMap, TEXT("EnterBasin"), false) });
 		AMeridianInteractableActor* Kit = B.Interactable(TEXT("FieldKit"), FVector(800, -500, 60), FVector(120, 80, 100), TEXT("Open"), TEXT("Field kit"),
 			{ Objective(S.BeforeTheMap, TEXT("OpenFieldKit")), UnlockAbility(MeridianTags::Ability_FieldStudy),
-			  Message(TEXT("Scanner, recorder, scale bar. Field Study [Q]: record what you can see, or the call you hear, and keep the doubt honest.")) });
+			  Message(TEXT("Scanner, recorder, scale bar. Field Study [Ability]: record what you can see, or the call you hear, and keep the doubt honest.")) });
 		Kit->Conditions = { ObjectiveDone(S.BeforeTheMap, TEXT("ReadTracks")), ObjectiveDone(S.BeforeTheMap, TEXT("ReadFeedingSign")) };
 		Kit->ConditionFailedMessage = FText::FromString(TEXT("Read the ground first. The kit is for confirming what the signs suggest."));
 		AMeridianInteractableActor* Dossier = B.Interactable(TEXT("DossierTable"), FVector(800, 500, 60), FVector(150, 100, 100), TEXT("File"), TEXT("Species dossier"),

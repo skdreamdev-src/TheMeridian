@@ -117,6 +117,7 @@ private:
 	void HandleAbility();
 	void HandleQuickSave();
 	void HandlePause();
+	void HandleFieldBook();
 	void HandleChoice(int32 Index);
 
 	UFUNCTION()
@@ -134,5 +135,6 @@ private:
 	bool bViewCut = false;
 	bool bSwimming = false;
 	bool bToldHowToSwim = false;
+	float DiscoveryClock = 0.0f;
 	float VerticalInput = 0.0f;
 };

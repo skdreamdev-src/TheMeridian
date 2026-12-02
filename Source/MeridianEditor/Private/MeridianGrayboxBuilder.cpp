@@ -477,6 +477,14 @@ namespace MeridianGraybox
 		return Action;
 	}
 
+	FMeridianGameplayAction OpenFieldBook(const TCHAR* Page)
+	{
+		FMeridianGameplayAction Action;
+		Action.Type = EMeridianActionType::OpenFieldBook;
+		Action.TargetTag = Page;
+		return Action;
+	}
+
 	FMeridianDialogueCondition WorldStateAtLeast(const TCHAR* Key, int32 Value, bool bNegate)
 	{
 		FMeridianDialogueCondition Condition;
