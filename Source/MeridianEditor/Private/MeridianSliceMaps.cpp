@@ -1410,7 +1410,7 @@ namespace
 			B.Interactable(Label, Center, FVector(60, 10, 80), TEXT("Look"), TEXT("Faint sketch"),
 				{ StartQuest(S.CartographerSketches), Objective(S.CartographerSketches, ObjectiveId, false), Message(Text) });
 		};
-		Sketch(TEXT("SketchArrival"), FVector(-200, 800, 40), TEXT("FindFirstSketch"),
+		Sketch(TEXT("SketchArrival"), FVector(900, -850, 40), TEXT("FindFirstSketch"), // clear of the waystones at x -150
 			TEXT("A gate scratched into the stone, drawn from below, as if by someone lying under it."));
 		Sketch(TEXT("SketchGarden"), FVector(6500, -650, 40), TEXT("FindSecondSketch"),
 			TEXT("The same gate, drawn from above. The lines go through the ground and keep going."));
