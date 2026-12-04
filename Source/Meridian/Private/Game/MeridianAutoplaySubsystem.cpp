@@ -228,6 +228,8 @@ namespace
 		TEXT("Field Book inventory in Echoes"), TEXT("The navigation table opens the Field Book"), TEXT("Field Book train page aboard"),
 		TEXT("Memory Vision on the tablet"), TEXT("Play the hidden broadcast"), TEXT("Touch the sideboard"), TEXT("Walk up to a plover nest"),
 		TEXT("File the specimen log"), TEXT("Bring it back to Ilya"), TEXT("The third sketch, in the Mirror City"), TEXT("Compare the layers"),
+		TEXT("The last expedition cache"), TEXT("Build the repeater on the platform"), TEXT("Wind the gallery clock"), TEXT("Log the restoration"),
+		TEXT("Fit the spare dive plane"), TEXT("Thaw on the Balanced plan"), TEXT("Read the ash drift"),
 	};
 
 	/** Sequences recorded as video: a step-name fragment and the clip it belongs to. */
@@ -947,6 +949,13 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.ArtifactProvenance"), TEXT("ReadItsPast")) && SawMessage(TEXT("goes back down for the others")); }));
 	Steps.Add(Act(TEXT("Return the tablet to its plinth (Artifact Provenance complete)"), TEXT("ProvenancePlinth"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W01.ArtifactProvenance")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W01.TabletProvenance"))); }));
+	// Side mission (decision 0024): Expedition Caches, the absent team's story.
+	Steps.Add(Act(TEXT("The last expedition cache, under the instrument (Expedition Caches start)"), TEXT("CacheObservatory"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W01.ExpeditionCaches"), TEXT("FindTheLastCache")); }));
+	Steps.Add(Act(TEXT("The cache on the survey ledge"), TEXT("CacheLedge"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W01.ExpeditionCaches"), TEXT("FindTheSecondCache")); }));
+	Steps.Add(Act(TEXT("The first cache, by the canopy approach (Expedition Caches complete)"), TEXT("CacheCanopy"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W01.ExpeditionCaches")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W01.AbsentTeam"))); }));
 	Steps.Add(Act(TEXT("Step through the return gate"), TEXT("ReturnGate"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W01.ReturnToMeridian"), TEXT("ReturnThroughGate")); }));
 
@@ -1091,9 +1100,9 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		TSharedRef<int32> Phase = MakeShared<int32>(0);
 		TSharedRef<bool> bAlertMix = MakeShared<bool>(false);
 		FStep Step;
-		Step.Name = TEXT("Walk into the checkpoint camera's view: readable warning, then detected, alert music, returned to safe ground");
+		Step.Name = TEXT("Walk into the checkpoint camera's view: readable warning, then detected, the alarm sting and alert music, returned to safe ground");
 		Step.TimeoutSeconds = 15.0f;
-		Step.Run = [this, Phase, bAlertMix, Detector, PlayerNear, Audio](double, FString& Note) -> EStatus
+		Step.Run = [this, Phase, bAlertMix, Detector, PlayerNear, Audio, PlayedCue](double, FString& Note) -> EStatus
 		{
 			AMeridianSecurityDetector* Camera = Detector(TEXT("CheckpointCamera"));
 			AMeridianCharacter* Player = GetPlayer();
@@ -1112,6 +1121,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 			Note = FString::Printf(TEXT("suspicion=%.2f state=%d alerts=%d alertMix=%d"), Camera->GetDetectorState().Suspicion,
 				static_cast<int32>(Camera->GetDetectorState().State), Camera->GetAlertCount(), *bAlertMix ? 1 : 0);
 			return Camera->GetAlertCount() >= 1 && *bAlertMix && PlayerNear(FVector(3300, 1050, 0), 150.0f) && SawMessage(TEXT("Detected by the"))
+				&& PlayedCue(TEXT("SW_Detected"))
 				? EStatus::Passed : EStatus::Running;
 		};
 		Steps.Add(Step);
@@ -1252,6 +1262,15 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W02.HiddenBroadcast"), TEXT("FindTheCodeCache")); }));
 	Steps.Add(Act(TEXT("Play the hidden broadcast (Hidden Broadcast complete)"), TEXT("BroadcastPlayback"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W02.HiddenBroadcast")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.HiddenBroadcast"))); }));
+	// Side mission (decision 0024): Drone Salvage.
+	Steps.Add(Act(TEXT("Build a repeater with nothing salvaged: refused, and told what it needs"), TEXT("RepeaterBench"), Interact,
+		[this]() { return SawMessage(TEXT("two drones' worth")) && !ObjectiveDone(TEXT("Quest.W02.DroneSalvage"), TEXT("BuildTheRepeater")); }));
+	Steps.Add(Act(TEXT("Salvage the downed drone in the market (Drone Salvage starts)"), TEXT("DownedDroneMarket"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.DroneSalvage"), TEXT("SalvageTheMarketDrone")); }));
+	Steps.Add(Act(TEXT("Salvage the downed drone in the yard"), TEXT("DownedDroneYard"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W02.DroneSalvage"), TEXT("SalvageTheYardDrone")); }));
+	Steps.Add(Act(TEXT("Build the repeater on the platform (Drone Salvage complete)"), TEXT("RepeaterBench"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W02.DroneSalvage")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W02.DroneSalvage"))); }));
 	Steps.Add(Act(TEXT("Step through the Last Signal return gate"), TEXT("W02ReturnGate"), Interact,
 		[this]() { return ObjectiveDone(TEXT("Quest.W02.RouteThatShouldNotExist"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Last Signal"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
@@ -1442,6 +1461,13 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W03.ObjectHistories"), TEXT("TouchTheReadingLamp")); }));
 	Steps.Add(Act(TEXT("Touch the sideboard: the same evening (Object Histories complete)"), TEXT("Sideboard"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W03.ObjectHistories")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.ObjectHistories"))); }));
+	// Side mission (decision 0024): the Clock Mechanism.
+	Steps.Add(Act(TEXT("The gallery clock without its key: refused (the key is missing from its hook)"), TEXT("GalleryClock"), Interact,
+		[this]() { return SawMessage(TEXT("winding key is missing")) && !ObjectiveDone(TEXT("Quest.W03.ClockMechanism"), TEXT("WindTheGalleryClock")); }));
+	Steps.Add(Act(TEXT("Take the winding key from the library"), TEXT("WindingKey"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W03.ClockMechanism"), TEXT("FindTheWindingKey")); }));
+	Steps.Add(Act(TEXT("Wind the gallery clock: it strikes five (the Clock Mechanism complete)"), TEXT("GalleryClock"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W03.ClockMechanism")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W03.ClockMechanism"))); }));
 	Steps.Add(Act(TEXT("Leave through the front-hall gate"), TEXT("W03ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W03.PlanBeneathThePlan"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from the House"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
 	Steps.Add(Act(TEXT("Crew quarters still locked"), TEXT("CrewQuartersDoor"), Interact, [this]() { return SawMessage(TEXT("locked from the inside")); }));
@@ -1632,6 +1658,15 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W04.NestSurvey"), TEXT("CountFromSecondStake")); }));
 	Steps.Add(Act(TEXT("File the nest survey (Nest Survey complete)"), TEXT("NestSurveyBoard"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W04.NestSurvey")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.NestSurvey"))); }));
+	// Side mission (decision 0024): Habitat Restoration.
+	Steps.Add(Act(TEXT("Plant a sapling on the west bank (Habitat Restoration starts)"), TEXT("PlantingSpotWest"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W04.HabitatRestoration"), TEXT("PlantTheFirstSapling")); }));
+	Steps.Add(Act(TEXT("Log with one bank planted: refused"), TEXT("RestorationLog"), Interact,
+		[this]() { return SawMessage(TEXT("needs both banks planted")) && !ObjectiveDone(TEXT("Quest.W04.HabitatRestoration"), TEXT("LogTheRestoration")); }));
+	Steps.Add(Act(TEXT("Plant a sapling on the east bank"), TEXT("PlantingSpotEast"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W04.HabitatRestoration"), TEXT("PlantTheSecondSapling")); }));
+	Steps.Add(Act(TEXT("Log the restoration at the station (Habitat Restoration complete)"), TEXT("RestorationLog"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W04.HabitatRestoration")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W04.HabitatRestoration"))); }));
 	Steps.Add(Act(TEXT("Step through the Wild Earth return gate"), TEXT("W04ReturnGate"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W04.PatternInTracks"), TEXT("ReturnThroughGate")); }));
 	Steps.Add(ArriveIn(TEXT("Portal travel: back in the hub from Wild Earth"), TEXT("L_Meridian_Hub"), MeridianTags::World_W00_Meridian));
 	Steps.Add(Act(TEXT("Research lab still sealed"), TEXT("ResearchLabDoor"), Interact, [this]() { return SawMessage(TEXT("research lab is sealed")); }));
@@ -1736,6 +1771,15 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 	Steps.Add(Act(TEXT("File the specimen log at the reef slate (Specimen Log complete)"), TEXT("ReefSlate"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W05.SpecimenLog")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.SpecimenLog"))); }));
 	Steps.Add(Act(TEXT("Top up at the air bell again"), TEXT("AirBell"), Interact,
+		[Dive]() { return Dive()->GetState().OxygenSeconds >= Dive()->GetParams().MaxOxygenSeconds - 0.01f; }));
+	// Side mission (decision 0024): Submersible Repair.
+	Steps.Add(Act(TEXT("The submersible's bent dive plane, with no spare yet: refused"), TEXT("DivePlaneBracket"), Interact,
+		[this]() { return SawMessage(TEXT("There is no spare here")) && !ObjectiveDone(TEXT("Quest.W05.SubmersibleRepair"), TEXT("FitTheDivePlane")); }));
+	Steps.Add(Act(TEXT("Take the spare dive plane from the settlement stores"), TEXT("SpareDivePlane"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W05.SubmersibleRepair"), TEXT("FindTheSpareDivePlane")); }));
+	Steps.Add(Act(TEXT("Fit the spare dive plane (Submersible Repair complete)"), TEXT("DivePlaneBracket"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W05.SubmersibleRepair")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W05.SubmersibleRepair"))); }));
+	Steps.Add(Act(TEXT("Top up at the air bell after the repair"), TEXT("AirBell"), Interact,
 		[Dive]() { return Dive()->GetState().OxygenSeconds >= Dive()->GetParams().MaxOxygenSeconds - 0.01f; }));
 	{
 		TSharedRef<int32> Before = MakeShared<int32>(-1);
@@ -2332,6 +2376,49 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W06.DriversLog"), TEXT("FindTheLogbook")); }));
 	Steps.Add(Enter(TEXT("Bring it back to Ilya (the Driver's Logbook complete)"), TEXT("IlyaHandOver"),
 		[this, Profile]() { return QuestDone(TEXT("Quest.W06.DriversLog")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.DriversLog"))) && SawMessage(TEXT("Do not trust the points")); }));
+	// Side mission (decision 0024): the Maintenance Log. The brake-line heater needs 3 heat: the Cold plan.
+	{
+		TSharedRef<EMeridianPowerPreset> PresetBefore = MakeShared<EMeridianPowerPreset>(EMeridianPowerPreset::Balanced);
+		Steps.Add(Act(TEXT("Inspect the frozen brake line in the yard (the Maintenance Log starts)"), TEXT("BrakeLine"), Interact,
+			[this]() { return ObjectiveDone(TEXT("Quest.W06.MaintenanceLog"), TEXT("InspectTheBrakeLine")); }));
+		{
+			FStep Step;
+			Step.Name = TEXT("Choose the Balanced plan (heat 2) from the Field Book");
+			Step.Run = [Menu, Profile, PresetBefore](double, FString& Note) -> EStepStatus
+			{
+				*PresetBefore = MeridianTrain::GetPreset(Profile()->Train);
+				Menu()->FieldBookSetPower(EMeridianPowerPreset::Balanced);
+				Note = Menu()->GetStatusText().ToString();
+				return MeridianTrain::GetPreset(Profile()->Train) == EMeridianPowerPreset::Balanced ? EStepStatus::Passed : EStepStatus::Failed;
+			};
+			Steps.Add(Step);
+		}
+		Steps.Add(Act(TEXT("Thaw on the Balanced plan: refused, it needs 3 heat, and says how to change the plan"), TEXT("BrakeHeater"), Interact,
+			[this]() { return SawMessage(TEXT("Thawing the brake line needs 3 heat")) && !ObjectiveDone(TEXT("Quest.W06.MaintenanceLog"), TEXT("ThawTheBrakeLine")); }));
+		{
+			FStep Step;
+			Step.Name = TEXT("Choose the Cold plan (heat 3) from the Field Book");
+			Step.Run = [Menu, Profile](double, FString& Note) -> EStepStatus
+			{
+				Menu()->FieldBookSetPower(EMeridianPowerPreset::Cold);
+				Note = Menu()->GetStatusText().ToString();
+				return MeridianTrain::GetPreset(Profile()->Train) == EMeridianPowerPreset::Cold ? EStepStatus::Passed : EStepStatus::Failed;
+			};
+			Steps.Add(Step);
+		}
+		Steps.Add(Act(TEXT("Thaw on the Cold plan (the Maintenance Log complete)"), TEXT("BrakeHeater"), Interact,
+			[this, Profile]() { return QuestDone(TEXT("Quest.W06.MaintenanceLog")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.MaintenanceLog"))); }));
+		{
+			FStep Step;
+			Step.Name = TEXT("Put the power plan back as it was");
+			Step.Run = [Menu, Profile, PresetBefore](double, FString&) -> EStepStatus
+			{
+				Menu()->FieldBookSetPower(*PresetBefore);
+				return MeridianTrain::GetPreset(Profile()->Train) == *PresetBefore ? EStepStatus::Passed : EStepStatus::Failed;
+			};
+			Steps.Add(Step);
+		}
+	}
 	Steps.Add(Act(TEXT("Read the station notice (side quest starts)"), TEXT("StationNotice"), Interact, [this]() { return ObjectiveDone(TEXT("Quest.W06.StationCache"), TEXT("FindStationCache")); }));
 	Steps.Add(Act(TEXT("Open the supply crate (side quest complete)"), TEXT("SupplyCrate"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W06.StationCache")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W06.CacheManifest"))); }));
@@ -3012,6 +3099,14 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		[this]() { return ObjectiveDone(TEXT("Quest.W08.FossilMap"), TEXT("MapThirdOutcrop")); }));
 	Steps.Add(Act(TEXT("Compare the layers: one ash fall under the whole floodplain (Fossil Map complete)"), TEXT("FossilMapBoard"), Interact,
 		[this, Profile]() { return QuestDone(TEXT("Quest.W08.FossilMap")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.FossilMap"))); }));
+
+	// Side mission (decision 0024): Environment Tracks.
+	Steps.Add(Act(TEXT("Read the flood line (Environment Tracks start)"), TEXT("FloodLine"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W08.EnvironmentTracks"), TEXT("ReadTheFloodLine")); }));
+	Steps.Add(Act(TEXT("Read the burnt ferns"), TEXT("BurntFerns"), Interact,
+		[this]() { return ObjectiveDone(TEXT("Quest.W08.EnvironmentTracks"), TEXT("ReadTheBurntFerns")); }));
+	Steps.Add(Act(TEXT("Read the ash drift (Environment Tracks complete)"), TEXT("AshDrift"), Interact,
+		[this, Profile]() { return QuestDone(TEXT("Quest.W08.EnvironmentTracks")) && Profile()->Journal.EvidenceIds.Contains(FName(TEXT("Evidence.W08.EnvironmentTracks"))); }));
 
 	// --- The basin roster (decision 0019): read each species' sign, then a Field Study sighting from a respectful distance.
 	auto Undisturbed = [this](const TCHAR* Tag) { const AMeridianWildlife* Animal = Cast<AMeridianWildlife>(FindTagged(Tag)); return Animal && Animal->GetAwareness().Disturbances == 0; };

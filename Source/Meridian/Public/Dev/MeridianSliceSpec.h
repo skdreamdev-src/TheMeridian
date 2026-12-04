@@ -119,6 +119,14 @@ struct MERIDIAN_API FMeridianSliceContent
 	UMeridianQuestDefinition* DriversLog = nullptr;
 	UMeridianQuestDefinition* CartographerSketches = nullptr;
 	UMeridianQuestDefinition* FossilMap = nullptr;
+	// The rest of the optional-content lists (decision 0024)
+	UMeridianQuestDefinition* ExpeditionCaches = nullptr;
+	UMeridianQuestDefinition* DroneSalvage = nullptr;
+	UMeridianQuestDefinition* ClockMechanism = nullptr;
+	UMeridianQuestDefinition* HabitatRestoration = nullptr;
+	UMeridianQuestDefinition* SubmersibleRepair = nullptr;
+	UMeridianQuestDefinition* MaintenanceLog = nullptr;
+	UMeridianQuestDefinition* EnvironmentTracks = nullptr;
 	// Finale — The Convergence (in The Meridian)
 	UMeridianQuestDefinition* Convergence = nullptr;
 

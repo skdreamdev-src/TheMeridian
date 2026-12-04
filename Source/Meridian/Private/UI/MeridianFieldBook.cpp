@@ -72,7 +72,14 @@ namespace MeridianFieldBook
 				{ TEXT("Evidence.W08.BasinDossier"), { TEXT("Basin Dossier"), TEXT("Everything learned about the basin and its guardian, archived in the Meridian.") } },
 				{ TEXT("Evidence.W08.DroneLog"), { TEXT("Drone Log"), TEXT("The research drone's last frames: the guardian, crossing the ash field, looking straight at it.") } },
 				{ TEXT("Evidence.W08.BasinRoster"), { TEXT("Basin Roster"), TEXT("The sauropods, the armoured herbivore and the river-edge hunter, each observed from a respectful distance.") } },
-				// Side missions added in decision 0022.
+				// Side missions added in decisions 0022 and 0024.
+				{ TEXT("Evidence.W01.AbsentTeam"), { TEXT("The Absent Team"), TEXT("Three caches, one expedition: they moved the index up, sealed the archive and went down to the instrument. The last note stops mid-sentence.") } },
+				{ TEXT("Evidence.W02.DroneSalvage"), { TEXT("Drone Salvage"), TEXT("Two downed drones stripped for a repeater: the platform can hear the market channel now.") } },
+				{ TEXT("Evidence.W03.ClockMechanism"), { TEXT("The Clock Mechanism"), TEXT("Wound with its own key, the gallery clock strikes five at four o'clock: the house keeps one more hour than it admits.") } },
+				{ TEXT("Evidence.W04.HabitatRestoration"), { TEXT("Habitat Restoration"), TEXT("Two saplings on the corridor banks, logged at the station: cover for the herd where the fence came down.") } },
+				{ TEXT("Evidence.W05.SubmersibleRepair"), { TEXT("Submersible Repair"), TEXT("A bent dive plane replaced from the settlement's stores; the submersible trims level again.") } },
+				{ TEXT("Evidence.W06.MaintenanceLog"), { TEXT("Maintenance Log"), TEXT("The yard's frozen brake line, thawed on the Cold plan's heat: the train stops clean now.") } },
+				{ TEXT("Evidence.W08.EnvironmentTracks"), { TEXT("Environment Tracks"), TEXT("A flood line, burnt ferns and drifted ash: the basin's last great day, read from the ground.") } },
 				{ TEXT("Evidence.W01.TabletProvenance"), { TEXT("Tablet Provenance"), TEXT("A researcher carried the archive's index tablet up to the terrace as the water rose, then went back down for the others.") } },
 				{ TEXT("Evidence.W02.HiddenBroadcast"), { TEXT("Hidden Broadcast"), TEXT("A loop kept alive in an old junction: a calm announcer reading out the streets the network was told to forget.") } },
 				{ TEXT("Evidence.W03.ObjectHistories"), { TEXT("Object Histories"), TEXT("A coat stand, a reading lamp and a sideboard remember the same evening: someone packed for a long journey and never left.") } },

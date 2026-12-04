@@ -44,7 +44,8 @@ FMeridianContentCatalog FMeridianSliceContent::MakeCatalog() const
 		TheYard, Passengers, BrokenInterchange, MovingSanctuary, StationCache,
 		FloatingSea, InvertedGarden, MirrorCity, ConvergenceInterface, SymbolicMemories, TurningRoom,
 		BeforeTheMap, HerdsAtTheRiver, BasinStation, OldestAnchor, GuardianOfTheBasin, ResearchDrone, BasinRoster, Convergence,
-		ArtifactProvenance, HiddenBroadcast, ObjectHistories, NestSurvey, SpecimenLog, DriversLog, CartographerSketches, FossilMap };
+		ArtifactProvenance, HiddenBroadcast, ObjectHistories, NestSurvey, SpecimenLog, DriversLog, CartographerSketches, FossilMap,
+		ExpeditionCaches, DroneSalvage, ClockMechanism, HabitatRestoration, SubmersibleRepair, MaintenanceLog, EnvironmentTracks };
 	Catalog.Abilities = { MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, TrainCommand, DreamRules, FieldStudy };
 	Catalog.Dialogues = { KeeperIntro, MaraIntro, RouteChoice, Reflection, StationChoice, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread };
 	for (UMeridianAudioStateDefinition* State : { HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio, HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio, DreamwalkerAudio, PrimevalAudio })
@@ -67,7 +68,8 @@ TArray<UObject*> FMeridianSliceContent::AllObjects() const
 		Convergence, ConvergenceDecision, ArchiveChoice, DistrictPower, MemoryThread,
 		MemoryVision, SignalHijack, SpatialEcho, FieldEcology, EchoPulse, KeeperIntro, HubAudio, EchoesAudio, LastSignalAudio, LastSignalAlertAudio, HouseAudio,
 		HousePressureAudio, WildEarthAudio, DeepBlueAudio, UnderwaterAudio, LastTrainAudio,
-		ArtifactProvenance, HiddenBroadcast, ObjectHistories, NestSurvey, SpecimenLog, DriversLog, CartographerSketches, FossilMap };
+		ArtifactProvenance, HiddenBroadcast, ObjectHistories, NestSurvey, SpecimenLog, DriversLog, CartographerSketches, FossilMap,
+		ExpeditionCaches, DroneSalvage, ClockMechanism, HabitatRestoration, SubmersibleRepair, MaintenanceLog, EnvironmentTracks };
 	Objects.Remove(nullptr);
 	return Objects;
 }
@@ -137,6 +139,13 @@ namespace MeridianSlice
 			{ TEXT("Quest.W06.DriversLog"), TEXT("Ilya's father drove this line. His logbook may still be in the yard office.") },
 			{ TEXT("Quest.W07.CartographerSketches"), TEXT("Sketches of one gate are hidden across the dream, each drawn from an impossible angle.") },
 			{ TEXT("Quest.W08.FossilMap"), TEXT("Map three fossil outcrops across the floodplain and compare what they hold.") },
+			{ TEXT("Quest.W01.ExpeditionCaches"), TEXT("An expedition left caches across Echoes. Find what they say about the team that never came back.") },
+			{ TEXT("Quest.W02.DroneSalvage"), TEXT("Two downed drones still have good parts. Salvage them and build a repeater on the platform.") },
+			{ TEXT("Quest.W03.ClockMechanism"), TEXT("The gallery clock has stopped. Its winding key is somewhere in the house.") },
+			{ TEXT("Quest.W04.HabitatRestoration"), TEXT("Plant cover along the corridor banks where the fence came down, and log it at the station.") },
+			{ TEXT("Quest.W05.SubmersibleRepair"), TEXT("The moored submersible has a bent dive plane. A spare is somewhere in the settlement.") },
+			{ TEXT("Quest.W06.MaintenanceLog"), TEXT("A brake line in the yard has frozen solid. Thaw it with the train's own heat.") },
+			{ TEXT("Quest.W08.EnvironmentTracks"), TEXT("The ground remembers the basin's last great day. Read three of its tracks.") },
 		};
 		const TCHAR* const* Summary = Summaries.Find(FName(QuestId));
 		return Summary ? FString(*Summary) : FString();
@@ -170,6 +179,7 @@ namespace MeridianSlice
 		static const TMap<FName, const TCHAR*> Titles = {
 			{ TEXT("Quest.W06.DriversLog"), TEXT("The Driver's Logbook") },
 			{ TEXT("Quest.W07.CartographerSketches"), TEXT("The Cartographer's Sketches") },
+			{ TEXT("Quest.W03.ClockMechanism"), TEXT("The Clock Mechanism") },
 		};
 		const TCHAR* const* Title = Titles.Find(FName(QuestId));
 		Quest->Title = FText::FromString(Title ? FString(*Title) : ReadableTitle(QuestId));
@@ -1096,6 +1106,28 @@ namespace MeridianSlice
 		S.FossilMap = MakeQuestDef(TEXT("Quest.W08.FossilMap"), W08, EMeridianQuestCategory::Side, { S.BeforeTheMap->QuestId }, {
 			Stage(TEXT("Outcrops"), { Objective(TEXT("MapFirstOutcrop")), Objective(TEXT("MapSecondOutcrop")), Objective(TEXT("MapThirdOutcrop")), Objective(TEXT("CompareTheLayers")) }) }, Factory);
 		S.FossilMap->RewardEvidenceIds = { TEXT("Evidence.W08.FossilMap") };
+		// The rest of the worlds' optional-content lists (decision 0024).
+		S.ExpeditionCaches = MakeQuestDef(TEXT("Quest.W01.ExpeditionCaches"), W01, EMeridianQuestCategory::Side, { S.RootsThroughStone->QuestId }, {
+			Stage(TEXT("Caches"), { Objective(TEXT("FindTheFirstCache")), Objective(TEXT("FindTheSecondCache")), Objective(TEXT("FindTheLastCache")) }) }, Factory);
+		S.ExpeditionCaches->RewardEvidenceIds = { TEXT("Evidence.W01.AbsentTeam") };
+		S.DroneSalvage = MakeQuestDef(TEXT("Quest.W02.DroneSalvage"), W02, EMeridianQuestCategory::Side, { S.DistrictWithoutName->QuestId }, {
+			Stage(TEXT("Salvage"), { Objective(TEXT("SalvageTheMarketDrone")), Objective(TEXT("SalvageTheYardDrone")), Objective(TEXT("BuildTheRepeater")) }) }, Factory);
+		S.DroneSalvage->RewardEvidenceIds = { TEXT("Evidence.W02.DroneSalvage") };
+		S.ClockMechanism = MakeQuestDef(TEXT("Quest.W03.ClockMechanism"), W03, EMeridianQuestCategory::Side, { S.TheInheritance->QuestId }, {
+			Stage(TEXT("Clock"), { Objective(TEXT("FindTheWindingKey")), Objective(TEXT("WindTheGalleryClock")) }) }, Factory);
+		S.ClockMechanism->RewardEvidenceIds = { TEXT("Evidence.W03.ClockMechanism") };
+		S.HabitatRestoration = MakeQuestDef(TEXT("Quest.W04.HabitatRestoration"), W04, EMeridianQuestCategory::Side, { S.BrokenCorridor->QuestId }, {
+			Stage(TEXT("Restore"), { Objective(TEXT("PlantTheFirstSapling")), Objective(TEXT("PlantTheSecondSapling")), Objective(TEXT("LogTheRestoration")) }) }, Factory);
+		S.HabitatRestoration->RewardEvidenceIds = { TEXT("Evidence.W04.HabitatRestoration") };
+		S.SubmersibleRepair = MakeQuestDef(TEXT("Quest.W05.SubmersibleRepair"), W05, EMeridianQuestCategory::Side, { S.DescentWindow->QuestId }, {
+			Stage(TEXT("Repair"), { Objective(TEXT("FindTheSpareDivePlane")), Objective(TEXT("FitTheDivePlane")) }) }, Factory);
+		S.SubmersibleRepair->RewardEvidenceIds = { TEXT("Evidence.W05.SubmersibleRepair") };
+		S.MaintenanceLog = MakeQuestDef(TEXT("Quest.W06.MaintenanceLog"), W06, EMeridianQuestCategory::Side, { S.TheYard->QuestId }, {
+			Stage(TEXT("Maintenance"), { Objective(TEXT("InspectTheBrakeLine")), Objective(TEXT("ThawTheBrakeLine")) }) }, Factory);
+		S.MaintenanceLog->RewardEvidenceIds = { TEXT("Evidence.W06.MaintenanceLog") };
+		S.EnvironmentTracks = MakeQuestDef(TEXT("Quest.W08.EnvironmentTracks"), W08, EMeridianQuestCategory::Side, { S.BeforeTheMap->QuestId }, {
+			Stage(TEXT("Tracks"), { Objective(TEXT("ReadTheFloodLine")), Objective(TEXT("ReadTheBurntFerns")), Objective(TEXT("ReadTheAshDrift")) }) }, Factory);
+		S.EnvironmentTracks->RewardEvidenceIds = { TEXT("Evidence.W08.EnvironmentTracks") };
 		// Finale — The Convergence (Docs/Design/Finale_Convergence_Data.md): in The Meridian, after chapters 7 and 8.
 		S.Convergence = MakeQuestDef(TEXT("Quest.W00.Convergence"), W00, EMeridianQuestCategory::Main,
 			{ S.ConvergenceInterface->QuestId, S.GuardianOfTheBasin->QuestId }, {

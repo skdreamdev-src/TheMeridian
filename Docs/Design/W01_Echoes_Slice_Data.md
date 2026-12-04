@@ -29,6 +29,7 @@ Objective IDs are written into saves; do not rename them after release without a
 | `Quest.W01.ReturnToMeridian` (1.4) | Main / W01 | ObservatoryBelow | **Return:** ReturnThroughGate, InstallAnchorFragment | `Anchor_Echoes_Restored = true`; hub room `Hub.ArchiveWing`; evidence `Evidence.W01.LastSignalSymbol`; unlock `World.W02.LastSignal` |
 | `Quest.W01.MissingSurveyNotes` | Side / W01 | RootsThroughStone | **Search:** FindSurveyCamp, RecoverSurveyNotes | Item `Item.SurveyNotes.W01` ×1 |
 | `Quest.W01.ArtifactProvenance` | Side / W01 | RootsThroughStone | **Provenance:** FindTheTablet (outer terrace), ReadItsPast (Memory Vision on the tablet), ReturnItToItsPlinth (archive; refused until the tablet's past is read) | Evidence `Evidence.W01.TabletProvenance` (decision 0022) |
+| `Quest.W01.ExpeditionCaches` | Side / W01 | RootsThroughStone | **Caches:** FindTheFirstCache (canopy approach), FindTheSecondCache (survey ledge), FindTheLastCache (deep observatory), in any order: the absent research team's story | Evidence `Evidence.W01.AbsentTeam` (decision 0024) |
 
 The slice's "one recoverable record" is `Evidence.W01.ArchiveSequence`, and its "narrative payoff" is 1.4: the archive wing opens and the Last Signal symbol is revealed.
 

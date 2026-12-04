@@ -1,4 +1,5 @@
 #include "MeridianSliceMaps.h"
+#include "EngineUtils.h"
 #include "MeridianGrayboxBuilder.h"
 #include "Core/MeridianGameplayTags.h"
 #include "Dev/MeridianSliceSpec.h"
@@ -299,6 +300,19 @@ namespace
 		Plinth->Conditions = { ObjectiveDone(S.ArtifactProvenance, TEXT("ReadItsPast")) };
 		Plinth->ConditionFailedMessage = FText::FromString(TEXT("An empty plinth, with a tablet-shaped mark in the dust."));
 
+		// Side mission: Expedition Caches (decision 0024): the absent research team's story, in three caches.
+		auto Cache = [&B, &S](const TCHAR* Label, const FVector& Center, const TCHAR* ObjectiveId, const TCHAR* Text)
+		{
+			B.Interactable(Label, Center, FVector(80, 60, 60), TEXT("Open"), TEXT("Expedition cache"),
+				{ StartQuest(S.ExpeditionCaches), Objective(S.ExpeditionCaches, ObjectiveId, false), Message(Text) });
+		};
+		Cache(TEXT("CacheCanopy"), FVector(-400, 450, 30), TEXT("FindTheFirstCache"),
+			TEXT("An expedition cache: rations, a camera, a note. 'Day 4. Water in the lower archive. We are moving the index up to the terrace.'"));
+		Cache(TEXT("CacheLedge"), FVector(1100, -900, 30), TEXT("FindTheSecondCache"),
+			TEXT("A second cache: survey pins and a damp logbook. 'Day 6. Sealed the archive behind us. Two of us are going down to the instrument.'"));
+		Cache(TEXT("CacheObservatory"), FVector(7300, -650, 330), TEXT("FindTheLastCache"),
+			TEXT("The last cache, under the instrument: two bedrolls, one slept in. 'Day 9. It turns at night. We are close to understanding'. The note stops there."));
+
 		return B.Save();
 	}
 }
@@ -477,6 +491,28 @@ namespace
 		Playback->Conditions = { ObjectiveDone(S.HiddenBroadcast, TEXT("FindTheCodeCache")) };
 		Playback->ConditionFailedMessage = FText::FromString(TEXT("The playback wants a code."));
 
+		// Every security device here plays the detection sting when it alerts (the asset audit found SW_Detected unused).
+		const TSoftObjectPtr<USoundBase> DetectedSting(FSoftObjectPath(TEXT("/Game/Core/Audio/W02/SW_Detected.SW_Detected")));
+		for (TActorIterator<AMeridianSecurityDetector> It(B.GetWorld()); It; ++It)
+		{
+			if (It->AlertSound.IsNull())
+			{
+				It->AlertSound = DetectedSting;
+			}
+		}
+
+		// Side mission: Drone Salvage (decision 0024): two downed drones become a repeater on the platform.
+		B.Interactable(TEXT("DownedDroneMarket"), FVector(2400, -1150, 40), FVector(120, 80, 50), TEXT("Salvage"), TEXT("Downed drone"),
+			{ StartQuest(S.DroneSalvage), Objective(S.DroneSalvage, TEXT("SalvageTheMarketDrone"), false),
+			  Message(TEXT("A downed drone, rotors cracked. Its radio board is still good.")) });
+		B.Interactable(TEXT("DownedDroneYard"), FVector(6000, 1000, 40), FVector(120, 80, 50), TEXT("Salvage"), TEXT("Downed drone"),
+			{ StartQuest(S.DroneSalvage), Objective(S.DroneSalvage, TEXT("SalvageTheYardDrone"), false),
+			  Message(TEXT("Another drone in the yard, battery intact.")) });
+		AMeridianInteractableActor* Repeater = B.Interactable(TEXT("RepeaterBench"), FVector(6700, -450, 100), FVector(100, 60, 120), TEXT("Build"), TEXT("Repeater bench"),
+			{ Objective(S.DroneSalvage, TEXT("BuildTheRepeater")), Message(TEXT("The repeater crackles on: the market channel, faint but clear, all the way to the platform.")) });
+		Repeater->Conditions = { ObjectiveDone(S.DroneSalvage, TEXT("SalvageTheMarketDrone")), ObjectiveDone(S.DroneSalvage, TEXT("SalvageTheYardDrone")) };
+		Repeater->ConditionFailedMessage = FText::FromString(TEXT("A repeater needs a radio board and a battery: two drones' worth."));
+
 		return B.Save();
 	}
 
@@ -636,6 +672,16 @@ namespace
 		History(TEXT("Sideboard"), FVector(1400, -1300, 60), FVector(150, 50, 120), TEXT("Sideboard"), TEXT("TouchTheSideboard"),
 			TEXT("The sideboard remembers a hamper packed for a long journey, then unpacked, slowly, the next morning."));
 
+		// Side mission: the Clock Mechanism (decision 0024): the gallery clock and its winding key.
+		B.Interactable(TEXT("WindingKey"), FVector(2700, 450, 90), FVector(30, 20, 20), TEXT("Take"), TEXT("Winding key"),
+			{ StartQuest(S.ClockMechanism), Objective(S.ClockMechanism, TEXT("FindTheWindingKey"), false),
+			  Message(TEXT("A brass winding key, tagged 'gallery'.")) });
+		AMeridianInteractableActor* GalleryClock = B.Interactable(TEXT("GalleryClock"), FVector(1500, 520, 120), FVector(60, 40, 240), TEXT("Wind"), TEXT("Gallery clock"),
+			{ StartQuest(S.ClockMechanism), Objective(S.ClockMechanism, TEXT("WindTheGalleryClock")),
+			  Message(TEXT("The clock takes the key, ticks, and strikes five. Every other clock in the house says four.")) });
+		GalleryClock->Conditions = { ObjectiveDone(S.ClockMechanism, TEXT("FindTheWindingKey")) };
+		GalleryClock->ConditionFailedMessage = FText::FromString(TEXT("A tall clock, stopped. The winding key is missing from its hook."));
+
 		return B.Save();
 	}
 
@@ -774,6 +820,20 @@ namespace
 			{ Objective(S.NestSurvey, TEXT("FileTheSurvey")), Message(TEXT("Survey filed: two nests, seven eggs, and no bird flushed by the count.")) });
 		SurveyBoard->Conditions = { ObjectiveDone(S.NestSurvey, TEXT("CountFromFirstStake")), ObjectiveDone(S.NestSurvey, TEXT("CountFromSecondStake")) };
 		SurveyBoard->ConditionFailedMessage = FText::FromString(TEXT("The survey board needs both counts."));
+
+		// Side mission: Habitat Restoration (decision 0024): cover along the corridor banks where the fence came down.
+		auto Sapling = [&B, &S](const TCHAR* Label, const FVector& Center, const TCHAR* ObjectiveId)
+		{
+			B.Interactable(Label, Center, FVector(40, 40, 80), TEXT("Plant"), TEXT("Marked planting spot"),
+				{ StartQuest(S.HabitatRestoration), Objective(S.HabitatRestoration, ObjectiveId, false),
+				  Message(TEXT("A hazel sapling, staked and watered. In a few years, cover for the herd.")) });
+		};
+		Sapling(TEXT("PlantingSpotWest"), FVector(2000, 900, 40), TEXT("PlantTheFirstSapling"));
+		Sapling(TEXT("PlantingSpotEast"), FVector(3900, 900, 40), TEXT("PlantTheSecondSapling"));
+		AMeridianInteractableActor* RestorationLog = B.Interactable(TEXT("RestorationLog"), FVector(4500, -2850, 90), FVector(100, 40, 120), TEXT("Log"), TEXT("Restoration log"),
+			{ Objective(S.HabitatRestoration, TEXT("LogTheRestoration")), Message(TEXT("Restoration logged: two saplings, both banks.")) });
+		RestorationLog->Conditions = { ObjectiveDone(S.HabitatRestoration, TEXT("PlantTheFirstSapling")), ObjectiveDone(S.HabitatRestoration, TEXT("PlantTheSecondSapling")) };
+		RestorationLog->ConditionFailedMessage = FText::FromString(TEXT("The log needs both banks planted."));
 
 		return B.Save();
 	}
@@ -944,6 +1004,17 @@ namespace
 		ReefSlate->Conditions = { ObjectiveDone(S.SpecimenLog, TEXT("LogTheCoralFan")), ObjectiveDone(S.SpecimenLog, TEXT("LogTheTubeWorms")) };
 		ReefSlate->ConditionFailedMessage = FText::FromString(TEXT("The slate has room for two specimens."));
 
+		// Side mission: Submersible Repair (decision 0024): a spare dive plane from the settlement's stores. The bracket is on the
+		// far side of the submersible, well outside the lantern ray's awareness (a later step needs the ray undisturbed).
+		B.Interactable(TEXT("SpareDivePlane"), FVector(4700, -1000, -1480), FVector(120, 40, 30), TEXT("Take"), TEXT("Spare dive plane"),
+			{ StartQuest(S.SubmersibleRepair), Objective(S.SubmersibleRepair, TEXT("FindTheSpareDivePlane"), false),
+			  Message(TEXT("A spare dive plane in the settlement stores, still in its grease.")) });
+		AMeridianInteractableActor* Bracket = B.Interactable(TEXT("DivePlaneBracket"), FVector(5400, -1000, -1450), FVector(60, 30, 60), TEXT("Fit"), TEXT("Dive-plane bracket"),
+			{ StartQuest(S.SubmersibleRepair), Objective(S.SubmersibleRepair, TEXT("FitTheDivePlane")),
+			  Message(TEXT("The bent plane comes off, the spare goes on. The submersible trims level on its mooring.")) });
+		Bracket->Conditions = { ObjectiveDone(S.SubmersibleRepair, TEXT("FindTheSpareDivePlane")) };
+		Bracket->ConditionFailedMessage = FText::FromString(TEXT("The submersible's dive plane is bent. There is no spare here."));
+
 		return B.Save();
 	}
 
@@ -1107,6 +1178,20 @@ namespace
 			{ Objective(S.DriversLog, TEXT("GiveIlyaTheLogbook")),
 			  Message(TEXT("Ilya turns the pages slowly, then reads the underlined line aloud: 'Do not trust the points at the interchange.'")) });
 		HandOver->Conditions = { ObjectiveDone(S.DriversLog, TEXT("FindTheLogbook")) };
+
+		// Side mission: the Maintenance Log (decision 0024): a frozen brake line, thawed with the train's own heat.
+		AMeridianInteractableActor* BrakeLine = B.Interactable(TEXT("BrakeLine"), FVector(2200, -1100, 40), FVector(120, 40, 40), TEXT("Inspect"), TEXT("Frozen brake line"),
+			{ StartQuest(S.MaintenanceLog, /*bRequired*/ true), Objective(S.MaintenanceLog, TEXT("InspectTheBrakeLine"), false),
+			  Message(TEXT("The brake line is frozen solid. The heater beside it runs off the train's power.")) });
+		BrakeLine->Conditions = { QuestDone(S.TheYard) };
+		BrakeLine->ConditionFailedMessage = FText::FromString(TEXT("A brake line, iced over. Nothing here has power yet."));
+		AMeridianPowerGate* BrakeHeater = B.InteractableOf<AMeridianPowerGate>(TEXT("BrakeHeater"), FVector(2700, -1100, 80), FVector(60, 60, 140), TEXT("Thaw"),
+			TEXT("Brake-line heater"), { Objective(S.MaintenanceLog, TEXT("ThawTheBrakeLine")),
+				Message(TEXT("The heater glows, the ice lets go, and the line takes pressure again.")) });
+		BrakeHeater->Needs.MinHeating = 3;
+		BrakeHeater->Needs.Purpose = FText::FromString(TEXT("Thawing the brake line"));
+		BrakeHeater->Conditions = { ObjectiveDone(S.MaintenanceLog, TEXT("InspectTheBrakeLine")) };
+		BrakeHeater->ConditionFailedMessage = FText::FromString(TEXT("A heater for something nearby. Look at what is frozen first."));
 
 		return B.Save();
 	}
@@ -1698,6 +1783,19 @@ namespace
 		FossilBoard->Conditions = { ObjectiveDone(S.FossilMap, TEXT("MapFirstOutcrop")), ObjectiveDone(S.FossilMap, TEXT("MapSecondOutcrop")),
 			ObjectiveDone(S.FossilMap, TEXT("MapThirdOutcrop")) };
 		FossilBoard->ConditionFailedMessage = FText::FromString(TEXT("The map needs all three outcrops."));
+
+		// Side mission: Environment Tracks (decision 0024): the basin's last great day, read from the ground.
+		auto Track = [&B, &S](const TCHAR* Label, const FVector& Center, const TCHAR* Name, const TCHAR* ObjectiveId, const TCHAR* Text)
+		{
+			B.Interactable(Label, Center, FVector(140, 100, 30), TEXT("Read"), Name,
+				{ StartQuest(S.EnvironmentTracks), Objective(S.EnvironmentTracks, ObjectiveId, false), Message(Text) });
+		};
+		Track(TEXT("FloodLine"), FVector(2000, -1700, 25), TEXT("Flood line"), TEXT("ReadTheFloodLine"),
+			TEXT("A flood line on the bank, higher than any since: the river once filled this whole plain."));
+		Track(TEXT("BurntFerns"), FVector(-300, -600, 25), TEXT("Burnt ferns"), TEXT("ReadTheBurntFerns"),
+			TEXT("Ferns scorched on one side only, all facing the same way: a wind of fire from the east."));
+		Track(TEXT("AshDrift"), FVector(3300, 1900, 25), TEXT("Ash drift"), TEXT("ReadTheAshDrift"),
+			TEXT("Ash drifted against the rocks and never washed away: the same grey layer as the outcrops."));
 
 		return B.Save();
 	}
