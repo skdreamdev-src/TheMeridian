@@ -89,8 +89,10 @@ try {
     git -C $Repo config --local --unset-all credential.https://github.com.helper 2>$null
     git -C $Repo config --local --add credential.https://github.com.helper "!f() { test `"`$1`" = get && echo username=$Owner && echo password=`$GH_TOKEN; }; f"
 
-    if ((Invoke-Logged 'git' @('-C', $Repo, 'push', '-u', 'origin', 'main')) -ne 0) { Write-SyncLog 'push failed'; exit 1 }
-    Write-SyncLog ("pushed main at {0}" -f (git -C $Repo rev-parse --short HEAD))
+    # Name the commit being pushed, not HEAD afterwards (a commit made during the push would be logged as pushed).
+    $Pushing = git -C $Repo rev-parse --short HEAD
+    if ((Invoke-Logged 'git' @('-C', $Repo, 'push', '-u', 'origin', "$($Pushing):refs/heads/main")) -ne 0) { Write-SyncLog 'push failed'; exit 1 }
+    Write-SyncLog ("pushed main at {0}" -f $Pushing)
     exit 0
 } finally {
     $Lock.Close()
