@@ -1502,12 +1502,13 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		return Profile()->Journal.EvidenceIds.Contains(MeridianEcology::SignEvidenceId(FName(Species), Kind));
 	};
 	// Teleport to Location facing Target, wait for the camera, then use the world ability.
-	auto ObserveFrom = [this](const FString& Name, FVector Location, TFunction<FVector()> Target, TFunction<bool()> Check)
+	// Ready (optional): wait for it before using the ability, as a player waits for a moving target to come into view.
+	auto ObserveFrom = [this](const FString& Name, FVector Location, TFunction<FVector()> Target, TFunction<bool()> Check, TFunction<bool()> Ready = nullptr)
 	{
 		TSharedRef<int32> Phase = MakeShared<int32>(0);
 		FStep Step;
 		Step.Name = Name;
-		Step.Run = [this, Phase, Location, Target, Check](double Elapsed, FString& Note) -> EStatus
+		Step.Run = [this, Phase, Location, Target, Check, Ready](double Elapsed, FString& Note) -> EStatus
 		{
 			AMeridianCharacter* Player = GetPlayer();
 			if (!Player)
@@ -1527,7 +1528,7 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 				{
 					Controller->SetControlRotation((Target() - (Player->GetActorLocation() + FVector(0, 0, 60))).Rotation());
 				}
-				if (Elapsed < AutoplaySettleSeconds)
+				if (Elapsed < AutoplaySettleSeconds || (Ready && !Ready()))
 				{
 					return EStatus::Running;
 				}
@@ -1982,9 +1983,30 @@ void UMeridianAutoplaySubsystem::BuildSteps()
 		Steps.Add(Step);
 	}
 	Steps.Add(WaitForCharge(TEXT("Pulse ready"), MeridianTags::Ability_EchoPulse));
-	Steps.Add(ObserveFrom(TEXT("Echo Pulse finds the lantern ray: a moving creature that ignores you (5.2 complete)"), SettlementPost, ActorAt(TEXT("LanternRay")),
-		[this]() { return QuestDone(TEXT("Quest.W05.SilentCity")) && SawMessage(TEXT("Sonar: moving creature"))
-			&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W05.HullOfTheAncients")) == EMeridianQuestState::Active; }));
+	{
+		// The ray's route runs behind the vault wall as seen from the post: pulse when it is in view (the sonar never sees
+		// through walls), as a player would wait. Before, this passed only when the timing happened to be right.
+		auto RayInView = [this]()
+		{
+			const AActor* Ray = FindTagged(TEXT("LanternRay"));
+			const AMeridianCharacter* Player = GetPlayer();
+			if (!Ray || !Player)
+			{
+				return false;
+			}
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(MeridianAutoplayRayInView), false, Player);
+			FHitResult Hit;
+			return !GetGameWorld()->LineTraceSingleByChannel(Hit, Player->GetActorLocation() + FVector(0, 0, 60), Ray->GetActorLocation(), ECC_Visibility, Query)
+				|| Hit.GetActor() == Ray;
+		};
+		FStep RayStep = ObserveFrom(TEXT("Echo Pulse finds the lantern ray once it swims into view: a moving creature that ignores you (5.2 complete)"),
+			SettlementPost, ActorAt(TEXT("LanternRay")),
+			[this]() { return QuestDone(TEXT("Quest.W05.SilentCity")) && SawMessage(TEXT("Sonar: moving creature"))
+				&& GetGameInstance()->GetSubsystem<UMeridianQuestSubsystem>()->GetQuestState(TEXT("Quest.W05.HullOfTheAncients")) == EMeridianQuestState::Active; },
+			RayInView);
+		RayStep.TimeoutSeconds = 40.0f;
+		Steps.Add(RayStep);
+	}
 	auto Hunter = [this]() { return Cast<AMeridianSecurityDetector>(FindTagged(TEXT("CanyonHunter"))); };
 	{
 		FStep Step;
