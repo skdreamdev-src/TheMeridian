@@ -481,6 +481,12 @@ FMeridianResult AMeridianCharacter::InteractOrAdvance()
 		return FMeridianResult::Fail(EMeridianReason::InteractionRejected, TEXT("at the controls of a vehicle"));
 	}
 	Interaction->UpdateFocus();
+	// Whatever is around the player is found the moment they use something there, not only on the half-second sweep
+	// (a quick visit could fall between two sweeps).
+	if (FMeridianSaveData* Profile = MeridianProfile::GetActive(this))
+	{
+		MeridianFieldBook::UpdateDiscovery(*GetWorld(), GetActorLocation(), *Profile);
+	}
 	const FMeridianResult Result = Interaction->TryInteract();
 	if (Result.IsOk())
 	{
