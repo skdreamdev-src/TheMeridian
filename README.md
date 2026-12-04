@@ -52,6 +52,7 @@ powershell -ExecutionPolicy Bypass -File Tools\Build\RunAutoplay.ps1
 ```
 
 - The content build imports changed sounds, saves only the data assets the spec changed, and rebuilds every graybox map (the menu, the hub and the eight worlds). Add `-NoMaps` when the map code is unchanged, or `git checkout` the maps that did not change, so unchanged map files are not rewritten.
+- Asset validation runs with the tests (`Meridian.Content.AssetAudit`: names, texture settings, broken references, licence rows, collision). `UnrealEditor-Cmd.exe Meridian.uproject -run=MeridianAssetReport -unattended -nullrhi` writes the full report to [Docs/Reports/ASSET_REPORT.md](Docs/Reports/ASSET_REPORT.md).
 - The autoplay mixes audio on the engine's silent non-realtime renderer (`-DeterministicAudio`), so nothing plays aloud. Add `-NoSound` to run without an audio device.
 
 Play it yourself (needs a GPU): run `UnrealEditor.exe Meridian.uproject -game` (starts at the main menu: Continue / New Game / Load Game / Settings / Quit; three save slots, and Load Game can delete a save), or open the project in the editor (the hub map loads) and press Play. A packaged build is made with `Build.bat Meridian Win64 Development -WaitMutex` followed by `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Development -nocompileeditor -cook -stage -pak -archive -archivedirectory=D:\Builds\Meridian` (building separately avoids a UBT mutex conflict with other projects on this machine), and `RunAutoplay.ps1 -GameExe D:\Builds\Meridian\Windows\Meridian.exe` plays it headless. Controls:
