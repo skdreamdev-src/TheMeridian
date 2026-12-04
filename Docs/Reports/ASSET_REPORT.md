@@ -4,11 +4,11 @@ Generated from the project by `UnrealEditor-Cmd.exe Meridian.uproject -run=Merid
 
 Checked for every asset under `/Game`: the name prefix (`ProjectBrief/TECHNICAL/01_UE_Project_Structure.md`), texture suffix against its settings, that every `/Game` package it depends on exists, a licence row (sounds: `Docs/AUDIO_REGISTER.csv`; meshes and textures: `SourceArt/MeshManifest.json` and `Docs/ASSET_REGISTER.csv`) and collision on every static mesh.
 
-**163 assets, 0 errors.**
+**170 assets, 0 errors.**
 
 | Kind | Count |
 |---|---|
-| Data asset | 95 |
+| Data asset | 102 |
 | Map | 11 |
 | Material | 5 |
 | Sound | 46 |
@@ -62,6 +62,7 @@ None.
 | `/Game/Core/Data/Quests/DA_Quest_W00_Convergence` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W00_StationBetween` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W01_ArtifactProvenance` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W01_ExpeditionCaches` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W01_FloodedArchive` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W01_MissingSurveyNotes` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W01_ObservatoryBelow` | MeridianQuestDefinition |
@@ -69,10 +70,12 @@ None.
 | `/Game/Core/Data/Quests/DA_Quest_W01_RootsThroughStone` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W02_BlindTheWatchers` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W02_DistrictWithoutName` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W02_DroneSalvage` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W02_HiddenBroadcast` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W02_RelayTower` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W02_RouteThatShouldNotExist` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W02_SurvivorSignal` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W03_ClockMechanism` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W03_MissingOccupant` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W03_ObjectHistories` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W03_PlanBeneathThePlan` | MeridianQuestDefinition |
@@ -81,6 +84,7 @@ None.
 | `/Game/Core/Data/Quests/DA_Quest_W03_ThreeRoomsOneDoor` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W04_BrokenCorridor` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W04_FieldStation` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W04_HabitatRestoration` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W04_InjuredCurlew` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W04_NestSurvey` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W04_PatternInTracks` | MeridianQuestDefinition |
@@ -92,8 +96,10 @@ None.
 | `/Game/Core/Data/Quests/DA_Quest_W05_SignalBelow` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W05_SilentCity` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W05_SpecimenLog` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W05_SubmersibleRepair` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W06_BrokenInterchange` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W06_DriversLog` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W06_MaintenanceLog` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W06_MovingSanctuary` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W06_Passengers` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W06_StationCache` | MeridianQuestDefinition |
@@ -107,6 +113,7 @@ None.
 | `/Game/Core/Data/Quests/DA_Quest_W07_TurningRoom` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W08_BasinRoster` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W08_BeforeTheMap` | MeridianQuestDefinition |
+| `/Game/Core/Data/Quests/DA_Quest_W08_EnvironmentTracks` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W08_FieldStation` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W08_FossilMap` | MeridianQuestDefinition |
 | `/Game/Core/Data/Quests/DA_Quest_W08_GuardianOfTheBasin` | MeridianQuestDefinition |
